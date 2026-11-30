@@ -19,16 +19,19 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 ## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
 
 **What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;
-`off`, no margin notes, her annotations as always; `ask`, taken, and for now the same as `off` while asking is not
-built, which doctor says) and `margin.stance` (one line of his on how she writes the notes, quoted as his in the
-annotation request). With neither set, the annotation request is byte for byte what it was. The web app's Settings
-shows both under Prompts (*Her margin notes*: On · Off; *How she writes them*). DECISIONS.md, MARGIN-STANCE.
+`off`, no new margin notes, her annotations as always and her answers in existing note threads too; `ask` is planned
+and refused where it is set, "ask isn't built yet; use live or off", and a file holding it gets `off` with a warning
+and a doctor row) and `margin.stance` (one line of his on how she writes the notes, quoted as his in the annotation
+request and in the note in front of his chat reply to one of her notes, only with `live`). With neither set, both
+requests are byte for byte what they were. The web app's Settings shows both under Prompts (*Her margin notes*: On ·
+Off; *How she writes them*). DECISIONS.md, MARGIN-STANCE.
 
-**Side and restart.** Tick side: `margin_notes.py`, `prompts.py` (the annotation request). `config.py` (the keys,
-doctor, the allow-list) is loaded by the gateway, the tick and serve, and the skill (`skills/journal-system`) gains a
-line: **`hermes gateway restart`** in a window, for the skill. Serve side: the allow-list and the committed web build
-(`uv tool install --force` at the merge sha, `systemctl --user restart journal-serve`). No state changes, no
-migration. MARGIN-FORMAT, MARGIN-NOTES, MARGIN-WEB and MARGIN-CHAT first.
+**Side and restart.** Tick side: `margin_notes.py`, `prompts.py` (the annotation request). Hook side:
+`capture.note_reply_context` (the note in front of his reply to a note), and `config.py` (the keys, doctor, the
+allow-list), loaded by the gateway, the tick and serve; the skill (`skills/journal-system`) gains a line:
+**`hermes gateway restart`** in a window. Serve side: the allow-list and the committed web build (`uv tool install
+--force` at the merge sha, `systemctl --user restart journal-serve`). No state changes, no migration. MARGIN-FORMAT,
+MARGIN-NOTES, MARGIN-WEB and MARGIN-CHAT first.
 
 **First checks.**
 - `journal doctor`: no new row with neither key set. `journal config get margin.mode` prints the value in force
