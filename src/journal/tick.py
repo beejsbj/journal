@@ -9,7 +9,8 @@
 2. Fold prompts that were answered, or have been visible for ``collapse_hours`` (a failed fold is retried with a
    doubling wait for about a day, ``fold``).
 3. Write the companion's annotations for captured entries that don't have them yet.
-4. Reply to each annotated message in the chat with its annotations; write and send the day
+4. Reply to each annotated message in the chat with its annotations, and to the message under each of her new margin
+   notes with that note when annotation replies are on (``chat.notes``); write and send the day
    reflection and week review when due (``reflect``); after a model outage that left his chat messages
    unanswered, or his entries without their replies, send one catch-up message once a model answers again, in place
    of those replies (``recovery``: the letter).
@@ -47,6 +48,7 @@ from . import (agent, audio, capture, channel, compose, context, conversations, 
 from .alert import Alert
 # The chat face's steps and names (issue #43, CHAT-1: moved there unchanged). The tick still exports each of them, so
 # ``tick.send_prompt``, ``tick.fold``, ``tick.SEND_ATTEMPTS`` … are the same objects as before.
+from .chat import notes as chat_notes
 from .chat.fold import (FOLD_ATTEMPTS, FOLD_RETRY_MINUTES, FOLD_SLACK, FOLD_STATE, _fold_edit,  # noqa: F401
                         _fold_owed_again, _folds_due_again, fold)
 from .chat.replies import (REPLY_ATTEMPTS, _newest_words, _reply_owed, _reply_target,  # noqa: F401
@@ -462,6 +464,7 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
             break  # the model is down for the other entries too; don't wait out another timeout
         ok = bool(text) and not text.lstrip().startswith("{")
         proposed: list = []
+        noted: list[str] = []  # the ids of the notes written (MARGIN-CHAT: owed to the chat when replies are on)
         if ok:   # (a NOTE line never stays in her analysis; the length limit is her analysis's, notes out of it)
             text, proposed, malformed = margin_notes.split(text, entries.BLOCK_KEY.findall(body))
             ok = len(text) < 5000
@@ -470,7 +473,8 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
             ok = bool(text.strip())
         if ok:
             with ledger.locked(cfg.ledger_path):  # the hook and the conversation writer append under this lock
-                result = margin_notes.write(cfg, path, text, proposed if keys else [], now.astimezone(cfg.tz))
+                result = margin_notes.write(cfg, path, text, proposed if keys else [], now.astimezone(cfg.tz),
+                                           written=noted)
             result.update(malformed)
             if proposed and not keys:
                 result["not asked for"] += len(proposed)
@@ -492,6 +496,8 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
                 q["annotate_attempts"] = q.get("annotate_attempts", 0) + 1
                 if ok:
                     q["annotated_at"] = now.isoformat()
+                    if noted:  # owed only while the chat takes them: switched off, nothing is owed (MARGIN-CHAT)
+                        chat_notes.owe(cfg, q, noted, now)
             if not ok and p.get("program"):
                 # a session's phase prompts all point at one entry: the bad answer is the entry's attempt, not one
                 # per phase (six model calls of 180 s under the tick lock for one entry)
@@ -651,8 +657,8 @@ def files_as_error(line: str) -> bool:
 # waiter's time, and every comparison with ``now`` in the later steps errs towards "not yet" (the next tick's).
 # Inside a step, the loops that call a model once per item yield between items too (``annotate``, ``process_images``,
 # ``process_audio``, ``reflect.run``): no lock held there, and what they carry across items is theirs alone.
-YIELDS_BEFORE = frozenset({"privacy", "programs", "fold", "audio", "images", "annotate", "reply", "reflect", "recover",
-                           "mirror", "cache", "prune", "notebook"})
+YIELDS_BEFORE = frozenset({"privacy", "programs", "fold", "audio", "images", "annotate", "reply", "notes", "reflect",
+                           "recover", "mirror", "cache", "prune", "notebook"})
 
 
 @contextlib.contextmanager
@@ -696,6 +702,7 @@ def run(cfg: Config, only: str | None = None, dry_run: bool = False,
                       ("images", lambda: process_images(cfg, now, log)),
                       ("annotate", lambda: annotate(cfg, now, log)),
                       ("reply", lambda: reply_annotations(cfg, now, log)),
+                      ("notes", lambda: chat_notes.send_notes(cfg, now, log)),
                       ("reflect", lambda: _reflect(cfg, now, log)),
                       ("recover", lambda: recovery.run(cfg, now, log)),
                       ("mirror", lambda: mirror.flush(cfg, now, log)),

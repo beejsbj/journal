@@ -156,7 +156,7 @@ def _transcript_note(cfg: Config) -> str:
     """What an annotation may say about a voice transcript's mis-hearings: a guess at the right word belongs in the
     entry file, never in a chat message, so only when annotations stay in the file (``telegram.annotation_replies``
     off)."""
-    if cfg.telegram.get("annotation_replies", True):
+    if cfg.annotation_replies:
         return "- A voice transcript may mis-hear a word: read past it, and don't comment on the transcription."
     return ("- A voice transcript may mis-hear a word: where the right word is obvious you may note it once, in a\n"
             "  bullet of its own (the entry is the place for that); never build a reading on a guess.")

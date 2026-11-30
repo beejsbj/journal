@@ -110,7 +110,8 @@ src/journal/
                       mirror; every engine send: prompts, annotation replies, reflections, the catch-up letter, program
                       summaries), send.py (`send_prompt`: one prompt record to the chat, its ledger
                       account, `sent.jsonl`, re-sends), fold.py (`fold`: a sent prompt's message edited once
-                      answered or expired), replies.py (`reply_annotations`); the tick runs them as its steps and still
+                      answered or expired), replies.py (`reply_annotations`), notes.py
+                      (`send_notes`: margin notes as replies); the tick runs them as its steps and still
                       exports their names; alert.py (`Alert`, raised by both) sits beside it in the core
   library/            built-in definitions (package data)
     practices/morning.md evening.md midweek.md weekly.md

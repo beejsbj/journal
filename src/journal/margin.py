@@ -311,6 +311,37 @@ def with_reply(body: str, note_id: str, block: str, text: str | None = None) -> 
     return new
 
 
+def in_thread(body: str, note_id: str, key: str) -> bool:
+    """Whether note ``note_id``'s thread holds a block keyed ``key`` (``his:<id>``, ``her:<id>``)."""
+    from . import document
+    note = next((n for n in notes(body) if n.id == note_id), None)
+    return note is not None and bool(note.thread) and any(
+        b["key"] == key for b in document.conversation_blocks(note.thread))
+
+
+def with_her_reply(body: str, note_id: str, block: str) -> str:
+    """``body`` with her chat reply ``block`` (``conversations.her_block``, keyed ``her:<key>``) appended at the end of
+    note ``note_id``'s thread (MARGIN-CHAT: her answer to his chat reply to the note). Checked as ``with_reply`` is:
+    the thread grows by exactly one block, hers and keyed, and nothing else in the file reads differently, else
+    ``Unchanged`` and nothing is written. Her words only: never a block of his."""
+    _m, _start, end = _find(body, note_id)
+    head = body[:end].rstrip("\n")
+    rest = body[end:].lstrip("\n")
+    new = head + "\n\n" + block.rstrip("\n") + "\n" + ("\n" + rest if rest else "")
+    from . import document
+    added = document.conversation_blocks(block)
+
+    def grew(a: Note, b: Note) -> bool:
+        old = document.conversation_blocks(a.thread) if a.thread else []
+        got = document.conversation_blocks(b.thread) if b.thread else []
+        return (a.id, a.anchor, a.at, a.state, a.closed, a.text, a.title) == \
+            (b.id, b.anchor, b.at, b.state, b.closed, b.text, b.title) and got == old + added
+    if len(added) != 1 or added[0]["kind"] != "hers" or not added[0]["key"].startswith("her:"):
+        raise Unchanged("ambiguous-text", "written like that, her reply would not read back as hers")
+    _kept(body, new, note_id, grew)
+    return new
+
+
 def with_state(body: str, note_id: str, state: str, closed: str | None) -> str:
     """``body`` with note ``note_id`` in ``state``: its key line written again (``state:``, and ``closed:`` when it
     stopped being open) and its callout's title line (folded once not open, the state at the end of the title).

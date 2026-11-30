@@ -178,6 +178,15 @@ def annotation_html(kind: str, annotations: str, names: Names = DEFAULT_NAMES) -
     return _fit(head, _md_lines(annotations), "\n\n<i>… the rest is in the entry.</i>")
 
 
+def note_html(text: str, names: Names = DEFAULT_NAMES, on: str | None = None) -> str:
+    """One margin note as a chat message (MARGIN-CHAT): a short italic head naming it hers and, when given, the time
+    of the block it is on (``on``: ``09:12``), then her note as written (one line, escaped, never read as Markdown:
+    the file holds it verbatim and so does the message)."""
+    lead = f"{names.emoji} " if names.emoji else ""
+    head = f"{lead}{names.companion}'s note" + (f" on {on}" if on else "")
+    return f"<i>{html.escape(head, quote=False)}</i>\n{html.escape((text or '').strip(), quote=False)}"
+
+
 def reflection_html(title: str, body: str, names: Names = DEFAULT_NAMES) -> str:
     """A reflection or week review as its own message: bold title, the text in an expandable quote."""
     lead = f"{names.emoji} " if names.emoji else ""

@@ -86,7 +86,7 @@ HOLD = object()       # a kind not judged in this pass: its incident stays as it
 
 # The tick's steps (``tick.run``): the only step names a notice may carry. Anything else is "other".
 STEP_NAMES = ("send", "interrupts", "privacy", "sweep", "conversations", "programs", "fold", "audio", "images",
-              "annotate", "reply", "reflect", "recover", "mirror", "cache", "prune", "notebook")
+              "annotate", "reply", "notes", "reflect", "recover", "mirror", "cache", "prune", "notebook")
 
 TITLES = {
     "breaker_open": "journal ops: model outage, the breaker is open",
