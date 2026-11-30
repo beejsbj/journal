@@ -134,6 +134,11 @@ DEFAULTS: dict[str, Any] = {
         "letter_min_minutes": 60,  # an outage shorter than this keeps the replies (barely late)
         "letter_deadline_minutes": 120,  # no letter this long after a model answered: none, the replies go as before
     },
+    "margin": {                    # her margin notes (issue #31, MARGIN-STANCE): how often, and how, in his words
+        "mode": "live",            # live: the annotation pass may write notes (today's); off: none; ask: none until
+                                   # he asks for them on an entry (asking is not built yet: until it is, none)
+        "stance": "",              # one line of his on how she writes them ("just let me vent", "push back"); "" = none
+    },
     "capture": {                   # what gets journaled (capture_mode): "everything" or "arm"
         "mode": "everything",      # everything: every chat thread; arm: prompt replies, /j notes, program answers
     },                             # and the conversation after them, never ordinary chat
@@ -199,6 +204,8 @@ DEFAULTS: dict[str, Any] = {
 }
 ADAPTERS = ("auto", "hermes", "none")
 CAPTURE_MODES = ("everything", "arm")
+MARGIN_MODES = ("live", "ask", "off")
+STANCE_LIMIT = 200  # characters in his stance line (the web app's text box takes as many)
 
 TOP_LEVEL_KEYS = tuple(DEFAULTS) + ("config_file",)
 
@@ -411,6 +418,7 @@ class Config:
     sweep: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["sweep"]))
     recovery: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["recovery"]))
     capture: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["capture"]))
+    margin: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["margin"]))
     conversations: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["conversations"]))
     today: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["today"]))
     pack: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["pack"]))
@@ -661,6 +669,14 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
                         "everything is journaled")
         capture_cfg = {}
     capture_cfg = dict(capture_cfg)
+    margin_cfg = merged.get("margin")
+    if margin_cfg is None:
+        margin_cfg = {}
+    elif not isinstance(margin_cfg, Mapping):
+        warnings.append(f"margin must be an object like {{\"mode\": \"off\"}} (got {margin_cfg!r}); "
+                        "margin notes are written as before")
+        margin_cfg = {}
+    margin_cfg = dict(margin_cfg)
     pack_cfg = merged.get("pack")
     if not isinstance(pack_cfg, Mapping):
         warnings.append(f"pack must be an object like {{\"max_chars\": 32000}} (got {pack_cfg!r}); defaults are used")
@@ -708,6 +724,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
             sweep=dict(merged.get("sweep") or {}),
             recovery=dict(merged.get("recovery") or {}),
             capture=capture_cfg,
+            margin=margin_cfg,
             conversations=dict(merged.get("conversations") or {}),
             today=dict(today_cfg),
             pack=pack_cfg,
@@ -890,6 +907,7 @@ def problems(cfg: Config) -> list[str]:
     mode = cfg.capture.get("mode", "everything")
     if not _capture_mode_of(mode):
         out.append(f"capture.mode must be one of {', '.join(CAPTURE_MODES)} (got {mode!r}); everything is used")
+    out += margin_problems(cfg)
     for old in cfg.old_source_names:
         out.append(f"sources.{old} is deprecated: it is now sources.{SOURCE_ALIASES[old]}; the old name still works")
     text_keys = {k for k, v in DEFAULTS["sources"].items() if not isinstance(v, dict)}  # (e.g. not_connected)
@@ -937,6 +955,53 @@ def capture_mode(cfg: "Config") -> str:
     follows them, and ordinary chat is not). An unusable value means ``everything``, today's behaviour, and doctor
     says so: a typo must not quietly stop his conversations being kept."""
     return _capture_mode_of(cfg.capture.get("mode", "everything")) or "everything"
+
+
+def _margin_mode_of(value) -> str | None:
+    """``value`` as a margin mode (case and spaces aside), else None."""
+    mode = value.strip().lower() if isinstance(value, str) else None
+    return mode if mode in MARGIN_MODES else None
+
+
+def margin_mode(cfg: "Config") -> str:
+    """How often she writes margin notes (MARGIN-STANCE): ``live`` (the default, today's: the annotation pass may
+    write a few), ``off`` (none; her analysis is written as always) or ``ask`` (none until he asks for them on an
+    entry; asking is not built yet, so for now none). An unusable value means ``live``, today's behaviour, and doctor
+    says so."""
+    return _margin_mode_of(cfg.margin.get("mode", "live")) or "live"
+
+
+def _stance_of(value) -> str | None:
+    """``value`` as a stance line: one line of text within ``STANCE_LIMIT`` characters, stripped ("" for none);
+    else None."""
+    if value is None:
+        return ""
+    if not isinstance(value, str) or "\n" in value.strip() or "\r" in value.strip() \
+            or len(value.strip()) > STANCE_LIMIT:
+        return None
+    return value.strip()
+
+
+def margin_stance(cfg: "Config") -> str:
+    """His line on how she writes margin notes, in his words (``margin.stance``), or "" for none. It is his request
+    about her notes, added to the annotation request beside its rules; it never names who she is (under Hermes the
+    profile stays the persona source). An unusable value (several lines, too long, not text) is not used, and doctor
+    says so."""
+    return _stance_of(cfg.margin.get("stance", "")) or ""
+
+
+def margin_problems(cfg: "Config") -> list[str]:
+    """What doctor says about ``margin``."""
+    out = []
+    mode = cfg.margin.get("mode", "live")
+    if not _margin_mode_of(mode):
+        out.append(f"margin.mode must be one of {', '.join(MARGIN_MODES)} (got {mode!r}); live is used")
+    elif _margin_mode_of(mode) == "ask":
+        out.append("margin.mode is ask: asking for notes on an entry is not built yet, so until it is she writes "
+                   "no margin notes (her analysis is written as always)")
+    if _stance_of(cfg.margin.get("stance", "")) is None:
+        out.append(f"margin.stance must be one line of text of at most {STANCE_LIMIT} characters; it is not used")
+    return out
 
 
 def _positive(value) -> float | None:
@@ -1366,6 +1431,8 @@ WEB_WRITABLE: dict[str, Any] = {
                 "annotate_after_minutes": lambda v: _number(v, whole=True, inclusive=True, maximum=10_080)},
     "reflections": {"day": _REFLECTION, "week": _REFLECTION},
     "conversations": {"quiet_minutes": lambda v: _number(v, maximum=1_440)},
+    "margin": {"mode": lambda v: isinstance(v, str) and v in MARGIN_MODES,
+               "stance": lambda v: isinstance(v, str) and _stance_of(v) is not None},
     "programs": {"settle_minutes": lambda v: _number(v, maximum=1_440)},
     "today": {"enabled": _flag, "max_chars": lambda v: _number(v, minimum=200, whole=True, inclusive=True, maximum=20_000),
               "cache_minutes": lambda v: _number(v, maximum=1_440),
