@@ -340,8 +340,10 @@ def classify(cfg: Config, row: Row, data: dict, pv, saved: _Saved, off: dict | N
     read once per walk. What the row is (an envelope, a notice, a frame, a failed turn) the transcript decided
     (``ports.Row``); what it means for the journal (captured already, a command, whose entry) is decided here."""
     rid, at = row.id, row.at
-    if row.copy:
-        return None  # stored again by compaction: the first copy was (or will be) read
+    if row.copy or row.meta.get("restated"):
+        # stored again by compaction: the first copy was (or will be) read. A request it restated behind Hermes'
+        # header (``restated``) is a copy too, whose words differ: its original is still its own row (#113)
+        return None
     if row.role == "assistant" and pv.row(rid):
         return Event(at, rid, "private", why="off")
     if row.role == "assistant":

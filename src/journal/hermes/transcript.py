@@ -32,7 +32,10 @@ once what Hermes stored:
   or before its time, and either (a) in the same session at exactly its time, or (b) with words (a tool step has
   none: they are not copies of each other) in any session of the chat, when his Telegram id is there to tell it
   from a repeat or (for her, who has none) the earlier row was archived or its session ended by compression: two
-  live replies with the same words are two replies. ``Row.copy`` names the first.
+  live replies with the same words are two replies. ``Row.copy`` names the first. A request a compaction restated
+  because its turn had not finished (``restated``: Hermes' ``[STILL IN PROGRESS — …`` header in front, at the
+  compaction's time) is a copy too, of a row that is still there, but its words differ from the original's: it keeps
+  its kind and is marked ``meta["restated"]`` and ``meta["frame"]`` instead (#113).
 
 Read-only always (``?mode=ro``). The one write is ``mirror``: Hermes' own ``gateway.mirror.mirror_to_session``,
 into the live session of the chat, never while a turn holds the conversation's lease (``journal.mirror`` queues
@@ -103,6 +106,13 @@ _ENVELOPES = ("[The user sent", "[Replying to", "[voice message could not", "[No
               "[System note:", "Gateway message origin")
 # The outage catch-up never took these user rows for his messages (opening, after leading space).
 _FRAMES = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION", "[Cron delivery:", "[IMPORTANT:", "[Your active task list")
+# A request of his that a compaction restated because its turn had not finished (#113): Hermes appends a copy of it
+# after the summary, behind a fixed header (agent/context_compressor.py ``_INFLIGHT_TASK_REPLAY_HEADER``, "[STILL IN
+# PROGRESS — this is the active request, restated after the compaction boundary …]", then the request as stored; a
+# list of parts gets the header as a text part in front), at the compaction's time, and flags it in
+# ``display_metadata`` (agent/message_metadata.py ``INFLIGHT_TASK_RESTATEMENT``). Either sign marks the row.
+_RESTATED = "[STILL IN PROGRESS"
+_RESTATED_FLAG = "compaction_inflight_task_restatement"
 _CRON = "[Cron delivery:"  # a delivery mirrored into the chat: the end of a thread (``boundary``)
 # The context pack's own filter, as its query had it: SQL LIKE (ASCII case-insensitive), no leading space allowed.
 _DELIVERIES = ("[Cron delivery:", "[IMPORTANT:", mirror.PREFIX)
@@ -439,6 +449,21 @@ def _like(text: str | None, prefixes) -> bool:
     return any(low.startswith(p.translate(_ASCII_LOWER)) for p in prefixes)
 
 
+def restated(stored: str, meta: str | None) -> bool:
+    """Whether a user row is Hermes' restatement of an unfinished request after a compaction (``_RESTATED``): its text
+    opens with the header (after leading space), or its ``display_metadata`` carries the flag. Display metadata that
+    is not a JSON object is read by the flag's name alone: when unsure, it is a restatement (#113)."""
+    if stored.lstrip().startswith(_RESTATED):
+        return True
+    if not meta or _RESTATED_FLAG not in meta:
+        return False
+    try:
+        data = json.loads(meta)
+    except (json.JSONDecodeError, TypeError):
+        return True
+    return not isinstance(data, dict) or bool(data.get(_RESTATED_FLAG))
+
+
 def outage_sign(text: str, meta: str | None) -> bool:
     """Whether a failed turn says the model or provider failed (not an interrupt, a /stop, a refusal):
     the agent's own closing row carries the provider error; older Hermes stored its failure copy."""
@@ -493,9 +518,15 @@ def to_row(raw: Mapping) -> Row | None:
     withheld = msg.get("withheld")
     if kind == "system" and msg["text"].startswith(_CRON):  # (never withheld: ``read``)
         kind = "boundary"
+    # A restated request (``restated``) keeps its kind, so the privacy pass reads it as before; it is a frame too, so
+    # the readers that feed a model leave it out with the compaction summaries (#96), and ``restated`` tells the writer
+    # and the sweep it is a copy (#113)
+    again = restated(stored, raw.get("display_metadata"))
     meta.update(notice=bool(dk) and dk != "steer", steer=dk == "steer", internal=dk == "internal_notification",
-                loose="" if withheld else clean_user_text(stored), frame=stored.lstrip().startswith(_FRAMES),
+                loose="" if withheld else clean_user_text(stored), frame=again or stored.lstrip().startswith(_FRAMES),
                 delivery=content is None or _like(stored, _DELIVERIES))
+    if again:
+        meta["restated"] = True
     if kind == "system":
         meta["caption"] = "" if withheld else caption(msg["text"])
         rest = None if withheld else after_pictures(msg["text"])
