@@ -5635,13 +5635,22 @@ the decided case.
   it as a `frame` (her role) or a `system` row with `meta["frame"]` (his). The summary can restate an off-the-record
   turn, and the privacy pass answers such a row as any row of its role: private inside a window or a tainted turn,
   public outside them. Probed on a synthetic sessions database: a bare `/x` window, hours of quiet, a public exchange,
-  then her summary restating the private words. Three readers that feed a model took it:
+  then her summary restating the private words. Three readers that feed a model took the row. The probe's summary had a
+  short prefix. The installed Hermes's prefix (`SUMMARY_PREFIX`) is 1,954 characters (over 700 in every version since
+  2026-05-30), and two of the three cut each row short of that:
   - **The outage catch-up and its letter** (`recovery.scan`): every row of hers with text but a tool step or a failed
-    turn went into "the conversation just before you went offline", her summary included, verbatim.
+    turn went into "the conversation just before you went offline", her summary included. Each line of it is cut at 600
+    characters (`recovery._open`), so with current Hermes the words a summary restates never reached the letter
+    request: what did was the prefix's boilerplate (in a merged row, behind the header and the start of the carried
+    row's own text).
   - **The context pack's chat lines** (`context._his_messages`, `capture.mode: everything`, the default): a summary in
-    his role was shown as his message.
-  - **Annotation alignment** (`context.companion_reply_after`): its `reply` flag reads the raw stored content, so a
-    summary stored as a list of parts (`\x00json:…`) read as her reply and was returned as the text to align.
+    his role was shown as his message. A line is cut at 700 characters, so the same holds: with current Hermes, nothing
+    the summary restates reached the pack.
+  - **Annotation alignment** (`context.companion_reply_after` → `prompts.annotation_request`): the one real exposure,
+    as nothing cuts it. Its `reply` flag reads the raw stored content, so a summary of hers stored as a list of parts
+    (`\x00json:…`), and only one stored so, read as her reply and went whole into the request as the text to align.
+  So by these lengths (no saved file was opened) the saved `packs/` and the ledger's `recovery[].context` hold of such
+  a summary only boilerplate; only past annotation requests could have carried a summary's body.
   The quote verifier (`standing._his_message`), the conversation writer (a frame is no event; his-role frames are
   `system`), the sweep and `standing.heard_in_chat` already left frames out.
   - **Decided: the readers leave every frame out; the pass is unchanged.** `recovery.scan` adds no frame of hers to the
@@ -5657,11 +5666,17 @@ the decided case.
     for the summary and the `/x` row). The cost: the letter no longer sees a public summary's context, nor her typed
     rows (a model switch, a process completion), which were never her words.
   - **Left open.** Hermes' legacy prefix `[CONTEXT SUMMARY]:` is not read as a frame by the transcript (a summary
-    written by an older Hermes reads as her reply, `hers`); current Hermes rewrites every summary under the current
-    prefix. A row Hermes flags `_compressed_summary` without either prefix is not known to occur.
+    written by an older Hermes reads as her reply, `hers`). Hermes replaced that prefix on 2026-03-14 (Hermes #1273),
+    and current Hermes rewrites every summary under the current one. A row Hermes flags `_compressed_summary` without
+    either prefix is not known to occur. Issue #113 follows this, and two more points about `recovery.scan` and
+    compaction rows: a summary of hers still counts as her answer, and a carrier on his side gives `his_words` nothing,
+    so an unanswered message of his folded into one is lost to the catch-up. It also notes the `[STILL IN PROGRESS — …`
+    row, Hermes' re-appended copy of an unfinished request, which is not a summary and which this change does not touch.
   - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
-    standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; alignment
-    skipping a summary stored as parts; the pass unchanged. On main 9 of those cases fail (every one but the pass's).
+    standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; the letter and
+    the pack with a made-up prefix of the real length; under `capture.mode: arm`, a merged carrier on his side that
+    keeps a captured message's Telegram id; alignment skipping a summary stored as parts; the pass unchanged. On main
+    12 of those cases fail (every one but the pass's).
 
 - **CHECKS (2026-11-29): lint, hooks and PR gates** (docs/CHECKS.md).
   - **Baselines exempt (file, rule) pairs in the config.** *Inline `noqa` / suppression comments* would be exact, and

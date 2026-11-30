@@ -14,7 +14,8 @@ from datetime import timedelta
 
 import test_catchup_letter as letter
 import test_recovery as catchup
-from journal import context, privacy, recovery
+from helpers import CHAT, add_prompt
+from journal import capture, context, privacy, recovery
 
 SECRET = "the quartz zebra at ninety"
 SUMMARY = ("[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below. This is a "
@@ -23,6 +24,14 @@ SUMMARY = ("[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted
            "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---")
 MERGED = ("[PRIOR CONTEXT — for reference only; not a new message]\nWelcome back.\n\n"
           "[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n" + SUMMARY)
+
+
+# The installed Hermes' prefix is 1,954 characters: longer than the cut on a catch-up line (600) or a pack line (700),
+# so what reaches a reader there is the prefix. A made-up one of that length (not Hermes' text).
+FILLER = "This sentence is filler standing in for the handoff instructions. "
+LONG_PREFIX = ("[CONTEXT COMPACTION — REFERENCE ONLY] " + FILLER * 40)[:1953] + ":"
+LONG_SUMMARY = (f"{LONG_PREFIX}\n## Earlier\nOff the record he talked about {SECRET}.\n\n"
+                "--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---")
 
 
 def parts(text: str) -> str:
@@ -90,19 +99,32 @@ class CatchUpTest(catchup.Base):
 class LetterTest(letter.Base):
     """The catch-up letter (entries written in the outage, his chat replies answered by failure lines)."""
 
-    def test_her_summary_after_an_x_window_never_reaches_the_letter(self):
+    def letter_asked_after(self, summary):
+        """The letter's request, with her ``summary`` in the chat before the outage."""
         off_the_record_then_quiet(self.db, letter.T0)
         self.db.add("morning!", letter.T0 - timedelta(hours=1), mid="1")
-        self.db.add(SUMMARY, letter.T0 - timedelta(hours=1) + timedelta(seconds=5), role="assistant")
+        self.db.add(summary, letter.T0 - timedelta(hours=1) + timedelta(seconds=5), role="assistant")
         self.db.add("Morning. Sleep well?", letter.T0 - timedelta(hours=1) + timedelta(seconds=20), role="assistant")
         letter.outage.trip(self.cfg, "exit 1: 503", letter.T0)
         self.entry("morning", letter.T0 + timedelta(hours=1), "slept badly, the sea again", "100", "11")
         letter.outage.answered(self.cfg, letter.BACK)
         self.recover(letter.BACK)
         (query, _), = self.asked
+        self.assertEqual(len(self.sends()), 1)
+        return query
+
+    def test_her_summary_after_an_x_window_never_reaches_the_letter(self):
+        query = self.letter_asked_after(SUMMARY)
         self.assertNotIn("quartz zebra", query)
         self.assertIn("slept badly, the sea again", query)
-        self.assertEqual(len(self.sends()), 1)
+
+    def test_nothing_of_a_real_length_summary_reaches_the_letter(self):
+        self.assertEqual(len(LONG_PREFIX), 1954)
+        query = self.letter_asked_after(LONG_SUMMARY)
+        self.assertNotIn("quartz zebra", query)
+        self.assertNotIn("CONTEXT COMPACTION", query)  # (cut at 600, the prefix is what would show)
+        self.assertNotIn(FILLER, query)
+        self.assertIn("slept badly, the sea again", query)
 
 
 class PackTest(catchup.Base):
@@ -120,6 +142,29 @@ class PackTest(catchup.Base):
                 self.assertFalse([line for line in lines if "quartz zebra" in line])
                 self.assertEqual([line.rsplit(" — ", 1)[1] for line in lines],
                                  ["hi, back home now", "rough day, can't sleep"])
+
+    def test_nothing_of_a_real_length_summary_is_a_chat_line(self):
+        off_the_record_then_quiet(self.db, catchup.T0)
+        self.db.add(LONG_SUMMARY, catchup.T0 - timedelta(hours=2))
+        self.db.add("rough day, can't sleep", catchup.T0, mid="2")
+        lines = [line for _, line in context._his_messages(self.cfg, None, catchup.T0 + timedelta(hours=1))]
+        self.assertEqual([line.rsplit(" — ", 1)[1] for line in lines], ["rough day, can't sleep"])
+
+    def test_under_arm_a_merged_carrier_with_a_captured_id_stays_out(self):
+        """``capture.mode`` arm shows only what the journal kept, known by its Telegram id. A merged carrier on his side
+        keeps the id of the message it carries, so the id alone would let the summary through."""
+        self.cfg.capture = {"mode": "arm"}
+        off_the_record_then_quiet(self.db, catchup.T0)
+        sent = catchup.T0 - timedelta(hours=3)
+        add_prompt(self.cfg, kind="morning", local_date="2026-10-15", sent=sent, message_id="100")
+        for mid, words, minutes in (("11", "the kept reply", 5), ("12", "a second kept reply", 10)):
+            capture.capture(self.cfg, CHAT, "100", words, sent + timedelta(minutes=minutes), "text", mid)
+        carrier = MERGED.replace("Welcome back.", "the kept reply")
+        self.db.add(carrier, sent + timedelta(minutes=5), mid="11")
+        self.db.add("a second kept reply", sent + timedelta(minutes=10), mid="12")
+        lines = [line for _, line in context._his_messages(self.cfg, None, catchup.T0 + timedelta(hours=1))]
+        self.assertFalse([line for line in lines if "quartz zebra" in line])
+        self.assertEqual([line.rsplit(" — ", 1)[1] for line in lines], ["a second kept reply"])
 
 
 class AlignmentTest(catchup.Base):
