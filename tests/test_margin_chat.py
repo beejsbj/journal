@@ -119,6 +119,26 @@ class SwitchTest(Base):
         self.send(reply=False)
         self.assertEqual(self.bot.notes(), [])
 
+    def test_any_false_switch_owes_nothing_as_annotation_replies_send_nothing(self):
+        """The switch is read one way by every reader (``Config.annotation_replies``): null, 0 and "" are off for the
+        notes as for the annotation replies, so turning it on later sends no backlog."""
+        for value in (None, 0, ""):
+            with self.subTest(value=value):
+                self.cfg.telegram["annotation_replies"] = value
+                self.assertFalse(chat_notes.on(self.cfg))
+                rec: dict = {}
+                chat_notes.owe(self.cfg, rec, ["n1"], self.t0)
+                self.assertEqual(rec, {})
+        self.cfg.telegram["annotation_replies"] = None
+        self.annotate()
+        self.assertEqual(self.note().text, QUESTION)
+        self.assertEqual(self.sends(), {})
+        self.send()
+        self.assertEqual(self.bot.calls, [])                # no annotation reply either
+        self.cfg.telegram["annotation_replies"] = True
+        self.send(reply=False)
+        self.assertEqual(self.bot.notes(), [])
+
     def test_with_no_chat_nothing_is_owed_or_attempted(self):
         self.cfg.platform = "none"
         self.annotate()
@@ -313,6 +333,84 @@ class SweepReplyTest(ReplyBase):
         self.db.add(self.quoted("/x keep this out"), self.at, "962")
         self.sweep()
         self.assertEqual(self.his_in_thread(), [])
+
+
+    def test_a_reply_to_her_ordinary_message_repeating_the_question_is_not_the_notes(self):
+        """She asks the note's question again in an ordinary message, and he replies to that one: the quote holds the
+        note's words but is no quote of the note's message, so the reply never goes into its thread."""
+        said = f"Good morning. {QUESTION} Take your time with it."
+        self.db.add(said, self.at - timedelta(minutes=2), role="assistant")
+        self.db.add(f'[Replying to: "{said}"]\n\nA walk past it, maybe.', self.at, "963")
+        self.sweep()
+        self.assertEqual(self.his_in_thread(), [])
+        self.assertNotIn("replies", self.sends()[self.nid])
+        data = ledger.snapshot(self.cfg.ledger_path)
+        self.assertIsNone(sweep.note_by_quote(self.cfg, data, said, self.at))
+
+    def test_a_passage_also_in_her_reflection_is_the_reflections(self):
+        """A passage of the note that her reflection holds too is a reply to the reflection (the conversation
+        writer's); a quote opening with the note's head is still the note's."""
+        name = "2026-10-14-reflection.md"
+        (self.cfg.root / name).write_text(f"---\nkind: reflection\n---\n\n_From [[x]]_\n\nA full day. {QUESTION} It can wait.\n",
+                                          encoding="utf-8")
+        with ledger.locked(self.cfg.ledger_path) as data:
+            data["reflections"] = [{"id": "2026-10-14-reflection", "kind": "reflection", "local_date": "2026-10-14",
+                                    "path": str(self.cfg.root / name),
+                                    "telegram": {"message_id": "940", "sent_at": (self.at - timedelta(minutes=3))
+                                                 .isoformat()}}]
+        data = ledger.snapshot(self.cfg.ledger_path)
+        self.assertTrue(sweep.quotes_analysis(self.cfg, data, QUESTION, self.at))
+        self.db.add(f'[Replying to: "{QUESTION}"]\n\nNot this week.', self.at, "964")
+        self.sweep()
+        self.assertEqual(self.his_in_thread(), [])
+        self.assertNotIn("replies", self.sends()[self.nid])
+        self.assertIsNone(sweep.note_by_quote(self.cfg, data, QUESTION, self.at, passage=False))
+        headed = f"🌻 Iris's note on 06:06 {QUESTION}"
+        self.assertIsNotNone(sweep.note_by_quote(self.cfg, data, headed, self.at, passage=False))
+
+    def test_a_note_sent_in_another_chat_is_not_matched(self):
+        data = ledger.snapshot(self.cfg.ledger_path)
+        quote = f"🌻 Iris's note on 06:06 {QUESTION}"
+        self.assertIsNotNone(sweep.note_by_quote(self.cfg, data, quote, self.at))
+        self.cfg.chat_id = "999"
+        self.assertIsNone(sweep.note_by_quote(self.cfg, data, quote, self.at))
+
+
+class RefusedReplyTest(ReplyBase):
+    """A reply the note's thread refuses (a ``## `` line) is kept, once, whichever way it comes (the hook passes it
+    on, or the sweep finds it) and in either capture mode: under ``arm`` the conversation writer files it in the
+    note's entry's conversation; under ``everything`` (the default) it opens a chat note of its own."""
+    TEXT = "## Saturday\nI will walk past the harbour gate first."
+    WORDS = "walk past the harbour gate"
+    quoted, sweep = SweepReplyTest.quoted, SweepReplyTest.sweep
+
+    def run_it(self, mode, hook):
+        self.cfg.capture = {"mode": mode}
+        conversations.run(self.cfg, self.t0, [])    # the writer's cursor starts here
+        if hook:
+            self.assertEqual(self.hook(self.TEXT, mid="980"), inbound.PASS)
+        self.db.add(self.quoted(self.TEXT), self.at, "980")
+        self.sweep()
+        self.assertEqual(self.his_in_thread(), [])
+        self.assertNotIn("replies", self.sends()[self.nid])
+        privacy._CACHE.clear()
+        conversations.run(self.cfg, self.at + timedelta(minutes=30), [])
+        conversations.run(self.cfg, self.at + timedelta(hours=3), [])
+        held = {f.name: f.read_text(encoding="utf-8").count(self.WORDS) for f in self.cfg.root.glob("*.md")}
+        self.assertEqual(sum(held.values()), 1, held)
+        return next(name for name, n in held.items() if n)
+
+    def test_arm_through_the_hook(self):
+        self.assertEqual(self.run_it("arm", hook=True), self.path.name)
+
+    def test_arm_through_the_sweep(self):
+        self.assertEqual(self.run_it("arm", hook=False), self.path.name)
+
+    def test_everything_through_the_hook(self):
+        self.assertTrue(self.run_it("everything", hook=True).endswith("-j.md"))
+
+    def test_everything_through_the_sweep(self):
+        self.assertTrue(self.run_it("everything", hook=False).endswith("-j.md"))
 
 
 class HerAnswerTest(ReplyBase):
