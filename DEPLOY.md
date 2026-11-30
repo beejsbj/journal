@@ -34,8 +34,9 @@ allow-list), loaded by the gateway, the tick and serve; the skill (`skills/journ
 MARGIN-NOTES, MARGIN-WEB and MARGIN-CHAT first.
 
 **First checks.**
-- `journal doctor`: no new row with neither key set. `journal config get margin.mode` prints the value in force
-  (nothing set: none, and `live` applies).
+- `journal doctor`: no new row with neither key set. `journal config get margin.mode` prints the stored value,
+  defaults included (nothing set: `live`); an unquoted YAML `off` in the Hermes layer prints `off`. A value it cannot
+  use prints as stored, and `journal doctor` names it and the mode that applies.
 - The next annotation after the deploy is written as before (a count in `last-tick.json`, never content). The
   settings stay as they are in this deploy: choosing them is the owner's.
 - The web app's Settings shows *Her margin notes* and *How she writes them* under Prompts.

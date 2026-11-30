@@ -679,6 +679,9 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
                         "margin notes are written as before")
         margin_cfg = {}
     margin_cfg = dict(margin_cfg)
+    if isinstance(margin_cfg.get("mode"), bool):   # an unquoted ``off`` in YAML: the word, not live (MARGIN-STANCE)
+        margin_cfg["mode"] = _margin_mode_of(margin_cfg["mode"])
+        merged["margin"] = margin_cfg               # so `config get` and Settings show the word too
     if _margin_mode_of(margin_cfg.get("mode"), ask=True) == "ask":
         warnings.append(f"margin.mode: {MARGIN_ASK_REFUSED}; until you choose, she writes no margin notes")
     pack_cfg = merged.get("pack")
@@ -963,7 +966,10 @@ def capture_mode(cfg: "Config") -> str:
 
 def _margin_mode_of(value, *, ask: bool = False) -> str | None:
     """``value`` as a margin mode (case and spaces aside), else None. ``ask``: also name ``ask``, the planned mode
-    the config refuses (MARGIN-STANCE), so a reader can tell it from a typo."""
+    the config refuses (MARGIN-STANCE), so a reader can tell it from a typo. A YAML boolean is the word it was
+    written as: Hermes' config.yaml reads an unquoted ``off`` (or ``no``) as false, and ``on`` as true."""
+    if isinstance(value, bool):
+        return "live" if value else "off"
     mode = value.strip().lower() if isinstance(value, str) else None
     return mode if mode in MARGIN_MODES or (ask and mode == "ask") else None
 

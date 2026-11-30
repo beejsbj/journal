@@ -221,6 +221,26 @@ class ConfigTest(CleanEnv):
             self.assertEqual(path.read_bytes(), before)
 
 
+    def test_off_unquoted_in_hermes_yaml_is_off(self):
+        # YAML reads an unquoted ``mode: off`` (a hand edit, or what ``hermes config set`` may store) as false; it
+        # must mean off, never live (review of #111). ``on`` reads as true, which is live.
+        yaml = __import__("yaml")
+        for text, want in (("off", "off"), ("Off", "off"), ("no", "off"), ("false", "off"), ("on", "live"),
+                           ("'off'", "off")):
+            with tempfile.TemporaryDirectory() as t, self.subTest(text=text):
+                home = Path(t) / ".hermes" / "profiles" / "iris"
+                home.mkdir(parents=True)
+                (home / "config.yaml").write_text(
+                    "plugins:\n  enabled: [journal]\n  entries:\n    journal:\n      settings:\n"
+                    f"        root: {t}\n        margin:\n          mode: {text}\n")
+                self.assertIn(yaml.safe_load((home / "config.yaml").read_text())["plugins"]["entries"]["journal"]
+                              ["settings"]["margin"]["mode"], (False, True, "off"))
+                cfg = jconfig.load(None, hermes_home=home)
+                self.assertEqual(jconfig.margin_mode(cfg), want)
+                self.assertEqual(cfg.margin["mode"], want)
+                self.assertEqual(jconfig.margin_problems(cfg), [])
+                self.assertEqual(settings.current(cfg, "margin.mode"), want)   # `config get` and Settings
+
 BAD_STANCES = ("two\nlines", "x" * (jconfig.STANCE_LIMIT + 1), "one\u2028two", "nel\x85here", "nul\x00here",
                "zero\u200bwidth", "bell\x07", "/x keep this out", "/X loud", "keys %% journal his:1 %% here")
 
