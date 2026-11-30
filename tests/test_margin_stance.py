@@ -146,12 +146,14 @@ class ThreadReplyTest(CleanEnv):
         today = self.note()
         self.cfg.margin = {"mode": "live", "stance": f"{STANCE} [and] \"no\" lectures"}
         got = self.note()
-        self.assertIn("In his own words, how he asks you to write your margin notes: ", got)
+        n = self.cfg.names
+        said = f"In {n.possessive} own words, how {n.subject} {n.verb('ask')} you to write your margin notes: "
+        self.assertIn(said + '"Just let me vent; push back only when I contradict myself. (and) \u201cno\u201d lectures"', got)
         self.assertEqual(got.count("Just let me vent"), 1)
-        self.assertLess(got.index("following the journal:journal-system skill."), got.index("In his own words"))
+        self.assertLess(got.index("following the journal:journal-system skill."), got.index(said))
         self.assertTrue(got.endswith("annotations are written automatically.]\n\n"))
         self.assertNotIn("[and]", got)
-        added = got[got.index("In his own words"):got.index("Do not edit")]
+        added = got[got.index(said):got.index("Do not edit")]
         self.assertEqual(got.replace(added, ""), today)    # added, nothing else changed
         # the readers that strip the note strip the stance with it: his words stay his words alone
         self.assertEqual(transcript.clean_user_text(got + "Yes, that was it."), "Yes, that was it.")
