@@ -8,7 +8,7 @@ What runs before a change lands, and what each check cannot see. The suite itsel
 | Check | CI job (workflow) | Locally |
 | --- | --- | --- |
 | ruff (`ruff.toml`) | `lint` (`test.yml`) | pre-commit; `uvx ruff@0.17.6 check .` |
-| Biome, web app (`web/biome.jsonc`) | `lint` (`test.yml`) | pre-commit; `npm run lint` in `web/` |
+| Biome, web app (`web/biome.jsonc`) | `lint` (`test.yml`) | pre-commit; `npx --yes @biomejs/biome@2.6.9 lint --error-on-warnings .` in `web/` |
 | The PR-gate and privacy scripts' own tests | `lint` (`test.yml`) | `node --test tools/pr-gates/pr-gates.test.mjs tools/privacy/privacy-scan.test.mjs` |
 | Python suite, built-ins, MCP | `pytest (3.11)`, `pytest (3.12)` (`test.yml`) | pre-commit runs the related tests |
 | Web types, tests, committed build, smoke | `build`, `smoke` (`web.yml`) | pre-commit runs types and related tests |
@@ -47,6 +47,10 @@ The gap: **a new finding of the same rule in a listed file passes.** Shrink the 
 lines; never add one to get a new finding through. Biome's info-level findings print and do not fail.
 
 There is no Python type checker, and neither side has a formatter check.
+
+Both tools run at a pinned version without being project dependencies (`uvx ruff@…`, `npx @biomejs/biome@…`), so the
+version is pinned but not hash-locked. Biome stays out of `web/package.json` because that file and the lockfile are
+inputs of the committed web build's fingerprint (`tests/test_web_build.py`).
 
 ## The PR gates
 

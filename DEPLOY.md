@@ -18,8 +18,8 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 
 ## CHECKS — lint, git hooks, PR gates, a privacy gate and a licence (2026-11-29; no deploy needed)
 
-**What changes.** Development and CI only (docs/CHECKS.md): `ruff.toml`, `web/biome.jsonc` (Biome joins `web/`'s
-development dependencies), `.githooks/`, new files under `tools/`, a `lint` job and two new workflows, `LICENSE`.
+**What changes.** Development and CI only (docs/CHECKS.md): `ruff.toml`, `web/biome.jsonc`, `.githooks/`, new files
+under `tools/`, a `lint` job and two new workflows, `LICENSE`.
 `tools/check_private.py` lets the licence's copyright line through. Nothing under `src/` changes, the committed web
 build included.
 

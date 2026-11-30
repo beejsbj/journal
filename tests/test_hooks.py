@@ -56,6 +56,18 @@ class PlanTest(unittest.TestCase):
             self.assertTrue(pre_commit._imports(text, "journal.slots"), text)
         self.assertFalse(pre_commit._imports("from journal import config\nslots = 3\n", "journal.slots"))
 
+    def test_check_plumbing_runs_the_hook_and_guard_tests_not_the_suite(self):
+        staged = [".github/workflows/test.yml", "ruff.toml", "tools/pr-gates/lib.mjs"]
+        self.assertEqual(pre_commit.related_tests(staged, ROOT), sorted([pre_commit.HOOK_TESTS, *pre_commit.GUARDS]))
+        self.assertEqual(names(staged), ["gate scripts", "ruff", "tests"])
+
+    def test_a_tool_runs_the_tests_that_import_it(self):
+        self.assertIn(pre_commit.HOOK_TESTS, pre_commit.related_tests(["tools/pre_commit.py"], ROOT))
+
+    def test_biome_runs_at_the_version_ci_uses(self):
+        workflow = (ROOT / ".github" / "workflows" / "test.yml").read_text(encoding="utf-8")
+        self.assertIn(f"npx --yes @biomejs/biome@{pre_commit.biome_version(ROOT)} lint --error-on-warnings .", workflow)
+
     def test_web_runs_its_own_checks_and_no_python(self):
         self.assertEqual(names(["web/src/format.ts"]), ["web lint", "web types", "web tests"])
         self.assertEqual(names(["web/src/tokens.css"]), ["web lint", "web types"])

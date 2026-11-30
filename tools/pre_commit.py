@@ -9,8 +9,11 @@ Docs only staged: nothing runs. Otherwise:
   at the version ``ruff.toml`` requires, then pytest on the related test files. Related means the staged test files,
   the tests that import a staged module, and the repo-wide guard tests (``GUARDS``). When nothing maps, or a shared test
   helper or a fixture is staged, the whole suite runs. There is no Python type checker.
-- **web/**: ``npm run lint``, ``npm run typecheck`` and ``vitest related``. They need ``web/node_modules``. Where Node
-  must not run (the deploy host, CLAUDE.md), ``JOURNAL_SKIP_WEB_CHECKS=1`` skips them and says so; CI runs them.
+- **web/**: Biome at the version ``web/biome.jsonc`` names, ``npm run typecheck`` and ``vitest related``. They need
+  ``web/node_modules``. Where Node must not run (the deploy host, CLAUDE.md), ``JOURNAL_SKIP_WEB_CHECKS=1`` skips them
+  and says so; CI runs them.
+- **Check plumbing** (``PLUMBING``: workflows, hooks, lint config, the gate scripts) runs the guard and hook tests, not
+  the whole suite; a staged gate or privacy script also runs the scripts' own ``node --test``.
 
 The checks read the working tree, not the index. ``PRE_COMMIT_RUNNER`` prefixes the test commands, for a machine whose
 tests go through a job queue. There is no type check to skip and no fallback that skips quietly: a check that cannot
@@ -33,6 +36,10 @@ ROOT = Path(__file__).resolve().parents[1]
 GUARDS = ("tests/test_purity.py", "tests/test_serve_fence.py", "tests/test_mcp_fence.py",
           "tests/test_install_scan.py", "tests/test_no_conflict_markers.py")
 DOC_DIRS = ("docs/", "design/")
+# What configures the checks and ships no behaviour: no test beyond HOOK_TESTS and the guards reads it.
+PLUMBING = (".github/", ".githooks/", ".gitignore", "ruff.toml", "tools/pr-gates/", "tools/privacy/")
+HOOK_TESTS = "tests/test_hooks.py"
+NODE_TESTS = ("tools/pr-gates/pr-gates.test.mjs", "tools/privacy/privacy-scan.test.mjs")
 # Variables git sets for a hook. A test that makes its own temporary repository would act on this one with them set.
 GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR", "GIT_PREFIX",
             "GIT_NAMESPACE", "GIT_ALTERNATE_OBJECT_DIRECTORIES")
@@ -56,8 +63,17 @@ def ruff_version(root: Path = ROOT) -> str:
     return found.group(1)
 
 
+def biome_version(root: Path = ROOT) -> str:
+    found = re.search(r"biomejs\.dev/schemas/([\d.]+)/", (root / "web" / "biome.jsonc").read_text(encoding="utf-8"))
+    if not found:
+        raise SystemExit('pre-commit: web/biome.jsonc has no versioned "$schema" line')
+    return found.group(1)
+
+
 def _module_of(path: str) -> str | None:
-    """src/journal/serve/push.py -> journal.serve.push; a package's __init__.py -> the package."""
+    """src/journal/serve/push.py -> journal.serve.push; a package's __init__.py -> the package; tools/x.py -> x."""
+    if re.fullmatch(r"tools/\w+\.py", path):
+        return path[len("tools/"):-len(".py")]
     if not (path.startswith("src/") and path.endswith(".py")):
         return None
     parts = path[len("src/"):-len(".py")].split("/")
@@ -89,6 +105,10 @@ def related_tests(staged: list[str], root: Path = ROOT) -> list[str] | None:
             if path in texts:          # a deleted test file has nothing to run
                 chosen.add(path)
             continue
+        if path.startswith(PLUMBING):
+            if HOOK_TESTS in texts:
+                chosen.add(HOOK_TESTS)
+            continue
         if path.startswith("tests/"):  # helpers, fixtures and goldens: no telling which tests read them
             return None
         module = _module_of(path)
@@ -108,6 +128,8 @@ def plan(staged: list[str], root: Path = ROOT, env: dict | None = None) -> list[
     runner = shlex.split(env.get("PRE_COMMIT_RUNNER", ""))
     steps = []
     web = [p for p in code if p.startswith("web/")]
+    if any(p.startswith(("tools/pr-gates/", "tools/privacy/")) for p in code):
+        steps.append(("gate scripts", ".", ["node", "--test", *NODE_TESTS]))
     if any(not p.startswith("web/") for p in code):
         steps.append(("ruff", ".", ["uvx", f"ruff@{ruff_version(root)}", "check", "."]))
         if any(p.startswith("src/journal/library/") for p in code) or "tools/gen_builtins.py" in code:
@@ -116,7 +138,8 @@ def plan(staged: list[str], root: Path = ROOT, env: dict | None = None) -> list[
         steps.append(("tests", ".", [*runner, "uv", "run", "--with", "pytest", "--with", "pyyaml", "python", "-m",
                                       "pytest", "-q", *(tests or [])]))
     if web and env.get("JOURNAL_SKIP_WEB_CHECKS") != "1":
-        steps.append(("web lint", "web", ["npm", "run", "lint"]))
+        steps.append(("web lint", "web", ["npx", "--yes", f"@biomejs/biome@{biome_version(root)}", "lint",
+                                           "--error-on-warnings", "."]))
         steps.append(("web types", "web", ["npm", "run", "typecheck"]))
         sources = [p[len("web/"):] for p in web if re.search(r"\.[cm]?[jt]sx?$", p) and (root / p).is_file()]
         if sources:

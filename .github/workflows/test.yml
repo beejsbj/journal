@@ -19,12 +19,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      # --ignore-scripts: only Biome's binary is needed, and nothing here builds
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: web
-      - run: npm run lint
+      # Biome is run like ruff, at a pinned version, and is not a dependency of web/: package.json and the lockfile are
+      # inputs of the committed build's fingerprint (tests/test_web_build.py), which lint must not move.
+      - run: npx --yes @biomejs/biome@2.6.9 lint --error-on-warnings .
         working-directory: web
       - run: node --test tools/pr-gates/pr-gates.test.mjs tools/privacy/privacy-scan.test.mjs
   pytest:

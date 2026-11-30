@@ -1,5 +1,8 @@
-// The web app's linter (CI: test.yml, job `lint`; pre-commit hook). Lint only: the web app has no formatter.
-// `npm run lint` fails on errors and warnings; Biome's info-level findings are printed and do not fail.
+// The web app's linter (CI: test.yml, job `lint`; pre-commit hook). Lint only: the web app has no formatter. From web/:
+//   npx --yes @biomejs/biome@2.6.9 lint --error-on-warnings .
+// That fails on errors and warnings; Biome's info-level findings are printed and do not fail. The version is the one in
+// "$schema" below (the hook reads it there): bump it and test.yml together. Biome is deliberately not in package.json,
+// which the committed build's fingerprint covers.
 //
 // THE BASELINE, 2026-11-29: 185 errors and warnings the code already had when Biome was added.
 // Each override below exempts one rule in the files that already broke it (80 (rule, file) pairs,

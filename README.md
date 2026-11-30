@@ -1104,7 +1104,7 @@ hermes gateway restart                                                      # wh
 
 ```sh
 python3 tools/install_hooks.py            # once per clone: the pre-commit and pre-push hooks (docs/CHECKS.md)
-uvx ruff@0.17.6 check .                   # lint; the web app's is `npm run lint` in web/
+uvx ruff@0.17.6 check .                   # lint; the web app's is Biome (docs/CHECKS.md)
 uv run --with pytest --with pyyaml python -m pytest -q    # or: python3 -m unittest discover -s tests
                                                           # tests never reach Telegram or a model
 python3 tools/gen_builtins.py --check     # the built-in practice files are in the canonical form library.render writes
