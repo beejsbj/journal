@@ -460,17 +460,18 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
                 alerts.append(f"{p['id']} is still not annotated: the model has been unreachable {since}; "
                               f"retrying every 30 minutes for up to 7 days")
             break  # the model is down for the other entries too; don't wait out another timeout
-        ok = bool(text) and len(text) < 5000 and not text.lstrip().startswith("{")
+        ok = bool(text) and not text.lstrip().startswith("{")
         proposed: list = []
+        if ok:   # (a NOTE line never stays in her analysis; the length limit is her analysis's, notes out of it)
+            text, proposed, malformed = margin_notes.split(text, entries.BLOCK_KEY.findall(body))
+            ok = len(text) < 5000
         if ok:
-            text, proposed, malformed = margin_notes.split(text)   # (a NOTE line never stays in her analysis)
             text, followups = notebook.split_followups(text)
             ok = bool(text.strip())
         if ok:
             with ledger.locked(cfg.ledger_path):  # the hook and the conversation writer append under this lock
                 result = margin_notes.write(cfg, path, text, proposed if keys else [], now.astimezone(cfg.tz))
-            if malformed:
-                result["not the shape of a note"] += malformed
+            result.update(malformed)
             if proposed and not keys:
                 result["not asked for"] += len(proposed)
             added = 0

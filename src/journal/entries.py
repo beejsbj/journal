@@ -975,8 +975,11 @@ def with_annotations(body: str, text: str, names: Names = DEFAULT_NAMES, notes: 
         return (body[:at].rstrip("\n") + f"\n\n{MARGIN_HEADING}\n\n{MARGIN_MARK}\n\n" + added
                 + ("\n" + rest if rest else ""))
     s, e = span
-    current, rest = body[s:e].strip(), body[e:].lstrip("\n")
-    return body[:s] + "\n" + (current + "\n\n" if current else "") + added + ("\n" + rest if rest else "")
+    # the margin as it stands, byte for byte up to its closing newlines: a reply of his in it may end in spaces (a
+    # Markdown hard break), and the writer never changes a byte of his (``margin_notes._sound`` holds it)
+    current, rest = body[s:e].rstrip("\n"), body[e:].lstrip("\n")
+    lead = current + "\n\n" if current.strip() else "\n"
+    return body[:s] + lead + added + ("\n" + rest if rest else "")
 
 
 def write_annotations(path: Path, text: str, names: Names = DEFAULT_NAMES) -> None:

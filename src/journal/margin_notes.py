@@ -3,20 +3,21 @@ due (``tick.annotate``: quiet for ``annotate_after_minutes`` after his newest wo
 model is unreachable), the one request that asks for her analysis may also ask for a few margin notes, each on one
 block of his words. The model only writes words; this module owns everything that must not fail:
 
-* **What she is shown** (``annotation_input``, ``margin_digest``): the entry with each block that may take a note
-  labelled ``[block <key>]`` (the engine's own key, ``entries.BLOCK_KEY``), and the margin she has written so far
+* **What she is shown** (``annotation_input``, ``margin_digest``): the entry with each keyed block labelled ``[block
+  <key>]`` (the engine's own key, ``entries.BLOCK_KEY``; ``· no new note`` on one that takes none), and the margin she has written so far
   set apart from it, every note with its state, every reply of his labelled as his (DECISIONS.md, MARGIN-FORMAT,
   "his replies reach the annotation model unlabelled") and everything else there labelled as hers.
-* **What she may answer** (``split``): one line per note, ``NOTE <key>: <her note>``, after the bullets. A line
-  that starts ``NOTE`` and is not that shape is dropped, and never left in her analysis.
+* **What she may answer** (``split``): one line per note, ``NOTE <key>: <her note>``, after the bullets, in the
+  dress a model may give it (a list marker, a blockquote, backticks, bold). A NOTE line that is not that shape, wraps
+  onto more lines or was cut off is dropped, and never left in her analysis, nor are the lines that carry it on.
 * **What is kept** (``choose``): a note on a block that exists in the entry, has its own key, is not very short
   (``MIN_WORDS``) and has no open or dismissed note already; at most one per block and ``MAX_NOTES`` per entry per
   pass; one line, within ``NOTE_LIMIT`` characters; not the agent's failure copy; every quote of his in it his,
-  word for word (``validate.unfound`` against his words in this entry); and ``margin.render`` must write it so it
+  word for word (``validate.unfound`` against his words in this entry; single quotes of three words or more too); and ``margin.render`` must write it so it
   reads back as hers. Anything else is dropped; silence is a fine answer.
 * **How it is written** (``write``): her analysis and the notes in one write, under the caller's ledger lock, and
-  only when the result reads back with his words, his blocks and the notes already there unchanged; otherwise her
-  analysis alone (the floor: no note, never a broken file).
+  only when every byte outside her analysis and the new notes is unchanged (``_sound``); otherwise her analysis alone
+  (the floor: no note, never a broken file).
 
 Notes go to the file only: nothing here sends (MARGIN-CHAT does, behind the annotation-reply switch). Log lines
 and reasons say counts and reasons, never her words or his.
@@ -38,8 +39,21 @@ NOTE_LIMIT = 300     # characters in one note
 NOTE_MIN = 8         # characters: shorter is no note
 KEEPS = ("open", "dismissed")   # a block with a note in one of these states gets no new one
 
-_NOTE_LINE = re.compile(r"NOTE(?=[\s:\[]|[A-Za-z0-9-]+:)")   # (a NOTE line, well formed or not)
-_NOTE = re.compile(r"NOTE (?:\[block ([A-Za-z0-9][A-Za-z0-9-]*)\]|([A-Za-z0-9][A-Za-z0-9-]*)):[ \t]+(\S.*)")
+# A NOTE line as the model may dress it: list markers, a blockquote, backticks or bold before it
+# (``1. NOTE``, ``> NOTE``, `` `NOTE``, ``**NOTE**``), then the word itself, and then, for a note, its key
+# (``b1``, ``[b1]``, ``[block b1]``) and a colon. ``NOTE`` in capitals is a NOTE line when a space, colon or mark
+# follows it (never ``NOTEWORTHY``); any other case only when a key the request offered follows (``Note b1:``),
+# so "Note how the fog returns" stays her analysis.
+_LEAD = re.compile(r"(?:[ \t>]+|\*\*|__|`+|[-*+\u2022](?=[ \t])|\d+[.)](?=[ \t]))*")
+_WORDMARK = re.compile(r"(note)(?:\*\*|__)?", re.I)
+_KEY = r"[A-Za-z0-9][A-Za-z0-9-]*"
+_REST = re.compile(r"[ \t]*(?::[ \t]*)?(?:\*\*|__|`)?[ \t]*(?:\[block[ \t]+(" + _KEY + r")\]|\[(" + _KEY + r")\]|("
+                   + _KEY + r"))(?:\*\*|__|`)?[ \t]*:(?:\*\*|__)?[ \t]+(\S.*)")
+_GLUED = re.compile(r"(" + _KEY + r")[ \t]*:")       # ``NOTEb1:`` (a key run into the word)
+_BULLET = re.compile(r"(?:[-*+\u2022]|\d+[.)])[ \t]")
+_FOLLOW_UP = re.compile(r"(?i)follow-up:")
+_ENDS = ".?!\u2026\"'\u201d\u2019)]*_"   # how a note that was not cut off ends
+_SINGLE = re.compile(r"(?:(?<=^)|(?<=[\s(\[]))['\u2018](\S(?:.*?\S)?)['\u2019](?=$|[\s.,;:!?)\]\u2014-])")
 _WORD = re.compile(r"\w+")
 
 
@@ -60,16 +74,27 @@ def eligible(body: str, stem: str | None = None) -> dict[str, dict]:
     return out
 
 
+NO_NEW_NOTE = "no new note"   # the label's mark on a keyed block that takes no note (``annotation_input``)
+
+
 def annotation_input(body: str, keys) -> str:
     """The entry as the annotation request shows it: ``entries.without_companion_replies`` (her folded replies out,
-    the engine's lines out), with the margin left out (``margin_digest`` shows it, labelled) and each block whose
-    key is in ``keys`` labelled ``[block <key>]`` where its key line stands."""
+    the engine's lines out), with the margin left out (``margin_digest`` shows it, labelled) and every keyed block
+    labelled where its key line stands, so the margin's ``[block <key>]`` names a block she can see: ``[block
+    <key>]`` when its key is in ``keys`` (it may take a note), else ``[block <key> · no new note]``. A copied key
+    labels only the first block that has it (the one it anchors)."""
     ann, analysis = entries.annotations_span(body), entries._analysis_span(body)
     if ann and analysis and analysis[1] < ann[1]:   # (the margin: from its heading to the end of her section)
         body = body[:analysis[1]] + body[ann[1]:]
-    keys = set(keys)
-    body = entries.BLOCK_KEY.sub(lambda m: f"[block {m.group(1)}]" if m.group(1) in keys else m.group(0), body)
-    return entries.without_companion_replies(body)
+    keys, seen = set(keys), set()
+
+    def label(m: re.Match) -> str:
+        k = m.group(1)
+        if k in seen:
+            return m.group(0)
+        seen.add(k)
+        return f"[block {k}]" if k in keys else f"[block {k} · {NO_NEW_NOTE}]"
+    return entries.without_companion_replies(entries.BLOCK_KEY.sub(label, body))
 
 
 def _indent(label: str, text: str) -> str:
@@ -124,21 +149,77 @@ def request(cfg: Config, body: str, stem: str, reply: str | None, log: list[str]
 
 # ── what she may answer ──────────────────────────────────────────────────────
 
-def split(text: str) -> tuple[str, list[tuple[str, str]], int]:
-    """(her answer without its NOTE lines, the notes as (block key, her words) in order, how many NOTE lines were
-    not the shape). Any line that starts ``NOTE`` (after a list marker) leaves her analysis, well formed or not."""
-    keep, notes, bad = [], [], 0
-    for line in (text or "").splitlines():
-        stripped = line.strip().lstrip("-* ").strip()
-        if not _NOTE_LINE.match(stripped):
-            keep.append(line)
+def _note_line(line: str, offered: set[str]) -> tuple[bool, tuple[str, str] | None]:
+    """(whether ``line`` is a NOTE line, the note it holds as (key, her words) when it is well formed)."""
+    lead = _LEAD.match(line)
+    w = _WORDMARK.match(line, lead.end())
+    if not w:
+        return False, None
+    after = line[w.end():]
+    if after[:1].isalnum() or after[:1] in "-_":             # the word runs on: ``NOTEWORTHY``, ``Notebook``
+        g = _GLUED.match(after)
+        return bool(w.group(1) == "NOTE" and g and g.group(1) in offered), None
+    m = _REST.fullmatch(after.rstrip())
+    key = m and (m.group(1) or m.group(2) or m.group(3))
+    if w.group(1) != "NOTE" and key not in offered:          # "Note how …": her analysis
+        return False, None
+    if not m:
+        return True, None
+    words = m.group(4).strip()
+    for mark in ("`", "**", "__"):                           # a mark opened before the word closes after the note
+        if words.endswith(mark) and words.count(mark) % 2:
+            words = words[:-len(mark)].rstrip()
+    return True, (key, words)
+
+
+def _continues(line: str, offered: set[str]) -> bool:
+    """Whether ``line``, right after a NOTE line (or its continuation), carries it on: not blank, and indented or
+    not a line of its own kind (a bullet, a heading, a FOLLOW-UP line, another NOTE line)."""
+    if not line.strip():
+        return False
+    if line[:1] in " \t":
+        return True
+    bare = line[_LEAD.match(line).end():]
+    return not (_BULLET.match(line) or line.startswith(("#", ">")) or _FOLLOW_UP.match(bare)
+                or _note_line(line, offered)[0])
+
+
+def split(text: str, offered=()) -> tuple[str, list[tuple[str, str]], Counter]:
+    """(her answer without its NOTE lines, the notes as (block key, her words) in order, the NOTE lines dropped here
+    by reason). A NOTE line (``_note_line``; ``offered``: the keys the request labelled) leaves her analysis, well
+    formed or not, and so do the lines that carry it on (``_continues``): a note that wraps is not one line, and is
+    dropped whole rather than written cut in half. A note on the answer's last line that ends mid-sentence (not in
+    ``_ENDS``) was cut off, and is dropped too."""
+    offered = set(offered)
+    keep, notes, dropped = [], [], Counter()
+    lines = (text or "").splitlines()
+    last = max((i for i, l in enumerate(lines) if l.strip()), default=-1)
+    i = 0
+    while i < len(lines):
+        is_note, note = _note_line(lines[i], offered)
+        if not is_note:
+            keep.append(lines[i])
+            i += 1
             continue
-        m = _NOTE.fullmatch(stripped)
-        if m:
-            notes.append((m.group(1) or m.group(2), m.group(3).strip()))
+        j = i + 1
+        while j < len(lines) and _continues(lines[j], offered):
+            j += 1
+        if note is None:
+            dropped["not the shape of a note"] += 1
+        elif j > i + 1:
+            dropped["not one line"] += 1
+        elif i == last and not note[1].endswith(tuple(_ENDS)):
+            dropped["cut off"] += 1
         else:
-            bad += 1
-    return "\n".join(keep).strip(), notes, bad
+            notes.append(note)
+        i = j
+    return "\n".join(keep).strip(), notes, dropped
+
+
+def _misquoted(words: str, his: str) -> bool:
+    """Whether ``words`` quotes him in single quotes (three words or more: shorter is a phrase, not a quote) with
+    words that are not his, by the check ``validate.unfound`` makes of double quotes."""
+    return any(len(_WORD.findall(q)) >= 3 and validate.unfound(f'"{q}"', [his]) for q in _SINGLE.findall(words))
 
 
 def _clock(block: dict) -> str | None:
@@ -174,7 +255,7 @@ def choose(cfg: Config, body: str, proposed: list[tuple[str, str]], at: datetime
                 or "%%" in words or is_failure_text(words):
             dropped["not a note"] += 1
             continue
-        if validate.unfound(words, [his]):
+        if validate.unfound(words, [his]) or _misquoted(words, his):
             dropped["a quote not in his words"] += 1
             continue
         anchor = f"block:{key}"
@@ -193,11 +274,19 @@ def choose(cfg: Config, body: str, proposed: list[tuple[str, str]], at: datetime
 # ── how it is written ────────────────────────────────────────────────────────
 
 def _sound(before: str, after: str, added: list[str]) -> bool:
-    """Whether ``after`` (``before`` with her analysis and ``added`` written) keeps everything else as it was: his
-    words and his blocks unchanged, the notes already there unchanged and in order, and the new ones after them."""
-    if entries.his_words(after) != entries.his_words(before) or entries.raw_entry(after) != entries.raw_entry(before):
+    """Whether ``after`` (``before`` with her analysis and ``added`` written) keeps everything else as it was, byte
+    for byte: all before her analysis (his words, his blocks), the margin already there (its notes and his replies
+    in them, up to its closing newlines) as the start of the new margin, and all after her section; and, read back,
+    the notes already there unchanged and in order, and the new ones after them."""
+    a, b = entries._analysis_span(before), entries._analysis_span(after)
+    sa, sb = entries.annotations_span(before), entries.annotations_span(after)
+    mb = entries.margin_span(after)
+    if not (a and b and sa and sb and mb):
         return False
-    if document.blocks_of(after) != document.blocks_of(before):
+    if after[:b[0]] != before[:a[0]] or after[sb[1]:] != before[sa[1]:]:
+        return False
+    ma = entries.margin_span(before)
+    if ma and not after[mb[0]:mb[1]].startswith(before[ma[0]:ma[1]].rstrip("\n")):
         return False
     old, new = margin.notes(before), margin.notes(after)
     want = [margin.parse(md)[0] for md in added]

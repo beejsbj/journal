@@ -302,7 +302,11 @@ class IdempotenceTest(Base):
         k = self.keys()
         self.assertEqual([n.state for n in self.notes()], ["dismissed"])       # no second note on that block
         self.assertIn(f"- Your note on [block {k[0]}] (dismissed): Which part of the fog stayed with you?", q)
-        self.assertNotIn(f"[block {k[0]}]\n", q.split("## The entry")[1].split("## Your margin notes")[0])
+        entry_part = q.split("## The entry")[1].split("## Your margin notes")[0]
+        self.assertNotIn(f"[block {k[0]}]\n", entry_part)          # not offered for a note …
+        self.assertIn(f"[block {k[0]} · no new note]\n", entry_part)  # … but labelled, so the margin's name is seen
+        self.assertIn(f"[block {k[1]}]\n", entry_part)
+        self.assertIn("A block marked [block <key> · no new note] takes none.", q)
         self.assertIn("least of all one he\n  dismissed", q)
 
     def test_an_open_note_is_not_doubled(self):
@@ -413,6 +417,151 @@ class WriterTest(Base):
                                         self.t0.astimezone(self.cfg.tz))
         self.assertEqual((entries.annotations(self.body()), self.notes()), (DRAFT, []))
         self.assertEqual(result["an error (RuntimeError)"], 1)
+
+
+class ByteFloorTest(Base):
+    """The writer's floor compares bytes (review of #95): a reply of his in the margin that ends in two spaces (a
+    Markdown hard break) keeps them, and a result that changed them is not sound."""
+
+    def entry_with_a_reply(self) -> tuple[str, list[str]]:
+        k = self.keys()
+        self.answer = f"{DRAFT}\nNOTE {k[0]}: Which part of the fog stayed with you?"
+        self.step()
+        note = self.notes()[0]
+        body = self.body().rstrip("\n") + (
+            f"\n\n%% journal his:web-1 %%\n**06:40** — The foghorn, mostly.  \n"
+            f"%% journal her:{note.id}-2 %%\n> [!note]- Ada · 06:41\n> Foghorns carry.\n")
+        return body.replace(DRAFT, entries.PENDING), k
+
+    def test_a_hard_break_in_his_margin_reply_survives_a_new_note(self):
+        body, k = self.entry_with_a_reply()
+        self.path.write_text(body, encoding="utf-8")
+        result = margin_notes.write(self.cfg, self.path, DRAFT, [(k[1], "What would you tell your sister?")],
+                                    self.t0.astimezone(self.cfg.tz))
+        self.assertEqual(result["written"], 1)
+        after = self.body()
+        self.assertIn("The foghorn, mostly.  \n", after)                   # his two spaces, kept
+        self.assertEqual([n.anchor for n in margin.notes(after)], [f"block:{k[0]}", f"block:{k[1]}"])
+        start = entries.margin_span(body)
+        self.assertIn(body[start[0]:start[1]].rstrip("\n"), after)      # the old margin, byte for byte
+
+    def test_sound_is_true_for_the_writer_and_false_for_any_byte_of_his_changed(self):
+        body, k = self.entry_with_a_reply()
+        (md,), _ = margin_notes.choose(self.cfg, body, [(k[1], "What would you tell your sister?")],
+                                       self.t0.astimezone(self.cfg.tz))
+        after = entries.with_annotations(body, DRAFT, self.cfg.names, [md])
+        self.assertTrue(margin_notes._sound(body, after, [md]))
+        stripped = after.replace("mostly.  \n", "mostly.\n")            # what the old writer did to his reply
+        self.assertNotEqual(stripped, after)
+        self.assertFalse(margin_notes._sound(body, stripped, [md]))
+        word = LONG[0].split()[3]                                        # a word of his, before her analysis
+        self.assertFalse(margin_notes._sound(body, after.replace(word, word.upper(), 1), [md]))
+        self.assertFalse(margin_notes._sound(body, after.replace("> Foghorns carry.", "> Foghorns  carry."), [md]))
+        tail = entries.add_companion_note(self.path, "A note of hers.", self.t0, None, self.cfg.names)
+        self.assertTrue(tail)
+        with_notes = self.body()
+        (md2,), _ = margin_notes.choose(self.cfg, with_notes, [(k[1], "What would you tell your sister?")],
+                                        self.t0.astimezone(self.cfg.tz))
+        after2 = entries.with_annotations(with_notes, DRAFT, self.cfg.names, [md2])
+        self.assertTrue(margin_notes._sound(with_notes, after2, [md2]))
+        self.assertFalse(margin_notes._sound(with_notes, after2.replace("A note of hers.", "A note of hers!"),
+                                             [md2]))                    # all after her section, unchanged
+
+
+class OneLineTest(Base):
+    """A NOTE line that wraps or is cut off is no note (review of #95): dropped whole, its continuation out of her
+    analysis, never written cut in half."""
+
+    def test_a_wrapped_note_is_dropped_and_its_second_line_leaves_her_analysis(self):
+        k = self.keys()
+        self.answer = (f"{DRAFT}\nNOTE {k[0]}: a long note that the model\n  wrapped onto a second line here.\n"
+                       f"NOTE {k[1]}: What would you tell your sister?")
+        log = self.step()
+        self.assertEqual([n.anchor for n in self.notes()], [f"block:{k[1]}"])
+        self.assertEqual(entries.annotations(self.body()), DRAFT)
+        self.assertNotIn("wrapped onto", self.body())
+        self.assertTrue(any("1 (not one line)" in l for l in log), log)
+
+    def test_a_note_wrapped_mid_word_without_indent_is_dropped_whole(self):
+        text, notes, dropped = margin_notes.split(f"{DRAFT}\nNOTE b1: the harbour and the mo\nrning fog again.",
+                                                  ["b1"])
+        self.assertEqual((text, notes, dropped), (DRAFT, [], {"not one line": 1}))
+
+    def test_an_answer_cut_off_mid_word_drops_its_last_note(self):
+        k = self.keys()
+        self.answer = f"{DRAFT}\nNOTE {k[0]}: What did the harbour sound like then?\nNOTE {k[1]}: What would you tel"
+        log = self.step()
+        self.assertEqual([n.anchor for n in self.notes()], [f"block:{k[0]}"])
+        self.assertNotIn("would you tel", self.body())
+        self.assertTrue(any("1 (cut off)" in l for l in log), log)
+
+    def test_a_paragraph_after_a_blank_line_stays_her_analysis(self):
+        text, notes, dropped = margin_notes.split(
+            f"{DRAFT}\nNOTE b1: a note that wraps\n  onto two lines.\n\nA closing paragraph of hers.\n"
+            "- And a bullet.", ["b1"])
+        self.assertEqual(text, f"{DRAFT}\n\nA closing paragraph of hers.\n- And a bullet.")
+        self.assertEqual((notes, dropped), ([], {"not one line": 1}))
+
+    def test_a_bullet_or_follow_up_right_after_a_note_is_not_its_continuation(self):
+        text, notes, dropped = margin_notes.split(
+            "NOTE b1: First, a fine note.\n- a bullet of hers\nNOTE b2: Second one?\nFOLLOW-UP: the house", ["b1", "b2"])
+        self.assertEqual(text, "- a bullet of hers\nFOLLOW-UP: the house")
+        self.assertEqual(notes, [("b1", "First, a fine note."), ("b2", "Second one?")])
+        self.assertFalse(dropped)
+
+
+class ShapesTest(unittest.TestCase):
+    """NOTE lines the model dresses up are still NOTE lines; words that only start like one are hers (review of
+    #95)."""
+
+    def test_dressed_note_lines_are_read_as_notes(self):
+        for line in ("1. NOTE b1: Which boats?", "2) NOTE b1: Which boats?", "`NOTE b1: Which boats?`",
+                     "**NOTE** b1: Which boats?", "**NOTE b1:** Which boats?", "> NOTE b1: Which boats?",
+                     "Note b1: Which boats?", "note [block b1]: Which boats?", "- NOTE [b1]: Which boats?",
+                     "* **NOTE [block b1]**: Which boats?"):
+            with self.subTest(line=line):
+                self.assertEqual(margin_notes.split(f"{DRAFT}\n{line}", ["b1"]),
+                                 (DRAFT, [("b1", "Which boats?")], {}))
+
+    def test_words_that_only_start_like_a_note_stay_hers(self):
+        for line in ("NOTEWORTHY: the fog came back twice.", "Note how the fog returns twice.",
+                     "- Note b9: a key the request did not offer.", "Notes: on the fog.", "NOTEb9: glued, not offered."):
+            with self.subTest(line=line):
+                self.assertEqual(margin_notes.split(f"{DRAFT}\n{line}", ["b1"]), (f"{DRAFT}\n{line}", [], {}))
+
+    def test_a_capital_note_line_of_no_shape_still_leaves(self):
+        for line in ("NOTE: no key at all", "NOTE b1 no colon", "> NOTE b1:", "NOTEb1: glued to an offered key"):
+            with self.subTest(line=line):
+                self.assertEqual(margin_notes.split(f"{DRAFT}\n{line}", ["b1"]),
+                                 (DRAFT, [], {"not the shape of a note": 1}))
+
+
+class SingleQuotesTest(Base):
+    def test_a_misquote_in_single_quotes_is_dropped_and_his_words_kept(self):
+        k = self.keys()
+        his = self.body()
+        cases = {"You wrote 'the boats were drifting in the sun' - why then?": False,
+                 "You said 'I would think about it this week'. Will you?": True,
+                 "'Still tied up' is a phrase, and you're right to keep it.": True,   # his words
+                 "The 'fog' again, and the boats' ropes.": True}                       # no passage of three words
+        for words, kept in cases.items():
+            with self.subTest(words=words):
+                notes, dropped = margin_notes.choose(self.cfg, his, [(k[0], words)], self.t0.astimezone(self.cfg.tz))
+                self.assertEqual(bool(notes), kept)
+                if not kept:
+                    self.assertEqual(dropped, {"a quote not in his words": 1})
+
+
+class LengthLimitTest(Base):
+    def test_note_lines_do_not_count_toward_her_analysis_limit(self):
+        k = self.keys()
+        lines = [f"NOTE {k[i % 2]}: " + "Which part of the fog stayed with you, and why that part? " * 4
+                 for i in range(20)]
+        self.answer = DRAFT + "\n" + "\n".join(lines)
+        self.assertGreater(len(self.answer), 5000)
+        log = self.step()
+        self.assertEqual(entries.annotations(self.body()), DRAFT)
+        self.assertTrue(self.prompt().get("annotated_at"), log)
 
 
 if __name__ == "__main__":

@@ -5339,10 +5339,17 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     entry already annotated: today an annotated entry is not annotated again, and its later blocks get no note
     either (an open point below).
   - **The answer's shape: one line a note, after the bullets, `NOTE <key>: <her note>`** (as `FOLLOW-UP:` lines
-    are), `<key>` a block key the entry labels `[block <key>]` in the request (`NOTE [block <key>]:` and a list
-    marker are read too). Every line that starts `NOTE` (upper case, then a space, a colon, a bracket or a key and a
-    colon) leaves her analysis, well formed or not; a line that is not the shape is dropped and counted. A bullet
-    "Note how …" is hers and stays. *Rejected:* JSON (the annotation check already refuses an answer that opens
+    are), `<key>` a block key the entry labels `[block <key>]` in the request. The reader (`margin_notes.split`)
+    takes the shapes a model dresses it in: a list marker (`-`, `*`, `1.`, `2)`), a blockquote, backticks or bold
+    around the word or the key, `[<key>]` and `[block <key>]`. `NOTE` in capitals followed by a space, colon or mark
+    is a NOTE line and leaves her analysis, well formed or not (a line that is not the shape is dropped and counted);
+    `NOTEWORTHY:` is not one. Any other case ("Note b1:") is a NOTE line only when a key the request labelled follows,
+    so a bullet "Note how …" is hers and stays. **One line means one line:** the lines that carry a NOTE line on
+    (not blank, and indented or not a bullet, heading, blockquote, `FOLLOW-UP:` or NOTE line of their own) leave her
+    analysis with it, and the note is dropped ("not one line") rather than written cut in half; a note on the
+    answer's last line that does not end like a sentence (`.?!…`, a closing quote, bracket or mark) is taken as
+    cut off and dropped too. The cost: a good last note with no closing punctuation is lost, and silence is a fine
+    answer. The 5000-character limit on the answer applies to her analysis with the NOTE lines taken out. *Rejected:* JSON (the annotation check already refuses an answer that opens
     with `{`, and a broken JSON answer would take her analysis with it).
   - **What code keeps (`margin_notes.choose`), each a floor of its own: a note dropped, never a broken file.** A key
     of a block in his words section that has its own key line (a block written before keys, the later copy of a
@@ -5351,7 +5358,8 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     the first note a block; `MAX_NOTES` (3) kept an entry a pass, in her order; one line of 8 to `NOTE_LIMIT` (300)
     characters, not opening like a heading, a callout, JSON or a fence, no `%%`, not the agent's failure copy; every
     quotation and blockquote of his in it found in his words in this entry (`validate.unfound` against
-    `entries.his_words`: the words, his conversation lines, his replies in the margin); and `margin.render` must
+    `entries.his_words`: the words, his conversation lines, his replies in the margin), and in a note also every
+    passage of three words or more in single quotes (`'…'` or `‘…’`; shorter is a phrase, not a quote); and `margin.render` must
     write it so it reads back as hers. The log line says counts and reasons (`+2 margin notes; dropped 1 (no such
     block)`), never words. The checks run again on the entry as it is when written, under the ledger lock, so a block
     he deleted while the model answered takes no note.
@@ -5359,9 +5367,12 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     (`entries.with_annotations`): the notes at the end of her annotations section under `### Margin notes` and its
     hidden line (opened there when the entry has none), after the margin's earlier notes. **The existing annotations
     section stays as it is**: her analysis paragraph or bullets first, the margin after it; her notes section
-    (`## <name>'s notes`) after both. Before writing, the result must keep his words, his raw entry, his blocks
-    (the document's) and the notes already there unchanged, and read back the new notes as written; otherwise her
-    analysis alone is written. Old entries are not touched: an entry whose blocks carry no key gets no request for
+    (`## <name>'s notes`) after both. Before writing, the result is compared **byte for byte** (`_sound`):
+    everything before her analysis unchanged, the margin already there (its notes, his replies in them) the start of
+    the new margin up to its closing newlines, everything after her section unchanged; and the notes read back,
+    the old ones unchanged and the new ones as written. Otherwise her analysis alone is written. The writer keeps
+    the margin's bytes (a reply of his ending in two spaces, a Markdown hard break, keeps them): an earlier draft
+    compared whitespace-stripped readings and passed a result that had trimmed them (review of #95). Old entries are not touched: an entry whose blocks carry no key gets no request for
     notes and is annotated byte for byte as before (`tests/test_margin_notes.py`, `OldEntryTest`).
   - **What of her notes she is given back (the plan's open question for this step).** *The next note:* the
     annotation request shows her notes so far on the entry apart from the entry (`margin_notes.margin_digest`), each
@@ -5371,7 +5382,10 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     ask it again. *Reflections* already read the margin, labelled (MARGIN-FORMAT). Reversible: a later step can add
     open notes to a pack.
   - **His replies in the margin are labelled his in the annotation input (MARGIN-FORMAT's last open note).** The
-    request leaves the margin out of the entry and shows it under its own heading: each reply under a `his:` key line
+    request leaves the margin out of the entry and shows it under its own heading, naming each note's block by the
+    label the entry part gives it: every keyed block is labelled, `[block <key>]` when it may take a note and
+    `[block <key> · no new note]` when not (an open or dismissed note on it, too short), so a note on a block that
+    takes no new one still names a block she can see: each reply under a `his:` key line
     as `<His> reply (<his> own words)`, her replies as `Your reply`, text with no key line of his as not his (the
     margin fails closed). `entries.without_companion_replies` is unchanged (its other reader, the quote check, wants
     his replies as his words, unlabelled).

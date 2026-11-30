@@ -197,14 +197,14 @@ def annotation_request(cfg: Config, entry_body: str, companion_reply: str | None
 def _notes_ask(cfg: Config) -> str:
     """The annotation request's part that asks for margin notes (``margin_notes`` parses and checks them)."""
     n = cfg.names
-    from .margin_notes import MAX_NOTES, NOTE_LIMIT
+    from .margin_notes import MAX_NOTES, NO_NEW_NOTE, NOTE_LIMIT
     return f"""- Margin notes, only where one is worth it: a short note to {n.object} beside one block of {n.possessive}, which {n.subject}
   {n.verb("read")} next to that block. Speak to {n.object} directly ("you"): a question the block opens, a connection, a thing
   you notice in it. Only blocks marked [block <key>] in the entry can take one; at most one note a block and
   {MAX_NOTES} in all. Most blocks need none, and no note at all is a fine answer. One line each, after the bullets:
   `NOTE <key>: <your note>`, under {NOTE_LIMIT} characters. Quote {n.object} rarely, and then exactly, in straight
   double quotes. Don't make a point again that a note of yours below already made, least of all one {n.subject}
-  dismissed.
+  dismissed. A block marked [block <key> · {NO_NEW_NOTE}] takes none.
 """
 
 
