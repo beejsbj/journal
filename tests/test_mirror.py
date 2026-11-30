@@ -289,7 +289,7 @@ class AnnotationAndReflectionMirrorTest(ReflectBase):
         self.assertEqual(head, "[Journal: Iris's reflection — Wed 14 Oct 2026, sent at 04:30 IST]")
         self.assertIn("**What stood out**", body)
         self.assertNotIn("FOLLOW-UP", body)
-        self.assertIs(self.rec_of()["telegram"]["mirrored"], True)
+        self.assertIs(self.rec_of()["chat"]["mirrored"], True)
 
     def rec_of(self):
         return self.rec_ledger("2026-10-14-reflection")
