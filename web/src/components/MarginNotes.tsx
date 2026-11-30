@@ -1,5 +1,6 @@
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { api, type ApiError } from "../api";
+import { newClientId } from "../drafts";
 import { asApiError } from "../hooks";
 import type { EntryDoc, MarginItem, NoteState } from "../types";
 import { ErrorLine, MarginNote, MarginReply, MarginReplyForm, TextButton } from "../ui";
@@ -36,6 +37,11 @@ export function placeNotes(doc: EntryDoc, shown: (n: MarginItem) => boolean): { 
   return { byAnchor, onEntry };
 }
 
+/** The element id of a reply in note `id`'s thread: where focus lands once his reply is in. */
+function replyId(id: string, key: string): string {
+  return `note-${id}-${key}`;
+}
+
 const SAID: Record<NoteState, string> = {
   resolved: "Resolved. The note stays in the entry, folded.",
   dismissed: "Dismissed. It is kept in Her readings, and she won't raise it again.",
@@ -49,6 +55,24 @@ export function MarginNoteView({ doc, note, act, onEntry = false }: { doc: Entry
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  // one id per draft, the same on a retry (a reply the server saved but whose answer was lost is not saved twice);
+  // a new one once a reply is in
+  const clientId = useRef<string | null>(null);
+  // where focus goes once the page has changed: the reply just sent (its key), or the note's Reply button
+  const [focusTo, setFocusTo] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusTo) return;
+    if (replying) return setFocusTo(null);   // he has opened the form again: focus is in it
+    const target = focusTo === "reply" ? document.getElementById(`note-${note.id}-reply-button`) : document.getElementById(replyId(note.id, focusTo));
+    if (target || focusTo === "reply") {
+      target?.focus({ preventScroll: true });
+      setFocusTo(null);
+      return;
+    }
+    // the page reads the entry again before the reply shows; if it never does, the Reply button
+    const t = setTimeout(() => setFocusTo("reply"), 1500);
+    return () => clearTimeout(t);
+  }, [focusTo, note.thread, replying]);
 
   const move = (state: NoteState) => {
     if (!act || busy) return;
@@ -66,10 +90,13 @@ export function MarginNoteView({ doc, note, act, onEntry = false }: { doc: Entry
     if (!act) return;
     setBusy(true);
     setError(null);
-    api.replyNote(act.stem, note.id, { text })
-      .then(() => {
+    clientId.current ??= newClientId();
+    api.replyNote(act.stem, note.id, { text, client_id: clientId.current })
+      .then((done) => {
+        clientId.current = null;
         setText("");
         setReplying(false);
+        setFocusTo(done.key);
         act.notify?.("Your reply is in the entry.");
         act.onChanged();
       })
@@ -79,21 +106,21 @@ export function MarginNoteView({ doc, note, act, onEntry = false }: { doc: Entry
 
   const replies = note.thread.map((b) =>
     b.kind === "his" ? (
-      <MarginReply key={b.key} voice="his" who={his} at={b.at}>{b.text}</MarginReply>
+      <MarginReply key={b.key} id={replyId(note.id, b.key)} voice="his" who={his} at={b.at}>{b.text}</MarginReply>
     ) : (
-      <MarginReply key={b.key} voice="hers" who={her} at={b.at}><Markdown text={b.text} /></MarginReply>
+      <MarginReply key={b.key} id={replyId(note.id, b.key)} voice="hers" who={her} at={b.at}><Markdown text={b.text} /></MarginReply>
     ),
   );
   const form = act && replying && (
     <MarginReplyForm id={`note-${note.id}-reply`} label={`Reply to ${her}'s note, as ${his}`} value={text} onInput={setText}
-      onSubmit={send} onCancel={() => { setReplying(false); setError(null); }} busy={busy} error={error?.detail} />
+      onSubmit={send} onCancel={() => { setReplying(false); setError(null); setFocusTo("reply"); }} busy={busy} error={error?.detail} />
   );
   const thread = replies.length || form ? <>{replies}{form}</> : undefined;
   const actions = act && !replying && (
     <>
       {note.state === "open" ? (
         <>
-          <TextButton onClick={() => setReplying(true)}>Reply</TextButton>
+          <TextButton id={`note-${note.id}-reply-button`} onClick={() => setReplying(true)}>Reply</TextButton>
           <TextButton disabled={busy} onClick={() => move("resolved")}>Resolve</TextButton>
           <TextButton disabled={busy} onClick={() => move("dismissed")}>Dismiss</TextButton>
         </>

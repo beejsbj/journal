@@ -231,14 +231,18 @@ def write_meta(cfg: Config, path: Path, changes: dict[str, str | None]) -> None:
     entries.set_meta(path, changes)
 
 
-def write_margin_reply(cfg: Config, path: Path, note_id: str, text: str, at: datetime, *, via: str = "web") -> dict:
+def write_margin_reply(cfg: Config, path: Path, note_id: str, text: str, at: datetime, *, via: str = "web",
+                       client_id: str | None = None) -> dict:
     """The one writer of his replies in a margin note's thread (MARGIN-WEB): his words appended at the end of note
     ``note_id``'s thread in the entry at ``path``, under a ``his:`` key line (the only text the margin reads as his),
     in one write under the ledger lock. Nothing else in the file changes (``margin.with_reply`` reads the result
     back and refuses otherwise). The floor, as under every writer of his words: ``refuse_off_record`` first; then
     the margin's own refusals (``margin.Unchanged``): an engine marker line, and a line starting ``## `` (it would end
     her annotations section, and with it the margin; refused, not rewritten, since his words are written as he wrote
-    them). ``at``: when he wrote it. Returns ``{key, mtime}`` (``key`` the thread block's, ``his:<via>-…``)."""
+    them). ``at``: when he wrote it. ``client_id``: the face's id for this draft, the same on a retry: the reply's
+    key is made from it, and a reply of these words already keyed from it in this thread is the one returned, with
+    ``duplicate: True``, and nothing is written (``margin.replied``). Returns ``{key, mtime}`` (``key`` the thread
+    block's, ``his:<via>-…``)."""
     refuse_off_record(cfg, text)
     text = (text or "").strip("\n").rstrip()
     if not text.strip():
@@ -251,8 +255,12 @@ def write_margin_reply(cfg: Config, path: Path, note_id: str, text: str, at: dat
                                                "(write it as `### `, or without the hashes): nothing was saved")
     with ledger.locked(cfg.ledger_path):
         body = path.read_text(encoding="utf-8")
+        if client_id:
+            again = margin.replied(body, note_id, text, client_id, via)
+            if again is not None:
+                return {"key": f"his:{again}", "mtime": path.stat().st_mtime, "duplicate": True}
         local = at.astimezone(cfg.tz)
-        key = margin.reply_key(body, note_id, local, text, via)
+        key = margin.reply_key(body, note_id, local, text, via, client_id)
         new = margin.with_reply(body, note_id, margin.reply_block(key, local, text, path.stem[:10]), text)
         entries.write_file(path, new)
         return {"key": f"his:{key}", "mtime": path.stat().st_mtime}

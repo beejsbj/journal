@@ -232,9 +232,10 @@ def _margin_entry(cfg: Config, stem: str) -> Path:
 
 
 def margin_reply(cfg: Config, stem: str, note_id: str, text: str | None, *, via: str,
-                 now: datetime | None = None) -> dict:
+                 now: datetime | None = None, client_id: str | None = None) -> dict:
     """His reply in the thread of margin note ``note_id`` of entry ``stem``, written now: the refusals every face has
-    (``refuse``), then ``capture.write_margin_reply``. Returns ``{key, mtime}``; raises ``Refused`` (also
+    (``refuse``), then ``capture.write_margin_reply`` (``client_id``: the face's id for the draft, so a retry is not
+    saved twice). Returns ``{key, mtime}`` (and ``duplicate: True`` for a retry); raises ``Refused`` (also
     ``empty``, ``heading-line``, ``no-such-note``, ``ambiguous-text``), nothing written."""
     via = _via(via)
     words = _words(cfg, text)
@@ -242,7 +243,8 @@ def margin_reply(cfg: Config, stem: str, note_id: str, text: str | None, *, via:
         raise Refused("empty", "a reply needs words: nothing was saved")
     path = _margin_entry(cfg, stem)
     try:
-        return capture.write_margin_reply(cfg, path, note_id, words, now or datetime.now(timezone.utc), via=via)
+        return capture.write_margin_reply(cfg, path, note_id, words, now or datetime.now(timezone.utc), via=via,
+                                          client_id=client_id)
     except margin.Unchanged as e:
         raise Refused(e.code, str(e)) from None
 

@@ -158,7 +158,10 @@ composer's own (`useCompose`). `/design` (linked from Settings) draws every part
   Resolved, it is folded to one line ("Ada · 23:14 · resolved") that opens in place, with *Open again*. Dismissed, it
   leaves the margin and is kept in Her readings under *Notes you dismissed*, folded, with *Open again*. Components:
   `ui/MarginNote` (`state`, `thread`, `actions`), `MarginReply`, `MarginReplyForm`; the page's logic in
-  `components/MarginNotes.tsx`.
+  `components/MarginNotes.tsx`. Focus: the reply field takes it as it opens; Cancel hands it back to the note's
+  *Reply*; once a reply is in, it lands on that reply (on *Reply* if the page never shows it). A reply carries the
+  draft's `client_id`, the same on a retry. The day view lists his replies as his lines, "reply to <her>'s note" beside
+  the hour, which opens the note (`#note-<id>`).
 - *Just my words* (the entry bar's toggle, beside *Mood, people, star*, on every screen size; kept on the device,
   `journal:just-mine`): the page draws none of hers beside his words (no margin notes, no chat replies) and no Her
   readings. Her letter at the head stays: it is the question he answered.

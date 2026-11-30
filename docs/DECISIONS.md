@@ -5450,8 +5450,17 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
   - **Not in this step.** Editing or deleting a reply of his in a thread from the web app (his notes app can; the
     block routes do not reach the margin, so `his:web-…` keys are `404` there). MCP tools for reply and state (cheap
     now through `actions`, left for when MARGIN-CHAT settles the chat's equivalent, so the three faces get one shape).
-    A retried reply is not deduplicated by a client id (a double tap writes twice, as two replies with their own
-    keys); the button is disabled while a reply is out.
+  - **A retried reply is saved once** (review of PR #97). The page sends a `client_id` with a reply, one per draft,
+    the same on a retry and new once a reply is in; the key is then `his:web-<8 hex of sha256(client_id)>` (not the
+    hash of note, time and words), and under the lock a reply already in that note's thread keyed from it (the base,
+    or `-2` …) in the same words is returned (`200`, `duplicate: true`) and nothing is written. The words are
+    compared so that a draft changed after a send that did save (its answer lost) is a new reply, never dropped: his
+    words over a tidy thread.
+  - **His replies are lines of the day** (the day log, `daylog._margin_replies`): each is a line of his in the day of
+    the entry the note is in, placed from the note's time as a conversation is (a dated marker sets the day, an
+    earlier hour is the next), carrying `note` (the note's id); the day view says "reply to <her>'s note" beside the
+    hour and links to the note. Her note and her replies in the thread are not lines (the day view shows of her only
+    her chat replies, as before).
 
 - **X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape).** Found in the
   privacy review of #86, live on main. In Hermes' text image mode a `/x` photo with no other words is stored as Hermes'

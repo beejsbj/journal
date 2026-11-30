@@ -198,7 +198,7 @@ export const api = {
   deleteBlock: (stem: string, key: string, body: BlockSeen) =>
     write("DELETE", `/entries/${enc(stem)}/blocks/${enc(key)}`, body, BlockRemoved),
   /** His reply in the thread of her margin note `id`: his words, so `/x`, marker lines and a `## ` line are refused (422). */
-  replyNote: (stem: string, id: string, body: { text: string }) =>
+  replyNote: (stem: string, id: string, body: { text: string; client_id?: string }) =>
     write("POST", `/entries/${enc(stem)}/notes/${enc(id)}/replies`, body, NoteReplied),
   /** Resolve, dismiss or open again her margin note `id`; `was` is the state it was read in (409 `changed` otherwise). */
   setNoteState: (stem: string, id: string, body: { state: NoteState; was?: NoteState }) =>

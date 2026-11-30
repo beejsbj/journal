@@ -64,6 +64,7 @@ export const LogLineItem = obj({
   audio: opt(nullable(str)),
   images: opt(arr(str)),
   reply_to: opt(nullable(str)),
+  note: opt(str),   // his reply in her margin note `note`'s thread (MARGIN-WEB): the hour links to #note-{note}
 });
 export type LogLineItem = Infer<typeof LogLineItem>;
 export const DayLog = obj({
@@ -392,7 +393,7 @@ export const BlockEdited = obj({ block: nullable(Block), mtime: num });
 export type BlockEdited = Infer<typeof BlockEdited>;
 export const BlockRemoved = obj({ mtime: num });
 export type BlockRemoved = Infer<typeof BlockRemoved>;
-export const NoteReplied = obj({ key: str, mtime: num, note: nullable(MarginItem) });
+export const NoteReplied = obj({ key: str, mtime: num, note: nullable(MarginItem), duplicate: opt(bool) });
 export type NoteReplied = Infer<typeof NoteReplied>;
 export const NoteChanged = obj({ state: NoteState, closed: nullable(str), mtime: num, note: nullable(MarginItem) });
 export type NoteChanged = Infer<typeof NoteChanged>;

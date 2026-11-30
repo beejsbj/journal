@@ -21,14 +21,15 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 **What changes.** Issue #31, its third step. The entry page draws her margin notes beside the block they are on (under
 it on a phone), with their threads; on an entry the web app writes to he can reply in a note's thread, resolve it
 (folded to one line) or dismiss it (out of the margin, kept in Her readings, can be opened again). *Just my words* in
-the entry bar hides her notes, chat replies and readings, kept per device. Two new routes: `POST
+the entry bar hides her notes, chat replies and readings, kept per device. The day view (`GET /days/{date}`) lists
+his replies in her notes' threads as his lines (`note` on the line). Two new routes: `POST
 /api/v1/entries/{stem}/notes/{id}/replies` and `PATCH /api/v1/entries/{stem}/notes/{id}` (API.md). His reply is
 written under a `his:` key line in the note's thread; a `## ` line in it is refused (`422 heading-line`). DECISIONS.md,
 MARGIN-WEB.
 
 **Side and restart.** Serve side: `serve/writes.py` (the routes) and the committed build in `serve/static/` (the
 `web.yml` artifact of the merge commit's run). Core: `margin.py` (the reply and state splices), `capture.py` (the two
-writers) and `actions.py` (the face calls). Only serve calls them; the gateway's own paths are unchanged. The import
+writers) and `actions.py` (the face calls); `daylog.py` (serve's day route only). Only serve calls them; the gateway's own paths are unchanged. The import
 check above lists one module more after this change, `journal.margin` (now imported by `capture`; pure, reads no
 state), and nothing else: the running gateway keeps working on its old modules and never calls the new functions, so
 **no gateway restart is needed**; the next window's restart picks the rest up. The tick does not change behaviour.

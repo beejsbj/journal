@@ -9,6 +9,7 @@
  * open (`state` resolved or dismissed) it is folded: one line, "Ada · 08:02 · resolved", that opens in place.
  */
 import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { Button } from "./Button";
 import { TextArea } from "./Field";
 import "./MarginNote.css";
@@ -53,19 +54,22 @@ export function MarginNote({ who, at, children, class: cls, state = "open", thre
   );
 }
 
-/** One reply in a margin note's thread: his in the book's roman with the hour before it, or hers ("Ada · 09:21") in
- *  her ink. Read-only. */
-export function MarginReply({ voice, who, at, children }: { voice: "his" | "hers"; who: string; at?: string | null; children: ComponentChildren }) {
+/** One reply in a margin note's thread: his in the book's roman with the hour before it (his name said to a screen
+ *  reader only), or hers ("Ada · 09:21") in her ink. Read-only. `id`: the reply can take focus (tabindex -1), so a
+ *  reply just sent is where focus lands. */
+export function MarginReply({ voice, who, at, id, children }: { voice: "his" | "hers"; who: string; at?: string | null; id?: string; children: ComponentChildren }) {
+  const focus = id ? { id, tabIndex: -1 } : {};
   if (voice === "his") {
     return (
-      <div class="margin-reply his" aria-label={`${who}${at ? `, ${at}` : ""}`}>
+      <div class="margin-reply his" {...focus}>
+        <span class="visually-hidden">{who}, </span>
         {at && <time>{at}</time>}
         <p class="margin-reply-words">{children}</p>
       </div>
     );
   }
   return (
-    <div class="margin-reply hers" aria-label={`${who}${at ? `, ${at}` : ""}`}>
+    <div class="margin-reply hers" {...focus}>
       <p class="margin-reply-lab"><span class="her-mark" aria-hidden="true" />{who}{at && <> · {at}</>}</p>
       <div class="her">{children}</div>
     </div>
@@ -73,13 +77,18 @@ export function MarginReply({ voice, who, at, children }: { voice: "his" | "hers
 }
 
 /** His reply to her note, written in place under its thread: his words on a ruled line (`TextArea voice="his"`),
- *  then Reply and Cancel. What the server refused is said under the field, and his words stay in it. */
+ *  then Reply and Cancel. The field takes focus as the form opens (as the block editor's does). What the server
+ *  refused is said under the field, and his words stay in it. */
 export function MarginReplyForm({ id, label, value, onInput, onSubmit, onCancel, busy, error }: {
   id: string; label: string; value: string; onInput: (text: string) => void; onSubmit: () => void; onCancel: () => void;
   busy?: boolean; error?: ComponentChildren;
 }) {
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    form.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus({ preventScroll: true });
+  }, []);
   return (
-    <form class="margin-reply-form" onSubmit={(e) => { e.preventDefault(); if (value.trim() && !busy) onSubmit(); }}>
+    <form ref={form} class="margin-reply-form" onSubmit={(e) => { e.preventDefault(); if (value.trim() && !busy) onSubmit(); }}>
       <TextArea id={id} label={label} hideLabel voice="his" rows={2} value={value} placeholder="Your reply, in your own words"
         error={error} onInput={(e) => onInput((e.currentTarget as HTMLTextAreaElement).value)} />
       <div class="margin-reply-buttons">

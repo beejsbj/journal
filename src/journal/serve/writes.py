@@ -487,6 +487,7 @@ def block_delete(req: Request):
 # ── a margin note: his reply in its thread, its state ───────────────────────
 
 NOTE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
+CLIENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 MARGIN_REFUSED = {"empty": (400, "bad-request"), "no-such-note": (404, "not-found"), "changed": (409, "changed"),
                   "not-an-entry": (404, "not-found"), "not-engine-entry": (409, "not-engine-entry"),
                   "bad-state": (400, "bad-request")}   # the rest (off the record, a marker or `## ` line, …) are 422
@@ -507,27 +508,36 @@ def _note_view(req: Request, path: Path, note_id: str) -> dict | None:
 
 @bounded
 def note_reply(req: Request):
-    """His reply in a margin note's thread (``POST …/notes/<id>/replies``): ``{text}``. His words, so the refusals
+    """His reply in a margin note's thread (``POST …/notes/<id>/replies``): ``{text, client_id?}``. His words, so the refusals
     every face has (``_his_words``: ``/x`` and a ``/x`` line, the engine's marker lines, the transcript placeholder),
     and a line starting ``## `` (``422 heading-line``: it would end her section in the file); appended at the end of
-    the thread under a ``his:`` key line, and nothing else in the file changes (``actions.margin_reply``)."""
+    the thread under a ``his:`` key line, and nothing else in the file changes (``actions.margin_reply``).
+    ``client_id``: the page's id for this draft, the same on a retry; a reply it already saved answers ``200`` with
+    that reply and ``duplicate: true``, and nothing is written again."""
     body = req.json()
-    unknown = sorted(set(body) - {"text"})
+    unknown = sorted(set(body) - {"text", "client_id"})
     if unknown:
         raise HTTPError(400, "bad-request", f"{', '.join(unknown)} cannot be sent here", keys=unknown)
     note_id = req.params["id"]
     if not NOTE_ID.match(note_id):
         raise HTTPError(404, "not-found", "no margin note by that name")
+    client_id = body.get("client_id")
+    if client_id is not None and not (isinstance(client_id, str) and CLIENT_ID.match(client_id)):
+        raise HTTPError(400, "bad-request", "client_id is the page's id for this reply: up to 128 letters, digits, "
+                                            "`-` or `_`")
     text = _his_words(req, _text(body))
     if text is None or not text.strip():
         raise HTTPError(400, "bad-request", "text is your reply")
     path = _engine_entry(req)
     try:
-        done = actions.margin_reply(req.cfg, path.stem, note_id, text, via=capture.WEB_VIA, now=req.now)
+        done = actions.margin_reply(req.cfg, path.stem, note_id, text, via=capture.WEB_VIA, now=req.now,
+                                    client_id=client_id)
     except actions.Refused as e:
         raise _margin_refused(e) from None
     except capture.OffRecord as e:   # (the route refuses first; the floor's own refusal answers the same)
         raise HTTPError(422, "off-the-record", str(e)) from None
+    if done.get("duplicate"):
+        return {"key": done["key"], "mtime": done["mtime"], "note": _note_view(req, path, note_id), "duplicate": True}
     return Reply(201, {"key": done["key"], "mtime": done["mtime"], "note": _note_view(req, path, note_id)})
 
 

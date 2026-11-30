@@ -205,15 +205,39 @@ def _label(at: datetime, entry_date: str | None) -> str:
     return at.strftime("%H:%M")
 
 
-def reply_key(body: str, note_id: str, at: datetime, text: str, via: str = "web") -> str:
-    """A key for a new reply of his: ``<via>-`` and eight hex digits of a hash of the note, when and what; ``-2`` …
+def _key_base(note_id: str, at: datetime, text: str, via: str, client_id: str | None) -> str:
+    seed = client_id if client_id else f"{note_id}\n{at.isoformat()}\n{text}"
+    return f"{via}-" + hashlib.sha256(seed.encode("utf-8")).hexdigest()[:8]
+
+
+def reply_key(body: str, note_id: str, at: datetime, text: str, via: str = "web", client_id: str | None = None) -> str:
+    """A key for a new reply of his: ``<via>-`` and eight hex digits of a hash of the note, when and what (of
+    ``client_id`` instead, when the face sent one: the same draft sent again has the same key, ``replied``); ``-2`` …
     when the entry already has it, so a reply's key is unique in the whole entry, not only in its thread."""
-    base = f"{via}-" + hashlib.sha256(f"{note_id}\n{at.isoformat()}\n{text}".encode("utf-8")).hexdigest()[:8]
+    base = _key_base(note_id, at, text, via, client_id)
     taken = set(re.findall(r"^%% journal his:([^%\n]*?) %%[ \t]*$", body, re.M))
     key, n = base, 2
     while key in taken:
         key, n = f"{base}-{n}", n + 1
     return key
+
+
+def replied(body: str, note_id: str, text: str, client_id: str, via: str = "web") -> str | None:
+    """The key of the reply already in note ``note_id``'s thread that this send of draft ``client_id`` repeats (a
+    retry after an answer that was lost): one keyed from the same ``client_id`` (``reply_key``: the base, or ``-2`` …)
+    whose words are these. None when there is none, or no such note. A draft changed after a send that did save is a
+    new reply, never dropped (its key takes the next suffix)."""
+    from . import document
+    note = next((n for n in notes(body) if n.id == note_id), None)
+    if note is None or not note.thread:
+        return None
+    base = _key_base(note_id, datetime.min, "", via, client_id)
+    same = re.compile(rf"his:({re.escape(base)}(?:-\d+)?)")
+    for b in document.conversation_blocks(note.thread):
+        m = same.fullmatch(b["key"]) if b["kind"] == "his" else None
+        if m and b["text"].split() == document._clean(text).split():
+            return m.group(1)
+    return None
 
 
 def reply_block(key: str, at: datetime, text: str, entry_date: str | None) -> str:
@@ -307,11 +331,13 @@ def with_state(body: str, note_id: str, state: str, closed: str | None) -> str:
     if t is None:
         raise Unchanged("ambiguous-text", "this note's title line is not the engine's, so its state was not changed")
     words = t.group(2).rstrip()
-    for s in STATES:
+    for s in STATES[1:]:   # (the engine never writes `· open`: a title that ends so is hers, kept)
         if words.endswith(f" · {s}"):
             words = words[: -len(f" · {s}")]
             break
-    title = f"> [!note]{'' if state == 'open' else '-'} {words}" + (f" · {state}" if state != "open" else "")
+    # folded once not open; open again, unfolded, or as a hand edit had it (`+`, expanded and foldable)
+    fold = "-" if state != "open" else ("+" if t.group(1) == "+" else "")
+    title = f"> [!note]{fold} {words}" + (f" · {state}" if state != "open" else "")
     new = body[:m.start()] + key_line(changed) + body[line_end:title_at] + title + body[title_end:]
 
     def moved(a: Note, b: Note) -> bool:

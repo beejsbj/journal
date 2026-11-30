@@ -98,11 +98,53 @@ describe("Acting on a note", () => {
     const host = mount(<App />);
     const aside = await until(() => must(host.querySelector(`#note-${NOTE}`)));
     await click(byText(aside, "button", "Reply"));
+    expect(document.activeElement).toBe(aside.querySelector("textarea"));   // the field takes focus as it opens
     await type(aside.querySelector("textarea"), "The gull, mostly.");
     await click(byText(aside, "button", "Reply"));
-    await until(() => must(host.querySelector(`#note-${NOTE} .margin-reply.his`)));
-    expect(api.writes()).toEqual([{ method: "POST", path: `/api/v1/entries/${STEM}/notes/${NOTE}/replies`, body: { text: "The gull, mostly." } }]);
+    const mine = await until(() => must(host.querySelector<HTMLElement>(`#note-${NOTE} .margin-reply.his`)));
+    expect(api.writes()).toEqual([{ method: "POST", path: `/api/v1/entries/${STEM}/notes/${NOTE}/replies`,
+      body: { text: "The gull, mostly.", client_id: expect.any(String) } }]);
     expect(host.querySelector(`#note-${NOTE} textarea`)).toBeNull();
+    // focus lands on the reply just sent, once the page has it
+    await until(() => must(document.activeElement === mine ? mine : null, "focus on the reply"));
+    expect(mine.id).toBe(`note-${NOTE}-his:web-9b21`);
+  });
+
+  it("hands focus back to the note's Reply button on Cancel", async () => {
+    visit(`/entries/${STEM}`);
+    stubApi({ ...reads, [`GET /api/v1/entries/${STEM}`]: raw([note({})]) });
+    const host = mount(<App />);
+    const aside = await until(() => must(host.querySelector(`#note-${NOTE}`)));
+    await click(byText(aside, "button", "Reply"));
+    await click(byText(aside, "button", "Cancel"));
+    expect(aside.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(byText(aside, "button", "Reply"));
+  });
+
+  it("sends a retried reply with the same id, and the next reply with a new one", async () => {
+    visit(`/entries/${STEM}`);
+    let tries = 0;
+    const api = stubApi({
+      ...reads,
+      [`GET /api/v1/entries/${STEM}`]: () => raw([note({})]),
+      [`POST /api/v1/entries/${STEM}/notes/${NOTE}/replies`]: () =>
+        ++tries === 1 ? json({ error: "unavailable", detail: "the server did not answer" }, 503) : json({ key: `his:web-${tries}`, mtime: 2, note: null }, 201),
+    });
+    const host = mount(<App />);
+    const aside = await until(() => must(host.querySelector(`#note-${NOTE}`)));
+    await click(byText(aside, "button", "Reply"));
+    await type(aside.querySelector("textarea"), "Once.");
+    await click(byText(aside, "button", "Reply"));
+    await until(() => must(aside.querySelector(".field-error")));
+    await click(byText(aside, "button", "Reply"));
+    await until(() => must(aside.querySelector("textarea") ? null : true, "the form closed"));
+    await click(byText(aside, "button", "Reply"));
+    await type(aside.querySelector("textarea"), "Twice.");
+    await click(byText(aside, "button", "Reply"));
+    await until(() => must(api.writes().length === 3 ? true : null, "three sends"));
+    const ids = api.writes().map((w) => (w.body as { client_id: string }).client_id);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it("keeps his words in the field when the reply is refused, and says why", async () => {

@@ -53,9 +53,11 @@ export function logRows(log: Log): ComponentChildren[] {
       );
       continue;
     }
+    // his reply in her margin note's thread: said so beside the hour, and the hour opens the note in its entry
     out.push(
-      <LogLine key={`l:${l.stem}:${l.key}`} at={l.time} day={weekdayIfOther(l.date, log.date)} source={sourceWord(l.source)}
-        href={`${href}#${l.key}`} label={`Open in ${title}`}>
+      <LogLine key={`l:${l.stem}:${l.key}`} at={l.time} day={weekdayIfOther(l.date, log.date)}
+        source={l.note ? `reply to ${log.voices.hers}'s note` : sourceWord(l.source)}
+        href={l.note ? `${href}#note-${l.note}` : `${href}#${l.key}`} label={l.note ? `Open ${log.voices.hers}'s note in ${title}` : `Open in ${title}`}>
         {l.text.trim() || (l.audio ? "(a recording)" : l.images?.length ? "(a picture)" : "")}
       </LogLine>,
     );

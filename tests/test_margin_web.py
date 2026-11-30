@@ -130,6 +130,46 @@ class ReplyTest(Case):
                 capture.write_margin_reply(self.cfg, self.path, self.first, text, AT)
         self.assertEqual(self.body(), before)
 
+    def test_a_reply_that_would_not_read_back_as_his_words_is_refused(self):
+        """``with_reply``'s read-back: the block it is given must read back as a reply of his in exactly these words."""
+        before = self.body()
+        local = AT + timedelta(minutes=8)
+        key = margin.reply_key(before, self.first, local, "The gull.")
+        for block, text in ((margin.reply_block(key, local, "The gull.", "2026-11-25"), "The quiet."),
+                            (margin.reply_block(key, local, "![[voice.m4a]]", "2026-11-25"), "![[voice.m4a]]")):
+            with self.subTest(text=text), self.assertRaises(margin.Unchanged) as e:
+                margin.with_reply(before, self.first, block, text)
+            self.assertEqual(e.exception.code, "ambiguous-text")
+        with self.assertRaises(actions.Refused) as e:
+            self.reply("![[voice.m4a]]")
+        self.assertEqual(e.exception.code, "ambiguous-text")
+        self.assertEqual(self.body(), before)
+
+    def test_a_retried_draft_is_saved_once(self):
+        def send(text, client_id, note_id=None):
+            return actions.margin_reply(self.cfg, self.path.stem, note_id or self.first, text, via="web",
+                                        now=(AT + timedelta(minutes=8)).astimezone(timezone.utc), client_id=client_id)
+        import hashlib
+        a = send("The gull, mostly.", "draft-1")
+        self.assertEqual(a["key"], "his:web-" + hashlib.sha256(b"draft-1").hexdigest()[:8])
+        self.assertNotIn("duplicate", a)
+        once = self.body()
+        again = send("The gull, mostly.", "draft-1")
+        self.assertEqual((again["key"], again.get("duplicate")), (a["key"], True))
+        self.assertEqual(self.body(), once)                      # nothing written the second time
+        b = send("The gull, mostly.", "draft-2")                 # another draft, the same words: a reply of its own
+        self.assertNotEqual(b["key"], a["key"])
+        self.assertEqual([x["text"] for x in self.margin()[self.first]["thread"]], ["The gull, mostly."] * 2)
+        # the same draft changed after a send that saved: a new reply, never dropped; and its retry is one
+        c = send("The gull, and the quiet.", "draft-1")
+        self.assertEqual(c["key"], a["key"] + "-2")
+        self.assertEqual(send("The gull, and the quiet.", "draft-1")["key"], c["key"])
+        # the same draft id on another note is no duplicate there
+        d = send("The gull, mostly.", "draft-1", self.second)
+        self.assertNotIn("duplicate", d)
+        self.assertEqual(len(self.margin()[self.first]["thread"]), 3)
+        self.assertEqual(len(self.margin()[self.second]["thread"]), 1)
+
     def test_the_block_start_rule_is_the_conversations(self):
         self.assertEqual(margin._BLOCK_START.pattern, conversations._BLOCK_START.pattern)
 
@@ -185,6 +225,37 @@ class StateTest(Case):
     def test_a_resolved_note_leaves_its_block_open_to_a_new_one(self):
         self.state("resolved")
         self.assertIn(self.anchor[len("block:"):], margin_notes.eligible(self.body(), self.path.stem))
+
+    def test_a_dismissed_notes_block_gets_no_new_note_from_the_notes_pass(self):
+        """The real path: Dismiss from a face, then the annotation step's writer proposing a note on that block."""
+        block = self.anchor[len("block:"):]
+        proposal = [(block, "The sea again: what did the quiet after it sound like?")]
+        self.state("dismissed", was="open")
+        with_her = entries.annotations(self.body())
+        got = margin_notes.write(self.cfg, self.path, with_her, proposal, AT + timedelta(hours=2))
+        self.assertNotIn("written", got)
+        self.assertEqual([(n.id, n.state) for n in margin.notes(self.body())],
+                         [(self.first, "dismissed"), (self.second, "open")])
+        # (and the same proposal after Open again then Resolve is written: the pass did run)
+        self.state("open", was="dismissed")
+        self.state("resolved", was="open")
+        got = margin_notes.write(self.cfg, self.path, with_her, proposal, AT + timedelta(hours=3))
+        self.assertEqual(got["written"], 1)
+        self.assertEqual(len(margin.notes(self.body())), 3)
+
+    def test_a_hand_edits_fold_and_title_are_kept(self):
+        body = self.body()
+        title = f"> [!note] {PERSON.companion} · 09:14 · on 09:12\n"
+        self.assertIn(title, body)
+        self.path.write_text(body.replace(title, title.replace("[!note] ", "[!note]+ ").replace("\n", " · open\n"), 1),
+                             encoding="utf-8")
+        before = self.body()
+        self.state("resolved")
+        self.assertIn(f"> [!note]- {PERSON.companion} · 09:14 · on 09:12 · open · resolved\n", self.body())
+        self.state("open")
+        self.assertIn(f"> [!note] {PERSON.companion} · 09:14 · on 09:12 · open\n", self.body())
+        self.path.write_text(before, encoding="utf-8")
+        self.assertEqual(margin.with_state(before, self.first, "open", None), before)
 
     def test_a_state_already_had_writes_nothing_and_drift_is_refused(self):
         before, mtime = self.body(), self.path.stat().st_mtime_ns
@@ -243,6 +314,28 @@ class RouteTest(ServeCase):
         self.assertEqual(doc["mtime"], got["mtime"])
         hits = self.get_json("/api/v1/entries?q=boats%2C%20I%20think")["items"]
         self.assertEqual([e["stem"] for e in hits], ["2026-10-14-evening"])
+
+    def test_a_reply_that_is_only_an_audio_embed_is_refused_as_ambiguous(self):
+        before = self.file.read_bytes()
+        code, got = self.send("POST", self.base + "/replies", {"text": "![[voice.m4a]]"})
+        self.assertEqual((code, got["error"]), (422, "ambiguous-text"), got)
+        self.assertEqual(self.file.read_bytes(), before)
+
+    def test_a_retry_with_the_same_client_id_is_one_reply(self):
+        body = {"text": "The boats, I think.", "client_id": "0b7c3f9e-2d1a-4c55-9e1f-6a2b8c4d0e11"}
+        code, first = self.send("POST", self.base + "/replies", body)
+        self.assertEqual(code, 201, first)
+        once = self.file.read_bytes()
+        code, again = self.send("POST", self.base + "/replies", body)
+        self.assertEqual((code, again["key"], again["duplicate"]), (200, first["key"], True))
+        self.assertEqual(len(again["note"]["thread"]), 1)
+        self.assertEqual(self.file.read_bytes(), once)
+        code, other = self.send("POST", self.base + "/replies", {**body, "client_id": "another-draft"})
+        self.assertEqual(code, 201, other)
+        self.assertEqual(len(other["note"]["thread"]), 2)
+        for bad in ("", "x" * 129, "has space", 7):
+            with self.subTest(client_id=bad):
+                self.assertEqual(self.send("POST", self.base + "/replies", {**body, "client_id": bad})[0], 400)
 
     def test_refusals_answer_and_write_nothing(self):
         (self.cfg.root / "2026-10-13-evening.md").write_text("---\nkind: evening\n---\n\n## Sam\n\nmine\n",
