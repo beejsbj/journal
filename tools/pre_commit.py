@@ -17,8 +17,9 @@ Docs only staged: no lint and no types, only the tests that read docs (``DOC_GUA
 - **Check plumbing** (``PLUMBING``: workflows, hooks, lint config, the gate scripts) runs the guard and hook tests, not
   the whole suite; a staged gate or privacy script also runs the scripts' own ``node --test``.
 
-The checks read the working tree, not the index. ``PRE_COMMIT_RUNNER`` prefixes the test commands, for a machine whose
-tests go through a job queue. There is no type check to skip and no fallback that skips quietly: a check that cannot
+The checks read the working tree, not the index. On a machine whose tests go through a job queue, set the queue's
+command prefix once per clone, ``git config journal.preCommitRunner "<prefix>"``: it prefixes the test commands in every
+worktree, for every process that commits, agents included. ``$PRE_COMMIT_RUNNER`` overrides it for one run. There is no type check to skip and no fallback that skips quietly: a check that cannot
 start fails the commit. ``git commit --no-verify`` skips the hook once; CI is the backstop.
 
 ``core.hooksPath`` is relative, so each worktree runs its own copy of this file.
@@ -164,17 +165,26 @@ def staged_files(root: Path = ROOT) -> list[str]:
     return [p for p in done.stdout.decode("utf-8", "replace").split("\0") if p]
 
 
+def with_runner(env: dict, root: Path = ROOT) -> dict:
+    """``env`` with PRE_COMMIT_RUNNER taken from the clone's ``journal.preCommitRunner`` when the run does not set it."""
+    if "PRE_COMMIT_RUNNER" in env:
+        return env
+    done = subprocess.run(["git", "-C", str(root), "config", "--get", "journal.preCommitRunner"], capture_output=True,
+                          text=True)
+    return {**env, "PRE_COMMIT_RUNNER": done.stdout.strip()} if done.returncode == 0 else env
+
+
 def clean_env(env: dict) -> dict:
     return {k: v for k, v in env.items() if k not in GIT_VARS}
 
 
 def main(argv: list[str]) -> int:
     if argv[:1] == ["--plan"]:
-        for name, where, command in plan(argv[1:]):
+        for name, where, command in plan(argv[1:], env=with_runner(dict(os.environ))):
             print(f"{name} ({where}): {shlex.join(command)}")
         return 0
     staged = staged_files()
-    steps = plan(staged)
+    steps = plan(staged, env=with_runner(dict(os.environ)))
     if any(p.startswith("web/") and not is_docs(p) for p in staged):
         if os.environ.get("JOURNAL_SKIP_WEB_CHECKS") == "1":
             print("pre-commit: web checks SKIPPED (JOURNAL_SKIP_WEB_CHECKS=1). CI runs them.", file=sys.stderr)

@@ -126,6 +126,14 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(install_hooks.install(self.root, {}), "skipped: core.hooksPath is already elsewhere")
         self.assertEqual(self.hooks_path(), "elsewhere")
 
+    def test_the_queue_prefix_comes_from_the_clone_unless_the_run_sets_one(self):
+        self.init()
+        self.assertEqual(pre_commit.with_runner({}, self.root), {})
+        subprocess.run(["git", "-C", str(self.root), "config", "journal.preCommitRunner", "queue run --"], check=True)
+        self.assertEqual(pre_commit.with_runner({}, self.root), {"PRE_COMMIT_RUNNER": "queue run --"})
+        for own in ("other --", ""):
+            self.assertEqual(pre_commit.with_runner({"PRE_COMMIT_RUNNER": own}, self.root), {"PRE_COMMIT_RUNNER": own})
+
     def test_does_nothing_outside_a_checkout(self):
         self.assertEqual(install_hooks.install(self.root, {}), "skipped: not a git checkout")
 
@@ -231,6 +239,21 @@ class PrePushTest(unittest.TestCase):
         done = self.push(leaked, "refs/heads/other")
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("notes.txt", done.stdout)   # found in the file's added line, not only elsewhere
+
+    def test_without_node_the_private_terms_are_still_checked_and_the_push_fails(self):
+        bin_dir = self.repo.parent / "bin"
+        bin_dir.mkdir()
+        for tool in ("sh", "git", "sed", "grep", "cut"):
+            (bin_dir / tool).symlink_to(shutil.which(tool))
+        (bin_dir / "python3").symlink_to(sys.executable)
+        terms = self.repo.parent / "terms.txt"
+        terms.write_text("madeupcodeword\n", encoding="utf-8")
+        self.env = {**self.env, "PATH": str(bin_dir), "JOURNAL_PRIVATE_TERMS": str(terms)}
+        self.commit("a private word", {"notes.txt": "the madeupcodeword\n"})
+        done = self.push(self.git("rev-parse", "HEAD"))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("node is not on PATH", done.stderr)
+        self.assertIn("notes.txt:1: [madeupcodeword]", done.stdout)
 
     def test_an_annotated_tags_message_is_scanned_even_on_a_published_commit(self):
         self.git("tag", "-a", "v0", "-m", f"cut by {self.address}")

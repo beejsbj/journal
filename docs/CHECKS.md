@@ -30,17 +30,21 @@ python3 tools/install_hooks.py      # once per clone
 It sets `core.hooksPath`, which every worktree of the clone shares. Each worktree runs the hooks of its own checkout; one
 on a branch without `.githooks/` runs none.
 
+**On a host whose tests go through a job queue, set the queue's prefix before installing**, once per clone:
+`git config journal.preCommitRunner "<the queue's command prefix>"`. Every worktree and every process that commits picks
+it up; `PRE_COMMIT_RUNNER` overrides it for one run. Without it a commit can run the whole suite outside the queue.
+
 - **pre-commit** (`tools/pre_commit.py`, whose docstring says what is chosen): for docs only, just the tests that read
-  docs; otherwise ruff and
-  the tests related to what is staged, and for `web/`, Biome, the type check and `vitest related`. On a shared host set
-  `PRE_COMMIT_RUNNER` to the job queue's prefix. Where Node must not run, `JOURNAL_SKIP_WEB_CHECKS=1` skips the web
-  checks and says so. The checks read the working tree, not the index. "Related" is a guess from imports: a change can
-  break a test that never names its module, and CI's full suite is what catches that. A `web/` change alone runs no
-  Python, so a stale committed build (`tests/test_web_build.py`) shows only in CI.
+  docs; otherwise ruff and the tests related to what is staged, and for `web/`, Biome, the type check and
+  `vitest related`. Where Node must not run, `JOURNAL_SKIP_WEB_CHECKS=1` skips the web checks and says so. The checks
+  read the working tree, not the index. "Related" is a guess from imports: a change can break a test that never names its
+  module, and CI's full suite is what catches that. A `web/` change alone runs no Python, so a stale committed build
+  (`tests/test_web_build.py`) shows only in CI.
 - **pre-push**: `tools/check_private.py` and the privacy scan over each commit new to the remote being pushed to (so
   merging the default branch does not rescan what it already published; of a merge, only what it adds to every parent),
-  and an annotated tag's own message and tagger. Pushing to a bare URL has no tracking branches, so it scans all of history,
-  old author addresses included.
+  and an annotated tag's own message and tagger. Pushing to a bare URL has no tracking branches, so it scans all of
+  history, old author addresses included. The privacy scan needs Node: without it the term check still runs and the push
+  fails.
 
 `git commit --no-verify` and `git push --no-verify` skip them. CI is the backstop.
 
