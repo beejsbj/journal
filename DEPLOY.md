@@ -16,6 +16,38 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## MARGIN-CHAT — margin notes in the chat, his replies back into the note (2026-11-30; tick and hook side; **gateway restart required**; no config change; new ledger field)
+
+**What changes.** Issue #31, its fourth step. With the annotation-reply switch on (`telegram.annotation_replies`),
+each margin note the tick writes goes to the chat once, as a reply to the message that carried its block, after the
+entry's annotation reply, paced and held like it; his reply to that message goes into the note's thread (his words,
+keyed `his:<message id>`), and her answer after it too. **With the switch off nothing is sent and nothing is owed**:
+an install that has it off sees no change in the chat. With `channel.platform: none`, nothing is owed or attempted.
+DECISIONS.md, MARGIN-CHAT.
+
+**Side and restart.** Tick side: `tick.py` (a new step, `notes`, after `reply`), `chat/notes.py` (new),
+`margin_notes.py`, `outage.py`, `ops.py` (the step name), `compose.py`, `recovery.py`, `status.py`, `prompts.py`,
+`chat/replies.py` (with `config.py`'s `Config.annotation_replies`: the switch read one way everywhere, so a `null`, `0`
+or `""` switch is off for the catch-up letter too, as it already was for annotation replies). Hook side: `inbound.py` (a reply to a note's
+message goes into its thread), `capture.py` (`match`, the writer), `conversations.py` (her answer into the thread,
+his filed reply not written twice), `sweep.py`, `ledger.py`, `margin.py`: the gateway loads all of them, so **`hermes
+gateway restart`** in a window. Until it restarts, the old hook would file his reply to a note as ordinary
+conversation; that only matters once the switch is on, so restart before turning it on. Serve does not change. State:
+the prompt's `margin_sends` in `ledger.json` (added only while the switch is on; older code ignores it). MARGIN-FORMAT,
+MARGIN-NOTES and MARGIN-WEB first.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `notes` step. With the
+  switch off, the ledger gains no `margin_sends` (a count, never content: `python3 -c "import json,sys;
+  d=json.load(open(sys.argv[1])); print(sum(1 for p in d['prompts'] if p.get('margin_sends')))" <state>/ledger.json`
+  prints 0).
+- The switch stays as it is in this deploy. Turning it on is the owner's call; when it is on, after the next note the
+  ledger's `margin_sends` record has a `message_id`, and the chat shows the note as a reply to the message of its block.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back and restart the gateway. `margin_sends` stays in the ledger and is ignored;
+replies already in a note's thread are MARGIN-FORMAT's `his:`/`her:` blocks, which older code reads as before.
+
 ## PLATFORM-FIELDS-R2 — release 2 of 2: a reflection's send and the chat-history source are written under neutral names (2026-11-30; tick and hook side; **gateway restart required**; no migration; **rollback never before release 1**)
 
 **What changes.** Issue #50, closed by this. A new reflection or week-review send record is written under `chat`; one

@@ -446,6 +446,12 @@ class Config:
         return self.platform != NO_CHANNEL
 
     @property
+    def annotation_replies(self) -> bool:
+        """The annotation-reply switch (``telegram.annotation_replies``, default on), read one way by every reader:
+        any false value (``false``, ``null``, ``0``, ``""``) is off. Margin notes follow it (MARGIN-CHAT)."""
+        return bool(self.telegram.get("annotation_replies", True))
+
+    @property
     def under_hermes(self) -> bool:
         return self.hermes_home is not None
 

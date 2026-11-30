@@ -86,7 +86,7 @@ def letter_on(cfg: Config) -> bool:
     """Whether a catch-up after an outage also covers his entries, in place of their annotation replies: the catch-up
     can run (a chat, a transcript), ``recovery.letter`` is on, the breaker knows outages, and replies are sent at all."""
     return (enabled(cfg) and cfg.recovery.get("letter", True) is not False and outage.breaker_on(cfg)
-            and cfg.telegram.get("annotation_replies", True) is not False and cfg.transcript().source is not None)
+            and cfg.annotation_replies and cfg.transcript().source is not None)
 
 
 def letter_min(cfg: Config) -> timedelta:
