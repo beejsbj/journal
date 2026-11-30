@@ -608,9 +608,9 @@ class UnitTest(unittest.TestCase):
         return jconfig.from_dict({**base, **over}, config_file=config_file)
 
     def test_the_config_file_is_passed_and_nothing_is_widened_for_a_save(self):
-        cfg = self.cfg(Path("/srv/x"), config_file=Path("/home/u/.config/journal/c.json"))
+        cfg = self.cfg(Path("/srv/x"), config_file=Path("/home/user/.config/journal/c.json"))
         text = unit.render(cfg, exe="/bin/journal", mount_of=lambda p: Path("/"))
-        self.assertIn("--config /home/u/.config/journal/c.json", text)
+        self.assertIn("--config /home/user/.config/journal/c.json", text)
         for absent in ("ReadWritePaths", "ProtectHome", "ProtectSystem", "PrivateTmp", "# The config file"):
             self.assertNotIn(absent, text)
 

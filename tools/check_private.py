@@ -29,6 +29,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT = Path("~/.config/journal/private/terms.txt")
+# The one line published on purpose whatever the list says: the licence's copyright holder, the public GitHub login (the
+# owner's choice). Exact path, exact whole line. Written in two pieces so this file does not hit the list itself.
+PUBLISHED = {("LICENSE", "Copyright (c) 2026 " + "beejs" "bj")}
 
 
 def terms_path() -> Path:
@@ -68,6 +71,8 @@ def scan(root: Path, patterns: list[re.Pattern[str]]) -> list[tuple[str, int, st
         else:
             continue
         for n, line in enumerate(text.splitlines(), 1):
+            if (rel, line) in PUBLISHED:
+                continue
             for pat in patterns:
                 if pat.search(line):
                     hits.append((rel, n, pat.pattern, line.strip()[:160]))
@@ -84,8 +89,11 @@ def _git(root: Path, *args: str, stdin: bytes | None = None) -> bytes:
     return subprocess.run(["git", "-C", str(root), *args], input=stdin, capture_output=True, check=True).stdout
 
 
-def _match(where: str, text: str, patterns: list[re.Pattern[str]], hits: list) -> None:
+def _match(where: str, text: str, patterns: list[re.Pattern[str]], hits: list, path: str | None = None) -> None:
+    """``path`` names the file when ``text`` is a file's content, so a published line is let through there only."""
     for n, line in enumerate(text.splitlines() or [""], 1):
+        if (path, line) in PUBLISHED:
+            continue
         for pat in patterns:
             if pat.search(line):
                 hits.append((where, n, pat.pattern, line.strip()[:160]))
@@ -120,7 +128,8 @@ def scan_commits(root: Path, rev_range: str, patterns: list[re.Pattern[str]]) ->
         for blob, where in blobs.items():
             end = data.index(b"\n", at)
             size = int(data[at:end].split()[2])
-            _match(where, data[end + 1:end + 1 + size].decode("utf-8", "replace"), patterns, hits)
+            _match(where, data[end + 1:end + 1 + size].decode("utf-8", "replace"), patterns, hits,
+                   path=where.partition(":")[2])
             at = end + 1 + size + 1
     return hits
 
