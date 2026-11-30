@@ -41,7 +41,7 @@ from .replies import REPLY_ATTEMPTS, _newest_words, _reply_owed, _reply_target
 def on(cfg: Config) -> bool:
     """Whether margin notes go to the chat: there is one, and the annotation-reply switch is on (the owner,
     2026-11-25: notes follow it)."""
-    return cfg.has_channel and cfg.telegram.get("annotation_replies", True) is not False
+    return cfg.has_channel and cfg.annotation_replies
 
 
 def owe(cfg: Config, prompt: dict, note_ids, now: datetime) -> None:
@@ -119,6 +119,7 @@ def _account(cfg: Config, p: dict, nid: str, now: datetime, text: str, to, reply
         if mid:
             r.update(message_id=str(mid), sent_at=now.isoformat(), chat_id=str(to), reply_to=reply_to,
                      **({"on": on} if on else {}))
+            channel.stamp(cfg, r)  # (its platform, off Telegram: the sweep matches a quote only in this chat)
             r.pop("error", None)
         else:
             r["attempts"] = r.get("attempts", 0) + 1

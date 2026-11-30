@@ -123,7 +123,7 @@ class WritesNotesTest(Base):
         self.assertIn("annotated 2026-10-14-morning", log)
 
     def test_with_no_chat_the_notes_are_still_written(self):
-        self.cfg.channel = {"platform": "none"}
+        self.cfg.platform = "none"
         k = self.keys()
         self.answer = f"{DRAFT}\nNOTE {k[1]}: What would thinking about the house actually look like?"
         self.step()

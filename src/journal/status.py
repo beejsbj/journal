@@ -100,7 +100,7 @@ def status(cfg: Config, now: datetime | None = None, *, web: bool = False) -> di
             pending_ann.append(p["id"])
         r = p.get("annotation_reply") or {}
         if p.get("annotated_at") and not r.get("message_id") and not r.get("skipped") \
-                and cfg.telegram.get("annotation_replies", True) \
+                and cfg.annotation_replies \
                 and cfg.has_channel:  # (no chat: no reply is ever attempted, so none is pending; skipped: never)
             pending_reply.append({"id": p["id"], "attempts": r.get("attempts", 0), "error": r.get("error")})
         if p.get("send_attempts") and not p.get("message_id") and not p.get("captures") and cfg.has_channel:
