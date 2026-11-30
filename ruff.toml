@@ -7,7 +7,7 @@ target-version = "py311"
 # Named, so a ruff upgrade cannot change which rules run. F is pyflakes (undefined names, unused imports ...).
 select = ["E4", "E7", "E9", "F"]
 
-# THE BASELINE, 2026-11-29: 198 findings the code already had when ruff was added (144 E741 ambiguous variable name, 33 F401 unused import, 12 F841 unused variable, 8 F541 f-string without placeholders, 1 F811 redefinition of an unused name).
+# THE BASELINE, 2026-11-29 (main at ed90fed): 215 findings the code already had when ruff was added (156 E741 ambiguous variable name, 34 F401 unused import, 12 F841 unused variable, 8 F541 f-string without placeholders, 5 E702 two statements on a line).
 # Each line exempts one old (file, rule) pair, so every rule stays on in every other file. Only shrink this list:
 # fix a file, delete its line. Never add one to get a new finding through.
 # Known gap: a new finding of the same rule in a listed file passes.
@@ -21,6 +21,7 @@ select = ["E4", "E7", "E9", "F"]
 "src/journal/document.py" = ["E741"]
 "src/journal/entries.py" = ["E741"]
 "src/journal/margin.py" = ["E741"]
+"src/journal/margin_notes.py" = ["E741"]
 "src/journal/mcp/handlers.py" = ["F401"]
 "src/journal/ops.py" = ["F401"]
 "src/journal/reflect.py" = ["E741", "F841"]
@@ -49,9 +50,10 @@ select = ["E4", "E7", "E9", "F"]
 "tests/test_golden_engine.py" = ["E741"]
 "tests/test_hermes.py" = ["E741"]
 "tests/test_hermes_argv_contract.py" = ["E741"]
-"tests/test_images.py" = ["F401", "F811"]
+"tests/test_images.py" = ["F401"]
 "tests/test_interrupts.py" = ["E741", "F401", "F841"]
 "tests/test_locks.py" = ["F401"]
+"tests/test_margin_notes.py" = ["E741", "F401"]
 "tests/test_mcp.py" = ["E741", "F401"]
 "tests/test_migrate.py" = ["E741"]
 "tests/test_mirror.py" = ["E741"]
@@ -67,6 +69,7 @@ select = ["E4", "E7", "E9", "F"]
 "tests/test_practices_engine.py" = ["F401"]
 "tests/test_privacy_backlog.py" = ["F401"]
 "tests/test_privacy_seams_d.py" = ["F401"]
+"tests/test_privacy_x_photo.py" = ["E702"]
 "tests/test_programs.py" = ["F401", "F541"]
 "tests/test_programs_followup.py" = ["F401"]
 "tests/test_programview.py" = ["E741", "F401"]

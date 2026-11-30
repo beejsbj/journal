@@ -41,7 +41,7 @@ on a branch without `.githooks/` runs none.
 
 ## The lint baselines
 
-Both linters came to a codebase that had findings (2026-11-29: 198 from ruff; 185 errors and warnings from Biome). Each
+Both linters came to a codebase that had findings (2026-11-29: 215 from ruff; 185 errors and warnings from Biome). Each
 old (file, rule) pair is exempted in the config, so no source file was edited and every rule stays on everywhere else.
 The gap: **a new finding of the same rule in a listed file passes.** Shrink the lists by fixing a file and deleting its
 lines; never add one to get a new finding through. Biome's info-level findings print and do not fail.
