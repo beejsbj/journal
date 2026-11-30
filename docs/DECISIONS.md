@@ -5672,6 +5672,9 @@ the decided case.
     compaction rows: a summary of hers still counts as her answer, and a carrier on his side gives `his_words` nothing,
     so an unanswered message of his folded into one is lost to the catch-up. It also notes the `[STILL IN PROGRESS — …`
     row, Hermes' re-appended copy of an unfinished request, which is not a summary and which this change does not touch.
+    The transcript reads it as his words. Probed on a synthetic sessions database: such a copy is private when it carries
+    `/x` or the hook's marker, or is written inside the window; a copy of a message private only for being inside a bare
+    `/x` window, written after that window closed, reads as public.
   - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
     standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; the letter and
     the pack with a made-up prefix of the real length; under `capture.mode: arm`, a merged carrier on his side that
