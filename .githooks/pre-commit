@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lint, types and the tests related to what is staged: tools/pre_commit.py says what runs and when.
+# Installed by `python3 tools/install_hooks.py`. Skip once with `git commit --no-verify`; CI is the backstop.
+exec python3 "$(git rev-parse --show-toplevel)/tools/pre_commit.py"

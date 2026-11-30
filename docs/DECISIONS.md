@@ -5509,3 +5509,14 @@ sends while she is working is queued: the installed Hermes interrupts her runnin
 sent while she is busy are queued); a public message that cuts off her unfinished turn on the photo still lands in
 the decided case.
 
+- **CHECKS (2026-11-29): lint, hooks and PR gates** (docs/CHECKS.md).
+  - **Baselines exempt (file, rule) pairs in the config.** *Inline `noqa` / suppression comments* would be exact, and
+    were rejected: they edit some seventy source files, which every open branch would then have to merge around.
+    *Switching a rule off everywhere* loses it for new files. The cost taken: a new finding of the same rule in a listed
+    file passes.
+  - **No formatter check and no Python type checker.** Neither existed; adding either is a separate decision.
+  - **The copyright line is published on purpose.** `tools/check_private.py` lets through the root `LICENSE`'s copyright
+    line, which names the public GitHub login the private list otherwise matches. That line, that file, nothing else.
+  - **Left open:** `tests/golden/` changing without a stated reason is still caught by review alone;
+    `web.yml`'s path filter keeps `build` and `smoke` from being required checks; the built-in `fix-life` program
+    quotes Dan Koe's article and credits two other authors, and the root licence does not say whose that text is.

@@ -7,6 +7,26 @@ on:
   workflow_dispatch:
 
 jobs:
+  # ruff (ruff.toml) and Biome (web/biome.jsonc), both baselined, and the tests of the PR-gate and privacy scripts.
+  # No path filter: a required check that skips never reports. docs/CHECKS.md.
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uvx ruff@0.17.6 check .
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # --ignore-scripts: only Biome's binary is needed, and nothing here builds
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+        working-directory: web
+      - run: npm run lint
+        working-directory: web
+      - run: node --test tools/pr-gates/pr-gates.test.mjs tools/privacy/privacy-scan.test.mjs
   pytest:
     runs-on: ubuntu-latest
     strategy:
