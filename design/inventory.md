@@ -522,7 +522,7 @@ Pill words ("answered", "waiting since", "came at", "at", "later today"), the `O
 | `windows.grace_hours` | Hours of grace for a send | number | 0.25–24 |
 | `windows.opener_budget_seconds` | Seconds an opener may take | whole | 1–900 |
 | `windows.annotate_after_minutes` | Minutes before annotating | whole | 0–10080 |
-| `margin.mode` | Her margin notes | choice | On (`live`) · Off (`off`); `ask` is the server's, not offered until asking is built |
+| `margin.mode` | Her margin notes | choice | On (`live`) · Off (`off`); `ask` is planned and refused by the server; a value not offered (a hand-edited file) shows none chosen, an error under the row, and the first option as the tab stop |
 | `margin.stance` | How she writes them | text | max 200 chars, one line |
 | `reflections.day.enabled` | Day reflection | flag | |
 | `reflections.day.fallback_time` | Day reflection, latest time | clock | HH:MM |

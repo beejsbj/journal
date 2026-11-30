@@ -494,10 +494,11 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
         onChange={(next) => onInput(stored === "" && next === f.def ? undefined : next ? "on" : "off")} />
     );
   } else if (f.kind === "choice") {
-    // one of a few (Segmented): what is stored, else the default; a value the web app does not offer shows none chosen
+    // one of a few (Segmented): what is stored, else the default; a value the web app does not offer (a hand-edited
+    // file) shows none chosen, says so below, and keeps the first option as the tab stop
     control = (
       <Segmented label={f.label} options={f.options ?? []} value={value || String(f.def ?? "")} onChange={put}
-        disabled={locked !== null} />
+        disabled={locked !== null} describedBy={hintId} />
     );
   } else if (f.kind === "clock") {
     control = (
@@ -537,7 +538,7 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
         </p>
         {/* the layer in full for a screen reader: the hint says the default to the eye */}
         {!locked && <p class="visually-hidden">{layerNote(f, origins)}</p>}
-        {bad && <p class="field-error" role="alert">{bad}</p>}
+        {bad && <p class="field-error" role="alert">{f.kind === "choice" ? `“${current.trim()}” isn't offered here. ${bad}` : bad}</p>}
       </div>
       <div class="set-control">{control}</div>
       {keyOf(f) === "location" && osmNamed(settings) && current === stored && <OsmCredit />}

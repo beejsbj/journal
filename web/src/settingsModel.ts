@@ -47,12 +47,12 @@ export const FIELDS: SettingField[] = [
   { path: ["windows", "grace_hours"], label: "Hours of grace for a send", group: "prompts", kind: "number", min: 0.25, max: 24, def: 2, step: 0.25, unit: "hours" },
   { path: ["windows", "opener_budget_seconds"], label: "Seconds an opener may take", group: "prompts", kind: "whole", min: 1, max: 900, def: 240, step: 10, unit: "seconds" },
   { path: ["windows", "annotate_after_minutes"], label: "Minutes before annotating", group: "prompts", kind: "whole", min: 0, max: 10080, def: 20, step: 5, unit: "minutes" },
-  // her margin notes (MARGIN-STANCE): "ask" is a mode the server takes, not offered here until asking is built
+  // her margin notes (MARGIN-STANCE): "ask" is planned, and the server refuses it until it is built
   { path: ["margin", "mode"], label: "Her margin notes", group: "prompts", kind: "choice", def: "live",
     options: [{ value: "live", label: "On" }, { value: "off", label: "Off" }],
-    hint: "A few short notes beside your words, written when she reads the entry. Off: her reading only." },
+    hint: "A few short notes beside your words, written when she reads the entry. Off: no new notes; she still answers you in a note's thread." },
   { path: ["margin", "stance"], label: "How she writes them", group: "prompts", kind: "text",
-    hint: "In your words, such as “just let me vent” or “push back”. She reads it with every note." },
+    hint: "In your words, such as “just let me vent” or “push back”. She reads it with every note, and when she answers you in one." },
   { path: ["reflections", "day", "enabled"], label: "Day reflection", group: "reflections", kind: "flag", def: true },
   { path: ["reflections", "day", "fallback_time"], label: "Day reflection, latest time", group: "reflections", kind: "clock", def: "04:00", under: "reflections.day.enabled" },
   { path: ["reflections", "week", "enabled"], label: "Week review", group: "reflections", kind: "flag", def: true },

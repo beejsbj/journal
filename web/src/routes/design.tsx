@@ -242,6 +242,11 @@ export function DesignRoute() {
               options={[{ value: "list", label: "Titles", icon: <I.SideList /> }, { value: "rail", label: "Dates and dots", icon: <I.SideDots /> }, { value: "none", label: "None", icon: <I.SideNone /> }]} />
           </div>
           <div class="ds-srow">
+            <div class="ds-lab"><b>Her margin notes</b><span class="hint">Disabled: shown, not changeable (set in Hermes).</span></div>
+            <Segmented label="Her margin notes" value="live" onChange={() => {}} disabled
+              options={[{ value: "live", label: "On" }, { value: "off", label: "Off" }]} />
+          </div>
+          <div class="ds-srow">
             <div class="ds-lab"><b>Page</b><span class="hint">This device only.</span></div>
             <ThemeChoice />
           </div>
