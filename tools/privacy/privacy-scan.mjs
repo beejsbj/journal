@@ -329,7 +329,8 @@ export function run({ mode = 'tree', cwd = process.cwd(), env = process.env, bas
     base ??= env.BASE_SHA || 'origin/main'
     head ??= env.HEAD_SHA || 'HEAD'
     // Every commit's patch, not the net diff: a value added in one commit and removed in the next is still pushed, and a merge commit publishes both.
-    // The net diff is scanned too, so what a merge commit's conflict resolution adds is covered.
+    // The net diff is scanned too, so what a merge commit's conflict resolution adds is covered while it is still there at
+    // the head. Added there and removed by a later commit, it is missed here (docs/CHECKS.md).
     const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     let isCommit = true
     try { git(cwd, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`) } catch { isCommit = false }

@@ -74,7 +74,7 @@ them; any other rename needs the line. Over 50 commits of `main` before it was a
 reworded test or a new skip (a conditional skip for a missing optional dependency counts).
 
 It is line-based and **misses**: an assertion split over lines; `assertTrue(a == b)` standing in for a lost
-`assertEqual` on a different subject; a rename that only adds words but changes the meaning; other ways of switching a
+`assertEqual` on a different subject; a rename that only adds words but changes the meaning; `assertFalse(x)` becoming `assertIsNotNone(x)`; other ways of switching a
 test off (an early `return`, an `if False:` guard, dropping the `unittest.TestCase` base, shrinking the cases a
 `subTest` loop runs over, a decorator imported from a helper); a changed expected value; a weaker check hidden in a
 helper; a mock that now returns what the test wants; a
@@ -89,10 +89,11 @@ Two checks, because they know different things.
   mount, tailnet host name or email address in what each commit of a PR adds, in commit authors and messages, and in the
   PR description; on `main`, the whole tree. It also fails without a `LICENSE`. Names and hostnames come from the
   `PRIVACY_PATTERNS` Actions secret; without it only these shapes are caught. Real public values go in
-  `.github/privacy-allow.txt`, as narrowly as possible. Licence texts (`LICENSE`, `NOTICE`, `COPYING`, bare or `.md`/`.txt`),
-`vendor/` and lockfiles are not scanned. It misses values in images and binaries, split or encoded
-  strings, and history before the PR. The PR's own copy runs with the secret in its environment, so the secret holds
-  names, never credentials.
+  `.github/privacy-allow.txt`, as narrowly as possible. Licence texts (`LICENSE`, `NOTICE`, `COPYING`, bare or
+  `.md`/`.txt`), `vendor/` and lockfiles are not scanned. It misses values in images and binaries, split or encoded
+  strings, and history before the PR. **CI also misses** a value typed into a merge's conflict resolution and removed by
+  a later commit: it stays in the branch's history, and only the pre-push hook reads that merge by itself. The PR's own
+  copy of the scanner runs with the secret in its environment, so the secret holds names, never credentials.
 - `tools/check_private.py` (before every push) holds the deployment's own list, outside the repo. It lets exactly one
   line through, the copyright holder in the root `LICENSE`.
 
