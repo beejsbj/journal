@@ -5462,6 +5462,47 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     hour and links to the note. Her note and her replies in the thread are not lines (the day view shows of her only
     her chat replies, as before).
 
+- **MARGIN-CHAT (2026-11-30; issue #31, its fourth step) — her margin notes go to the chat as replies, and his
+  replies to them come back into the note's thread.** The owner's answer of 2026-11-25 binds it: **notes follow the
+  annotation-reply switch** (`telegram.annotation_replies`), which the owner has off today (#31), so until he turns it
+  on nothing here sends anything and the notes stay in the entry and the web app.
+  - **Owed only while the chat takes them.** The annotate step records each note it has just written as owed
+    (`ledger.json`, the prompt's `margin_sends`, `{note id: {owed_at, message_id, sent_at, reply_to, on, replies}}`)
+    only when there is a chat and the switch is on (`chat.notes.on`). Switched off, nothing is recorded, so turning it
+    on later sends no backlog of notes (annotation replies keep their own rule, unchanged).
+  - **Sent like an annotation reply** (the tick's new `notes` step, after `reply`, `chat.notes.send_notes`, through
+    `chat.deliver`, mirrored into her session): after the entry's own annotation reply; within the chat's pace
+    (`outage.chat_room`, which now counts notes too); not later than `recovery.stale_hours` after his newest words
+    (`skipped: stale`); held while the catch-up letter waits (`recovery.held`) and skipped when the letter went in
+    place of the entry's reply (`skipped: letter`); with no chat, skipped and never sent (`no chat`). A note he
+    resolved or dismissed on the web before its turn is not sent (`closed`), nor one gone from the entry (`gone`).
+  - **Unlike an annotation reply, a note waits while a bare `/x` window is open, or the privacy pass cannot say**
+    (fail closed, as program phases and interrupts do): it is a question, and a question in his off-the-record time
+    would invite an answer there. It waits; it is not dropped.
+  - **Where it goes.** A reply to the chat message that carried its block (`captures[].block_key` → that capture's
+    `platform_message_id`, a chat capture's, never a face's). **Decided: a note with no chat message** (its block
+    written on a face, a note on `entry`, a block that is gone) **replies to the entry's first captured chat
+    message**, as the annotations do (`replies._reply_target`), or goes as a message of its own when the entry has
+    none. Not sending it was the alternative; a note is her words on the entry, and with the switch on he asked for
+    them in the chat. Its head names the block's time (`🌻 <her>'s note on 09:12`), then her note as written, escaped,
+    never read as Markdown.
+  - **His reply comes back into the note's thread, once.** The hook (`inbound._note_reply`) takes a text message
+    replying to a note's message; the sweep (`sweep.note_by_quote`) one it missed, by its quote of the note. Both go
+    through the MARGIN-WEB writer (`capture.write_margin_reply`, with `message_id`): the `/x` floor, marker lines and
+    `## ` lines refused, the block keyed `his:<chat message id>`, so a file that holds that key already is left as it
+    is (the hook and the sweep never write it twice). The message is noted on the note's record (`replies`), and it
+    answers no prompt (`capture.match`), so it is never also filed as an answer or into `## Conversation`. A reply the
+    thread refuses (a `## ` line, a marker line), a recording or a picture replying to a note go on to the
+    conversation writer, which files them in the note's entry: his words are kept, never lost.
+  - **Decided: her answer to his reply in a note goes into the same thread**, as hers (`her:<key>`,
+    `margin.with_her_reply`, checked by reading back as `with_reply` is), not into `## Conversation`; when the
+    thread cannot take it (the note gone), into the conversation as before. Parity with the web (the owner,
+    2026-11-16): a note and its thread are one record on both surfaces.
+  - **Privacy.** Every row read is the privacy pass's: the hook checks `/x` before a note reply is looked at, the
+    sweep skips rows the pass marks, and the conversation writer's rules are unchanged. A `/x` reply is never written.
+  - **Not in this step:** a chat equivalent of Resolve and Dismiss (a reaction, or `/resolve` and `/dismiss` as
+    replies), and MCP tools for reply and state. Both are open for the next step; the web app keeps both today.
+
 - **X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape).** Found in the
   privacy review of #86, live on main. In Hermes' text image mode a `/x` photo with no other words is stored as Hermes'
   vision note(s), then the hook's rewrite of his message: its one-message marker (`capture.off_record_note`) and

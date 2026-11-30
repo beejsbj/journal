@@ -9,7 +9,8 @@
 2. Fold prompts that were answered, or have been visible for ``collapse_hours`` (a failed fold is retried with a
    doubling wait for about a day, ``fold``).
 3. Write the companion's annotations for captured entries that don't have them yet.
-4. Reply to each annotated message in the chat with its annotations; write and send the day
+4. Reply to each annotated message in the chat with its annotations, and to the message under each of her new margin
+   notes with that note when annotation replies are on (``chat.notes``); write and send the day
    reflection and week review when due (``reflect``); after a model outage that left his chat messages
    unanswered, or his entries without their replies, send one catch-up message once a model answers again, in place
    of those replies (``recovery``: the letter).
