@@ -132,7 +132,7 @@ def conversation_rows(cfg: Config, now_local: datetime,
     read). His lines are citable (``telegram:<time>``); hers start with ``validate.MINE`` and never are."""
     rows = list(her_messages(cfg, now_local))
     note = None
-    if cfg.source_enabled("telegram_history") and cfg.transcript(db).source is not None:
+    if cfg.source_enabled("chat_history") and cfg.transcript(db).source is not None:
         try:
             rows += _his_messages(cfg, db, now_local)  # the pack's own now (a test's fixed one too)
         except Exception as e:  # a failing source must never block the prompt
@@ -223,10 +223,10 @@ def earlier_analysis(cfg: Config, now_local: datetime) -> list[str]:
 
 
 def _his_messages(cfg: Config, db: Path | None = None, now: datetime | None = None) -> list[tuple[datetime, str]]:
-    """His newest chat messages (``telegram_history``: the ``days`` before ``now``, the wall clock when not given; at
+    """His newest chat messages (``chat_history``: the ``days`` before ``now``, the wall clock when not given; at
     most ``limit`` of the ones it shows), oldest first, as pack lines. Deliveries into the chat and the journal's
     mirrors are not his messages; off-the-record ones are left out by the privacy pass over the whole horizon."""
-    src = cfg.source("telegram_history")
+    src = cfg.source("chat_history")
     days, limit = int(src.get("days", 7)), int(src.get("limit", 25))
     chat = cfg.transcript(db)
     if chat.source is None:
@@ -687,8 +687,8 @@ def build(cfg: Config, now_local: datetime, stand: dict | None = None) -> str:
                  lambda: entry_items(cfg, now_local), sep="\n\n", what="entries", tier=2)
     if found.items and found.items[0][0] is not None:
         found.items[0][2] = NEVER  # his newest entry always stays
-    his = cfg.source_enabled("telegram_history") and cfg.transcript().source is not None
-    days = int(cfg.source("telegram_history").get("days", 7))
+    his = cfg.source_enabled("chat_history") and cfg.transcript().source is not None
+    days = int(cfg.source("chat_history").get("days", 7))
 
     def chat():
         rows, note = conversation_rows(cfg, now_local)

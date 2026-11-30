@@ -380,7 +380,7 @@ class ReflectOutageTest(ReflectBase):
         self.assertNotIn("deferred_since", rec)
         # written into its file, but not sent: two days past its time is stale for the chat (OUTAGES)
         self.assertEqual(self.bot.calls, [])
-        self.assertEqual(rec["telegram"]["skipped"], "stale")
+        self.assertEqual(rec["chat"]["skipped"], "stale")
         self.assertIn("2026-10-14-reflection: not sent: stale (54 h past its time; in its file)", log)
 
     def test_a_bad_answer_still_uses_an_attempt(self):

@@ -140,12 +140,13 @@ def capture_of_client(data: dict, client_id: str | None) -> tuple[dict, dict] | 
 
 
 # The send record of a reflection or week review (``message_id``, ``sent_at``, ``attempts``, ``error``, ``skipped``,
-# ``mirrored``) is kept under a name that says Telegram whatever the platform. PLATFORM-FIELDS renames it over two
-# releases: this one (release 1) reads ``chat`` and ``telegram`` and still writes ``telegram``, so a gateway that
-# runs older code reads every record this tick writes; release 2 writes ``chat``, once every reader is release 1.
-SEND_KEY = "telegram"      # the name written today, and by every release before this one
-SEND_KEY_NEW = "chat"      # the name read first, written from release 2 on
-SEND_KEYS = (SEND_KEY_NEW, SEND_KEY)  # a record's name for its send, in the order read
+# ``mirrored``) is written under ``chat`` (PLATFORM-FIELDS release 2). It was ``telegram`` whatever the platform:
+# release 1 reads both and wrote the old one, so a rollback goes to release 1 or later, never before it (older code
+# reads a ``chat`` send as unsent and sends it again). The old name is still read: no migration, and the prune drops
+# the records that hold it.
+SEND_KEY = "chat"          # the name written, and read first
+SEND_KEY_OLD = "telegram"  # read still: records written before release 2
+SEND_KEYS = (SEND_KEY, SEND_KEY_OLD)  # a record's name for its send, in the order read
 
 
 def send_of(rec) -> dict:
