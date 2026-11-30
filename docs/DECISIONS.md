@@ -5674,13 +5674,16 @@ the decided case.
     conversation, a verified quote, and the words written once.
   - **Costs and what is left open.** The outage catch-up (`recovery.scan`) leaves out archived rows (a rewind is no
     history), so when an in-place compaction archived the original, the copy was the only row of that request it
-    counted; now an unanswered request restated so is lost to the catch-up (the same kind of loss as #113 point 3; not
-    reproduced on a real store). The pass still reads the copy as a public message of his: if her turn on the original
+    counted; now an unanswered request restated so is lost to the catch-up. This is the usual case, not an edge one:
+    Hermes takes the original out of the live chat when it restates it, and compacts in place by default, so the
+    original is archived whenever a copy is made (both reviews of #114; reproduced on a synthetic store, not a real
+    one). It costs a catch-up reply, not privacy; tracked in #113 point 7, whose fix counts the copy as its original
+    by `message_uid`. The pass still reads the copy as a public message of his: if her turn on the original
     had ended before the copy (a failed turn ends one), the copy starts a new turn and her reply to it reads public.
     Hermes restates only a request whose turn is unfinished, so her reply after a copy is usually still in the turn
     that took in the private message, and private by it
     (`PassTest.test_her_reply_to_a_copy_written_mid_turn_stays_private`); the other order was not reproduced, and
-    closing it moves the pass's answers for other rows (tracked in #113). The copy is not linked to its original: it
+    closing it moves the pass's answers for other rows (tracked in #113 point 8). The copy is not linked to its original: it
     keeps the original's `message_uid` upstream in the standalone layout (the row is a copy of the in-flight message), which a later change
     could use to give the copy its original's answer.
   - **Only tightens.** `privacy.py` is unchanged (`PassTest.test_the_privacy_pass_is_unchanged` pins every row's
