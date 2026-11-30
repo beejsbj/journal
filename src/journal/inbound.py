@@ -211,9 +211,10 @@ def _note_reply(cfg: Config, msg: Inbound, after_j) -> Outcome | None:
     message replying to the note's message goes into that note's thread as his words (``capture.write_margin_reply``,
     keyed by its message id, so the sweep never writes it again), and the companion is told so. None when it is not
     such a reply (a recording or a picture replying to a note is not taken here: it answers no prompt,
-    ``capture.match``, and the conversation writer files it in the entry). A reply the thread cannot take as written
-    (a ``## `` line, an engine marker line) goes on uncaptured: the conversation writer files it in the entry, so his
-    words are kept, never lost."""
+    ``capture.match``, and the conversation writer files it). A reply the thread cannot take as written (a ``## ``
+    line, an engine marker line) goes on uncaptured, and the conversation writer keeps it, once: under ``capture.mode:
+    arm`` in the note's entry's conversation, under ``everything`` (the default) in a chat note of its own
+    (``<date>-j.md``). His words are kept, never lost."""
     if not msg.reply_to or not msg.message_id or after_j is not None or msg.media_path or msg.images or msg.has_media \
             or msg.kind != "text" or not msg.text.strip() or msg.text.lstrip().startswith("/"):
         return None
