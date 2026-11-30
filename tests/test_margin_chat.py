@@ -120,7 +120,7 @@ class SwitchTest(Base):
         self.assertEqual(self.bot.notes(), [])
 
     def test_with_no_chat_nothing_is_owed_or_attempted(self):
-        self.cfg.channel = {"platform": "none"}
+        self.cfg.platform = "none"
         self.annotate()
         self.assertEqual(self.note().text, QUESTION)
         self.assertEqual(self.sends(), {})
@@ -129,7 +129,7 @@ class SwitchTest(Base):
 
     def test_a_chat_removed_after_a_note_was_owed_skips_it_for_good(self):
         self.annotate()
-        self.cfg.channel = {"platform": "none"}
+        self.cfg.platform = "none"
         log = self.send()
         self.assertEqual(self.bot.calls, [])
         (r,) = self.sends().values()
@@ -176,7 +176,7 @@ class DeliveryTest(Base):
     def test_it_waits_while_the_chat_is_off_the_record_or_the_pass_cannot_say(self):
         self.annotate()
         with mock.patch.object(privacy, "view", lambda *a, **kw: privacy.Closed("test")):
-            log = self.send(reply=False)
+            log = self.send()                       # (the annotation reply goes; it does not ask, as before)
         self.assertEqual(self.bot.notes(), [])
         self.assertTrue(any("off the record" in line for line in log), log)
         (r,) = self.sends().values()
