@@ -5627,3 +5627,38 @@ the decided case.
   - **Release 3 (optional, no earlier than 120 days after this release is deployed):** drop the `telegram` fallback
     read and the `telegram_history` alias. Not planned; the fallback costs nothing, and the alias would first need
     every deployment's config moved.
+
+- **COMPACTION-SUMMARY (2026-11-30) — a compaction summary is never model input, wherever it falls (#96; more
+  private, nothing made public).** Hermes' context compaction writes a summary of the earlier turns into the chat as
+  a row of either role (`agent/context_compressor.py`: a standalone `[CONTEXT COMPACTION …` row, or the summary folded
+  into a carried row under `[PRIOR CONTEXT …`, stored as a list of parts when that row was one). The transcript reads
+  it as a `frame` (her role) or a `system` row with `meta["frame"]` (his). The summary can restate an off-the-record
+  turn, and the privacy pass answers such a row as any row of its role: private inside a window or a tainted turn,
+  public outside them. Probed on a synthetic sessions database: a bare `/x` window, hours of quiet, a public exchange,
+  then her summary restating the private words. Three readers that feed a model took it:
+  - **The outage catch-up and its letter** (`recovery.scan`): every row of hers with text but a tool step or a failed
+    turn went into "the conversation just before you went offline", her summary included, verbatim.
+  - **The context pack's chat lines** (`context._his_messages`, `capture.mode: everything`, the default): a summary in
+    his role was shown as his message.
+  - **Annotation alignment** (`context.companion_reply_after`): its `reply` flag reads the raw stored content, so a
+    summary stored as a list of parts (`\x00json:…`) read as her reply and was returned as the text to align.
+  The quote verifier (`standing._his_message`), the conversation writer (a frame is no event; his-role frames are
+  `system`), the sweep and `standing.heard_in_chat` already left frames out.
+  - **Decided: the readers leave every frame out; the pass is unchanged.** `recovery.scan` adds no frame of hers to the
+    conversation before (it still ends a turn there, as before: what counts as answered is unchanged);
+    `_his_messages` takes no row marked `frame`; alignment takes no `frame`. **Chosen over** making frames private in
+    `privacy.compute`: a private row of his taints her next turn, and compaction runs inside a turn, before her reply, so every
+    compaction in his role would make her reply after it private (not saved, not aligned); a private row of hers
+    becomes a `private` event in the writer, which drops the text it holds as not the reply. And "private unless every
+    row it summarises is public" cannot be decided from the database: the summary does not say which rows it covers
+    (it can carry an earlier summary forward). A frame is never his words nor her reply, so no reader needs it.
+  - **Only tightens.** `privacy.py` and the transcript are unchanged, so no row's answer moves; the change only
+    removes rows from three readers' input (`CatchUpTest.test_the_privacy_pass_is_unchanged` pins the pass's answer
+    for the summary and the `/x` row). The cost: the letter no longer sees a public summary's context, nor her typed
+    rows (a model switch, a process completion), which were never her words.
+  - **Left open.** Hermes' legacy prefix `[CONTEXT SUMMARY]:` is not read as a frame by the transcript (a summary
+    written by an older Hermes reads as her reply, `hers`); current Hermes rewrites every summary under the current
+    prefix. A row Hermes flags `_compressed_summary` without either prefix is not known to occur.
+  - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
+    standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; alignment
+    skipping a summary stored as parts; the pass unchanged. On main 9 of those cases fail (every one but the pass's).

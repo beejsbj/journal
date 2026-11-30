@@ -16,6 +16,25 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## COMPACTION-SUMMARY — a compaction summary is never model input (2026-11-30; tick side; no restart; no config or state change)
+
+**What changes.** Issue #96. A compaction summary Hermes writes into the chat (either role) is left out of the outage
+catch-up and its letter, the context pack's chat lines and annotation alignment, wherever it falls: it can restate an
+off-the-record turn. The privacy pass is unchanged. DECISIONS.md, COMPACTION-SUMMARY.
+
+**Side and restart.** Tick side: `recovery.py` (loaded by the tick only) and `context.py`. The gateway imports
+`context.py`, but the three changed functions (`_his_messages`, `companion_reply_after`, and `recovery.scan`) run only
+from the tick (`context.build` and the annotate step in `tick.py`, `recovery.run`), never on a gateway path, so the
+next tick runs the new code and **no gateway restart** is needed (a restart in a window is harmless). Serve does not
+change. No state is written differently.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover` or `annotate`
+  steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back; nothing on disk changed.
+
 ## MARGIN-CHAT — margin notes in the chat, his replies back into the note (2026-11-30; tick and hook side; **gateway restart required**; no config change; new ledger field)
 
 **What changes.** Issue #31, its fourth step. With the annotation-reply switch on (`telegram.annotation_replies`),

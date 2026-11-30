@@ -161,7 +161,9 @@ def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dic
                     failures.append({"row": row_id, "at": at, "outage": bool(row.meta.get("outage"))})
                 continue
             last_real = row_id
-            if not conversations.row_is_off(cfg, pv, row):  # her answer in a private turn is private too
+            # her answer in a private turn is private too; and a frame (a compaction summary, a typed row) is not her
+            # words: a summary restates earlier turns, off-the-record ones included, wherever it falls (#96)
+            if row.kind != "frame" and not conversations.row_is_off(cfg, pv, row):
                 said.append((cfg.names.companion, at, text))
             his, failures = [], []  # a real reply: everything before it was answered
             continue

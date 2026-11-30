@@ -224,8 +224,8 @@ def earlier_analysis(cfg: Config, now_local: datetime) -> list[str]:
 
 def _his_messages(cfg: Config, db: Path | None = None, now: datetime | None = None) -> list[tuple[datetime, str]]:
     """His newest chat messages (``chat_history``: the ``days`` before ``now``, the wall clock when not given; at
-    most ``limit`` of the ones it shows), oldest first, as pack lines. Deliveries into the chat and the journal's
-    mirrors are not his messages; off-the-record ones are left out by the privacy pass over the whole horizon."""
+    most ``limit`` of the ones it shows), oldest first, as pack lines. Deliveries into the chat, platform frames (a
+    compaction summary) and the journal's mirrors are not his messages; off-the-record ones are left out by the privacy pass over the whole horizon."""
     src = cfg.source("chat_history")
     days, limit = int(src.get("days", 7)), int(src.get("limit", 25))
     chat = cfg.transcript(db)
@@ -237,7 +237,10 @@ def _his_messages(cfg: Config, db: Path | None = None, now: datetime | None = No
     pv = privacy.covering(cfg, since)  # its whole horizon, not the stamp's
     if pv.closed:
         raise RuntimeError(f"the privacy pass could not run ({getattr(pv, 'why', '')})")
-    found = [r for r in chat.rows(since=since) if r.role == "user" and r.at > since and not r.meta.get("delivery")]
+    # (a platform frame is no message of his: a compaction summary in his role restates earlier turns, off-the-record
+    # ones included, wherever it falls, #96)
+    found = [r for r in chat.rows(since=since) if r.role == "user" and r.at > since and not r.meta.get("delivery")
+             and not r.meta.get("frame")]
     off = conversations.snapshot(cfg)
     if not conversations.journals_all_chat(cfg):
         # (arm) ordinary chat is not journal material, and a pack is what an opener or an annotation is written from
@@ -397,7 +400,8 @@ def companion_reply_after(cfg: Config, ts: datetime, db: Path | None = None, cha
     end = ts + timedelta(hours=1)
     try:
         found = sorted((r for r in chat.rows(since=ts)
-                        if r.role == "assistant" and ts < r.at < end and r.meta.get("reply")),
+                        if r.role == "assistant" and ts < r.at < end and r.meta.get("reply")
+                        and r.kind != "frame"),  # (a compaction summary is no reply of hers, however stored: #96)
                        key=lambda r: (r.at, r.id))
     except chat.errors:
         return None
