@@ -16,6 +16,28 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## COMPACTION-SUMMARY — a compaction summary is never model input (2026-11-30; tick side; no restart; no config or state change)
+
+**What changes.** Issue #96. A compaction summary Hermes writes into the chat (either role) is left out of the outage
+catch-up and its letter, the context pack's chat lines, annotation alignment and the quote verifier's `telegram:`
+corpus, wherever it falls: it can restate an off-the-record turn. The privacy pass is unchanged. DECISIONS.md,
+COMPACTION-SUMMARY.
+
+**Side and restart.** Tick side: `recovery.py` (loaded by the tick only), `context.py` and `standing.py`. The gateway
+imports both, but the changed functions (`_his_messages`, `companion_reply_after`, `recovery.scan`, and
+`standing._his_message`, through the verifier and `heard_in_chat`) run only from the tick (`context.build`,
+`make_verifier` and the annotate step in `tick.py`, `recovery.run`, and `today.refresh`, whose cached time the hook
+reads instead of the chat), never on a gateway path, so the next tick runs the new code and **no gateway restart** is
+needed (a restart in a window is harmless). Serve does not change. No state is written differently, except that the
+today cache's "heard" time no longer counts a compaction row of his.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover` or `annotate`
+  steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back; nothing on disk changed.
+
 ## CHECKS — lint, git hooks, PR gates, a privacy gate and a licence (2026-11-29; no deploy needed)
 
 **What changes.** Development and CI only (docs/CHECKS.md): `ruff.toml`, `web/biome.jsonc`, `.githooks/`, new files
