@@ -756,13 +756,23 @@ def planned_info(cfg: Config, prompt: dict, data: dict | None = None) -> dict:
 def note_reply_context(cfg: Config, info: dict) -> str:
     """Prefix the agent sees on his chat reply to her margin note (MARGIN-CHAT): saved, and where. Shaped like the
     reply note (``[Journal reply — …``, the path in brackets, the same ending), so the transcript reads the row as
-    handled and the conversation writer finds its entry."""
+    handled and the conversation writer finds its entry.
+
+    His stance on her margin notes (``margin.stance``, MARGIN-STANCE) rides with it when notes are ``live`` and he has
+    set one: quoted, after who she is and the skill she follows, never in their place, and inside the bracket before
+    its fixed ending (``annotations are written automatically.]``), so the readers that strip the note
+    (``hermes/transcript.py``) strip it too; ``config.quoted_stance`` turns a bracket of his into a round one, so his
+    line cannot end the note early. With none, the note is the same byte for byte."""
+    from .config import quoted_stance
     n = cfg.names
+    stance = quoted_stance(cfg)
+    stance = (f"{stance} Let it set your reply's stance and tone, as yourself; the skill still holds. "
+              if stance else "")
     return (
         f"[Journal reply — saved verbatim by the journal system as {n.user_possessive} reply to your margin note on "
         f"an entry ({info['path']}); it is in that note's thread. Respond as {n.companion} following the "
-        f"journal:journal-system skill. Do not edit the journal file; your reply to this message is saved into the "
-        f"note's thread too, and annotations are written automatically.]\n\n"
+        f"journal:journal-system skill. {stance}Do not edit the journal file; your reply to this message is saved into "
+        f"the note's thread too, and annotations are written automatically.]\n\n"
     )
 
 

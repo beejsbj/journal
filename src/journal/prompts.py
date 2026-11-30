@@ -210,16 +210,14 @@ def _notes_ask(cfg: Config) -> str:
 
 def _stance(cfg: Config) -> str:
     """His own line on how she writes margin notes (``margin.stance``, MARGIN-STANCE), set apart and quoted as his:
-    a request about her notes, added beside their rules. It never says who she is (under Hermes the profile stays
+    a request about her notes, added after their rules. It never says who she is (under Hermes the profile stays
     the persona source), and code still holds every rule (``margin_notes.choose``). "" when he has set none, so the
     request is today's byte for byte."""
-    from .config import margin_stance
-    stance = margin_stance(cfg)
-    if not stance:
+    from .config import quoted_stance
+    line = quoted_stance(cfg)
+    if not line:
         return ""
-    n = cfg.names
-    return (f"- In {n.possessive} own words, how {n.subject} {n.verb('ask')} you to write these notes: \"{stance}\"\n"
-            f"  Let it set their stance and tone, as yourself; the rules above still hold.\n")
+    return f"- {line}\n  Let it set their stance and tone, as yourself; the rules above still hold.\n"
 
 
 def _margin_part(cfg: Config, margin: str) -> str:
