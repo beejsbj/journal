@@ -1,6 +1,7 @@
 """The git hooks (docs/CHECKS.md): what pre-commit runs for a set of staged files, and when the installer acts."""
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,10 +21,15 @@ def names(staged, env=None):
 
 
 class PlanTest(unittest.TestCase):
-    def test_docs_only_runs_nothing(self):
-        for staged in (["README.md"], ["docs/DECISIONS.md", "design/DESIGN.md", "DEPLOY.md", "LICENSE"],
-                       ["web/README.md"], [".github/pull_request_template.md"], []):
-            self.assertEqual(pre_commit.plan(staged, ROOT, {}), [], staged)
+    def test_docs_only_runs_only_the_tests_that_read_docs(self):
+        for staged in (["README.md"], ["docs/DECISIONS.md", "design/DESIGN.md", "LICENSE"], ["web/README.md"],
+                       [".github/pull_request_template.md"]):
+            ((name, _, command),) = pre_commit.plan(staged, ROOT, {})
+            self.assertEqual((name, command[command.index("-q") + 1:]), ("doc tests", list(pre_commit.DOC_GUARDS)), staged)
+        for pinned in pre_commit.DOC_PINNED:
+            ((_, _, command),) = pre_commit.plan([pinned], ROOT, {})
+            self.assertEqual(command[-1], pre_commit.DOC_PINNED_TEST, pinned)
+        self.assertEqual(pre_commit.plan([], ROOT, {}), [])
 
     def test_markdown_the_engine_ships_is_not_docs(self):
         for path in ("src/journal/library/practices/morning.md", "src/journal/skills/journal-system/SKILL.md",
@@ -128,6 +134,62 @@ class InstallTest(unittest.TestCase):
             self.assertTrue((ROOT / ".githooks" / hook).stat().st_mode & 0o111, hook)
 
 
+class PrePushTest(unittest.TestCase):
+    """.githooks/pre-push run as git runs it, in a throwaway repository, with made-up values and no private lists."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name) / "repo"
+        for rel in (".githooks/pre-push", "tools/check_private.py", "tools/privacy/privacy-scan.mjs"):
+            target = self.repo / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / rel, target)
+        (self.repo / "LICENSE").write_text("A licence, long enough to count as one.\n", encoding="utf-8")
+        # An empty HOME: no private term list and no private patterns of whoever runs the suite.
+        self.env = {"PATH": os.environ["PATH"], "HOME": tmp.name, "CI": "1", "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": os.devnull, "GIT_AUTHOR_NAME": "A", "GIT_AUTHOR_EMAIL": "a@example.com",
+                    "GIT_COMMITTER_NAME": "A", "GIT_COMMITTER_EMAIL": "a@example.com"}
+        self.git("init", "-q", ".")
+        self.commit("start", {})
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        # A made-up address, in two pieces so the scanners do not flag this file.
+        self.address = "zeb.quill" + "@" + "made-up-mail.net"
+
+    def git(self, *args):
+        done = subprocess.run(["git", *args], cwd=self.repo, env=self.env, capture_output=True, text=True, check=True)
+        return done.stdout.strip()
+
+    def commit(self, message, files):
+        for name, text in files.items():
+            (self.repo / name).write_text(text, encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", message)
+
+    def push(self, sha, ref="refs/heads/topic"):
+        line = f"{ref} {sha} {ref} {'0' * 40}\n"
+        return subprocess.run(["sh", ".githooks/pre-push", "origin", "unused-url"], cwd=self.repo, env=self.env,
+                              input=line, capture_output=True, text=True)
+
+    def test_a_clean_commit_goes_and_a_leak_does_not(self):
+        self.commit("fine", {"notes.txt": "nothing private\n"})
+        done = self.push(self.git("rev-parse", "HEAD"))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.commit("leak", {"notes.txt": f"write to {self.address}\n"})
+        self.assertEqual(self.push(self.git("rev-parse", "HEAD")).returncode, 1)
+
+    def test_a_commit_another_remote_has_is_still_scanned(self):
+        self.commit("leak", {"notes.txt": f"write to {self.address}\n"})
+        self.git("update-ref", "refs/remotes/backup/topic", "HEAD")
+        done = self.push(self.git("rev-parse", "HEAD"))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+    def test_an_annotated_tags_message_is_scanned_even_on_a_published_commit(self):
+        self.git("tag", "-a", "v0", "-m", f"cut by {self.address}")
+        done = self.push(self.git("rev-parse", "v0"), "refs/tags/v0")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+
 class PublishedLineTest(unittest.TestCase):
     """The private-term check lets one line through: the licence's copyright holder, in the root LICENSE only."""
 
@@ -146,6 +208,16 @@ class PublishedLineTest(unittest.TestCase):
         self.assertEqual([(path, n) for path, n, _, _ in check_private.scan(root, patterns)], [("LICENSE", 2), ("NOTES", 1)])
         found = {(where.partition(":")[2], n) for where, n, _, _ in check_private.scan_commits(root, "HEAD", patterns)}
         self.assertEqual(found, {("LICENSE", 2), ("NOTES", 1)})
+        # Another file with the very same content (one blob in git) does not ride on the licence's exemption.
+        (root / "COPY").write_bytes((root / "LICENSE").read_bytes())
+        for args in (["add", "-A"], ["-c", "commit.gpgsign=false", "commit", "-qm", "two"]):
+            subprocess.run(["git", "-C", str(root), *args], check=True, env=env)
+        (root / "COPY2").write_text(f"{line}\n", encoding="utf-8")
+        (root / "LICENSE").write_text(f"{line}\n", encoding="utf-8")
+        for args in (["add", "-A"], ["-c", "commit.gpgsign=false", "commit", "-qm", "three"]):
+            subprocess.run(["git", "-C", str(root), *args], check=True, env=env)
+        last = check_private.scan_commits(root, "HEAD~1..HEAD", patterns)
+        self.assertEqual(len([h for h in last if h[1] == 1]), 1, last)
 
 
 if __name__ == "__main__":

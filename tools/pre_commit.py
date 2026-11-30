@@ -3,7 +3,8 @@
     python3 tools/pre_commit.py                # what .githooks/pre-commit runs, on the staged files
     python3 tools/pre_commit.py --plan FILE…   # print what would run for these paths; run nothing
 
-Docs only staged: nothing runs. Otherwise:
+Docs only staged: no lint and no types, only the tests that read docs (``DOC_GUARDS``, and the web-build test for
+``DOC_PINNED``). Otherwise:
 
 - **Python and everything the engine ships** (any staged file that is not docs and not under ``web/``): ``ruff check .``
   at the version ``ruff.toml`` requires, then pytest on the related test files. Related means the staged test files,
@@ -11,7 +12,8 @@ Docs only staged: nothing runs. Otherwise:
   helper or a fixture is staged, the whole suite runs. There is no Python type checker.
 - **web/**: Biome at the version ``web/biome.jsonc`` names, ``npm run typecheck`` and ``vitest related``. They need
   ``web/node_modules``. Where Node must not run (the deploy host, CLAUDE.md), ``JOURNAL_SKIP_WEB_CHECKS=1`` skips them
-  and says so; CI runs them.
+  and says so; CI runs them. A ``web/`` change alone runs no Python, so a stale committed build
+  (``tests/test_web_build.py``) shows only in CI: the new build is CI's artifact, made from the commit.
 - **Check plumbing** (``PLUMBING``: workflows, hooks, lint config, the gate scripts) runs the guard and hook tests, not
   the whole suite; a staged gate or privacy script also runs the scripts' own ``node --test``.
 
@@ -36,6 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 GUARDS = ("tests/test_purity.py", "tests/test_serve_fence.py", "tests/test_mcp_fence.py",
           "tests/test_install_scan.py", "tests/test_no_conflict_markers.py")
 DOC_DIRS = ("docs/", "design/")
+# Tests that read prose: a conflict marker, or a line Hermes' install scanner blocks, can arrive in a docs-only commit.
+DOC_GUARDS = ("tests/test_install_scan.py", "tests/test_no_conflict_markers.py")
+# Docs whose wording tests/test_web_build.py asserts on.
+DOC_PINNED, DOC_PINNED_TEST = ("AGENTS.md", "DEPLOY.md"), "tests/test_web_build.py"
 # What configures the checks and ships no behaviour: no test beyond HOOK_TESTS and the guards reads it.
 PLUMBING = (".github/", ".githooks/", ".gitignore", "ruff.toml", "tools/pr-gates/", "tools/privacy/")
 HOOK_TESTS = "tests/test_hooks.py"
@@ -122,10 +128,14 @@ def related_tests(staged: list[str], root: Path = ROOT) -> list[str] | None:
 def plan(staged: list[str], root: Path = ROOT, env: dict | None = None) -> list[tuple[str, str, list[str]]]:
     """(name, directory relative to the root, command) for each check, in order."""
     env = os.environ if env is None else env
-    code = [p for p in staged if not is_docs(p)]
-    if not code:
+    if not staged:
         return []
     runner = shlex.split(env.get("PRE_COMMIT_RUNNER", ""))
+    pytest = [*runner, "uv", "run", "--with", "pytest", "--with", "pyyaml", "python", "-m", "pytest", "-q"]
+    code = [p for p in staged if not is_docs(p)]
+    if not code:
+        pinned = [DOC_PINNED_TEST] if any(p in DOC_PINNED for p in staged) else []
+        return [("doc tests", ".", [*pytest, *DOC_GUARDS, *pinned])]
     steps = []
     web = [p for p in code if p.startswith("web/")]
     if any(p.startswith(("tools/pr-gates/", "tools/privacy/")) for p in code):
@@ -135,8 +145,7 @@ def plan(staged: list[str], root: Path = ROOT, env: dict | None = None) -> list[
         if any(p.startswith("src/journal/library/") for p in code) or "tools/gen_builtins.py" in code:
             steps.append(("built-ins", ".", ["uv", "run", "python", "tools/gen_builtins.py", "--check"]))
         tests = related_tests(code, root)
-        steps.append(("tests", ".", [*runner, "uv", "run", "--with", "pytest", "--with", "pyyaml", "python", "-m",
-                                      "pytest", "-q", *(tests or [])]))
+        steps.append(("tests", ".", [*pytest, *(tests or [])]))
     if web and env.get("JOURNAL_SKIP_WEB_CHECKS") != "1":
         steps.append(("web lint", "web", ["npx", "--yes", f"@biomejs/biome@{biome_version(root)}", "lint",
                                            "--error-on-warnings", "."]))

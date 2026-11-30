@@ -9,6 +9,7 @@ its own inline flags, e.g. ``(?i)`` for case-insensitive.
     python3 tools/check_private.py                  # exit 1 on any hit, listing file:line and the pattern
     python3 tools/check_private.py --quiet          # print hits only
     python3 tools/check_private.py --commits A..B   # also the commits in a range (default: @{upstream}..HEAD)
+    python3 tools/check_private.py --stdin          # only the text on stdin
 
 Every file ``git ls-files`` lists is read (bytes decoded as UTF-8, invalid bytes replaced), so a term in a doc, a
 fixture or the committed web build counts; a tracked symlink's target is checked as its text. A push publishes
@@ -106,6 +107,7 @@ def scan_commits(root: Path, rev_range: str, patterns: list[re.Pattern[str]]) ->
     A merge counts by its change against its first parent. Paths come NUL-separated, so no quoting gets in the way."""
     hits: list = []
     blobs: dict[str, str] = {}   # blob sha -> where it was first seen
+    paths: dict[str, set[str]] = {}   # blob sha -> every path it was seen at
     for sha in _git(root, "rev-list", rev_range).decode().split():
         short = sha[:12]
         def log(fmt: str) -> str:
@@ -123,13 +125,15 @@ def scan_commits(root: Path, rev_range: str, patterns: list[re.Pattern[str]]) ->
             _old_mode, new_mode, _old, new, status = meta[1:].decode().split(" ")
             if status != "D" and new_mode != "160000" and set(new) != {"0"}:   # not deleted, not a submodule
                 blobs.setdefault(new, f"{short}:{path}")
+                paths.setdefault(new, set()).add(path)
     if blobs:   # one cat-file for every blob: "<sha> blob <size>\n<content>\n" each
         data, at = _git(root, "cat-file", "--batch", stdin="".join(f"{b}\n" for b in blobs).encode()), 0
         for blob, where in blobs.items():
             end = data.index(b"\n", at)
             size = int(data[at:end].split()[2])
             _match(where, data[end + 1:end + 1 + size].decode("utf-8", "replace"), patterns, hits,
-                   path=where.partition(":")[2])
+                   # a published line is let through only where every file with this content is that file
+                   path=next(iter(paths[blob])) if len(paths[blob]) == 1 else None)
             at = end + 1 + size + 1
     return hits
 
@@ -146,6 +150,12 @@ def main(argv: list[str]) -> int:
     if not patterns:
         print(f"check_private: {path} holds no patterns", file=sys.stderr)
         return 2
+    if "--stdin" in argv:   # text only, no tree and no commits: what a tag object publishes (.githooks/pre-push)
+        hits: list = []
+        _match("stdin", sys.stdin.buffer.read().decode("utf-8", "replace"), patterns, hits)
+        for where, n, pat, line in hits:
+            print(f"{where}:{n}: [{pat}] {line}")
+        return 1 if hits else 0
     hits = scan(ROOT, patterns)
     rev_range = argv[argv.index("--commits") + 1] if "--commits" in argv[:-1] else upstream_range(ROOT)
     if rev_range:

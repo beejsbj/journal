@@ -5516,7 +5516,8 @@ the decided case.
     file passes.
   - **No formatter check and no Python type checker.** Neither existed; adding either is a separate decision.
   - **The copyright line is published on purpose.** `tools/check_private.py` lets through the root `LICENSE`'s copyright
-    line, which names the public GitHub login the private list otherwise matches. That line, that file, nothing else.
+    line, which names the public GitHub login the private list otherwise matches. That line, that file, nothing else
+    (in a commit, only where no other path has the same content).
   - **Left open:** `tests/golden/` changing without a stated reason is still caught by review alone;
     `web.yml`'s path filter keeps `build` and `smoke` from being required checks; the built-in `fix-life` program
     quotes Dan Koe's article and credits two other authors, and the root licence does not say whose that text is.

@@ -30,12 +30,16 @@ python3 tools/install_hooks.py      # once per clone
 It sets `core.hooksPath`, which every worktree of the clone shares. Each worktree runs the hooks of its own checkout; one
 on a branch without `.githooks/` runs none.
 
-- **pre-commit** (`tools/pre_commit.py`, whose docstring says what is chosen): nothing for docs only; otherwise ruff and
+- **pre-commit** (`tools/pre_commit.py`, whose docstring says what is chosen): for docs only, just the tests that read
+  docs; otherwise ruff and
   the tests related to what is staged, and for `web/`, Biome, the type check and `vitest related`. On a shared host set
   `PRE_COMMIT_RUNNER` to the job queue's prefix. Where Node must not run, `JOURNAL_SKIP_WEB_CHECKS=1` skips the web
   checks and says so. The checks read the working tree, not the index. "Related" is a guess from imports: a change can
-  break a test that never names its module, and CI's full suite is what catches that.
-- **pre-push**: `tools/check_private.py` and the privacy scan over the commits being pushed.
+  break a test that never names its module, and CI's full suite is what catches that. A `web/` change alone runs no
+  Python, so a stale committed build (`tests/test_web_build.py`) shows only in CI.
+- **pre-push**: `tools/check_private.py` and the privacy scan over the commits new to the remote being pushed to, and an
+  annotated tag's own message and tagger. Pushing to a bare URL has no tracking branches, so it scans all of history,
+  old author addresses included.
 
 `git commit --no-verify` and `git push --no-verify` skip them. CI is the backstop.
 
@@ -57,12 +61,18 @@ inputs of the committed web build's fingerprint (`tests/test_web_build.py`).
 `## Verification` must say what ran and what it showed, or `Not run: <why>`.
 
 `test-integrity` reads the diff of `tests/**/test_*.py` and of `*.test.*` / `*.spec.*` files. It fails on a deleted
-test file, an added skip or focus, a removed test or assertion, and a weaker or wider assertion, unless the description
-has a line `Test change: <why this is right>`. Over the 49 commits before it was added it flagged 6, each a real
-removal or a new skip (a conditional skip for a missing optional dependency counts).
+test file, an added skip or focus, a removed test or assertion, and the loosenings it knows (a weaker matcher or wider
+bound or tolerance on the same subject; a broader expected error or a lost message check; a mock assertion that stops
+checking arguments), unless the description has a line `Test change: <why this is right>`. A Python rename passes only
+when the new name keeps every old word and adds no negation, because many names here differ by one word that reverses
+them; any other rename needs the line. Over 50 commits of `main` before it was added it flagged 8, each a removed or
+reworded test or a new skip (a conditional skip for a missing optional dependency counts).
 
 It is line-based and **misses**: an assertion split over lines; `assertTrue(a == b)` standing in for a lost
-`assertEqual` on a different subject; a weaker check hidden in a helper; a mock that now returns what the test wants; a
+`assertEqual` on a different subject; a rename that only adds words but changes the meaning; other ways of switching a
+test off (an early `return`, an `if False:` guard, dropping the `unittest.TestCase` base, shrinking the cases a
+`subTest` loop runs over, a decorator imported from a helper); a changed expected value; a weaker check hidden in a
+helper; a mock that now returns what the test wants; a
 raised timeout; changes to `tests/helpers.py`, `tests/serve_helpers.py`, fixtures and **`tests/golden/`** (the goldens'
 rule, `AGENTS.md` *Contracts*, is still prose and review); and tests moved outside the file patterns.
 

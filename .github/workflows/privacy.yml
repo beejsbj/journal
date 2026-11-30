@@ -52,6 +52,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       - name: Commit authors, messages and the PR description
         if: github.event_name == 'pull_request'
+        # bash turns on pipefail: a failing `git log` must fail the step, not hand the scanner nothing and pass.
+        shell: bash
         run: |
           git log --format='%an%n%ae%n%cn%n%ce%n%B' "$BASE_SHA..$HEAD_SHA" | node tools/privacy/privacy-scan.mjs text
           printf '%s\n' "$PR_BODY" | node tools/privacy/privacy-scan.mjs text
