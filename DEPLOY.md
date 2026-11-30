@@ -26,7 +26,9 @@ an install that has it off sees no change in the chat. With `channel.platform: n
 DECISIONS.md, MARGIN-CHAT.
 
 **Side and restart.** Tick side: `tick.py` (a new step, `notes`, after `reply`), `chat/notes.py` (new),
-`margin_notes.py`, `outage.py`, `ops.py` (the step name), `compose.py`. Hook side: `inbound.py` (a reply to a note's
+`margin_notes.py`, `outage.py`, `ops.py` (the step name), `compose.py`, `recovery.py`, `status.py`, `prompts.py`,
+`chat/replies.py` (with `config.py`'s `Config.annotation_replies`: the switch read one way everywhere, so a `null`, `0`
+or `""` switch is off for the catch-up letter too, as it already was for annotation replies). Hook side: `inbound.py` (a reply to a note's
 message goes into its thread), `capture.py` (`match`, the writer), `conversations.py` (her answer into the thread,
 his filed reply not written twice), `sweep.py`, `ledger.py`, `margin.py`: the gateway loads all of them, so **`hermes
 gateway restart`** in a window. Until it restarts, the old hook would file his reply to a note as ordinary
