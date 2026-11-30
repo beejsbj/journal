@@ -27,6 +27,38 @@ build included.
 installing. A plugin pin moved past this commit does carry the new files in its tree, so Hermes' install scanner reads
 them (`tests/test_install_scan.py` applies its critical patterns and passes). Rollback: none needed.
 
+## MARGIN-WEB — margin notes in the web app: reply, Resolve, Dismiss, *Just my words* (2026-11-29; serve side and the committed web build; **no gateway restart needed**; no config or state change)
+
+**What changes.** Issue #31, its third step. The entry page draws her margin notes beside the block they are on (under
+it on a phone), with their threads; on an entry the web app writes to he can reply in a note's thread, resolve it
+(folded to one line) or dismiss it (out of the margin, kept in Her readings, can be opened again). *Just my words* in
+the entry bar hides her notes, chat replies and readings, kept per device. The day view (`GET /days/{date}`) lists
+his replies in her notes' threads as his lines (`note` on the line). Two new routes: `POST
+/api/v1/entries/{stem}/notes/{id}/replies` and `PATCH /api/v1/entries/{stem}/notes/{id}` (API.md). His reply is
+written under a `his:` key line in the note's thread; a `## ` line in it is refused (`422 heading-line`). DECISIONS.md,
+MARGIN-WEB.
+
+**Side and restart.** Serve side: `serve/writes.py` (the routes) and the committed build in `serve/static/` (the
+`web.yml` artifact of the merge commit's run). Core: `margin.py` (the reply and state splices), `capture.py` (the two
+writers) and `actions.py` (the face calls); `daylog.py` (serve's day route only). Only serve calls them; the gateway's own paths are unchanged. The import
+check above lists one module more after this change, `journal.margin` (now imported by `capture`; pure, reads no
+state), and nothing else: the running gateway keeps working on its old modules and never calls the new functions, so
+**no gateway restart is needed**; the next window's restart picks the rest up. The tick does not change behaviour.
+Deploy: `uv tool install --force` at the merge sha, `systemctl --user restart journal-serve`, and move the plugin pin to
+the same sha (doctor's `same version as tick`). MARGIN-FORMAT and MARGIN-NOTES first (they write the notes this shows).
+
+**First checks.**
+- `journal doctor`: no new failure; `curl -s <serve>/healthz` answers the new `code`.
+- An entry with a margin note (one MARGIN-NOTES wrote): the note stands beside its block; a phone shows it under the
+  block. On a probe copy only (never a live entry): a reply lands under a `his:web-…` line at the end of that note's
+  thread and nothing else in the file changes (`diff` before and after); Resolve changes exactly two lines.
+- *Just my words* hides every note and Her readings; it is still on after a reload.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by reading pages.
+
+**Rollback.** `uv tool install --force` at the previous sha and restart `journal-serve`; move the plugin pin back.
+Replies and state changes already written stay in the files: they are the format MARGIN-FORMAT defined (a `his:` reply,
+a note's key line), so the older code reads them as before (a reply as his words in the margin, a folded note).
+
 ## X-PHOTO-REPLY — her reply after an unanswered captionless photo is saved (2026-11-25; tick and hook side; **gateway restart required**; no config or state change; **after X-PHOTO-MARK**)
 
 **What changes.** The owner's decision on issue #10, a deliberate weakening recorded in DECISIONS.md (X-PHOTO-REPLY):

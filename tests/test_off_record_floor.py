@@ -4,8 +4,9 @@ Every caller refuses off-the-record words before it writes and decides what to a
 faces, ``inbound`` and the privacy pass in the chat, ``writes._his_words`` for an edit. Under them, the functions that
 put his words into an entry refuse too, so a caller that forgot writes nothing: ``capture.record`` (every capture,
 chat or face), ``capture.write_words`` (the one caller of ``entries.record_reply``), ``conversations.his_block`` (his
-lines of a conversation), ``serve.blocks.edit`` (an edit of a block of his) and ``capture.write_meta`` (his mood and
-people labels: the one caller of ``entries.set_meta``). Each is called here directly, as a
+lines of a conversation), ``serve.blocks.edit`` (an edit of a block of his), ``capture.write_meta`` (his mood and
+people labels: the one caller of ``entries.set_meta``) and ``capture.write_margin_reply`` (his reply in a margin note's
+thread: the one caller of ``margin.with_reply``). Each is called here directly, as a
 forgetful caller would. Only the command in the text is the floor's: what falls in a ``/x`` window stays the pass's."""
 import ast
 import hashlib
@@ -131,6 +132,24 @@ class ConversationFloorTest(FloorCase):
             with self.subTest(text=text), self.assertRaises(capture.OffRecord):
                 conversations.his_block(self.cfg, NOW, text)
         self.assertIn("/x is the old command", conversations.his_block(self.cfg, NOW, "/x is the old command"))
+
+
+class MarginFloorTest(FloorCase):
+    def test_his_reply_in_a_margin_thread_refuses(self):
+        """``capture.write_margin_reply``, called as a face that skipped ``actions.refuse`` would: nothing written."""
+        from test_margin_web import add_note
+        path = entries.record_reply(self.cfg.root, {"stem": "2026-10-14-evening", "kind": "evening",
+                                                    "local_date": "2026-10-14"}, "the harbour at night", NOW,
+                                    "text", names=NEUTRAL)
+        note = add_note(self.cfg)
+        self.unchanged(lambda text: capture.write_margin_reply(self.cfg, path, note, text, NOW))
+        self.cfg.conversations["opt_out_prefix"] = "/off"
+        self.unchanged(lambda text: capture.write_margin_reply(self.cfg, path, note, text, NOW), texts=CUSTOM)
+        capture.write_margin_reply(self.cfg, path, note, "a/x is just words", NOW)
+        self.assertIn("— a/x is just words", path.read_text(encoding="utf-8"))
+
+    def test_his_margin_replies_have_one_writer(self):
+        self.assertEqual(OneWriterTest().callers("with_reply"), ["capture.py:write_margin_reply"])
 
 
 class EditFloorTest(FloorCase):

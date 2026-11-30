@@ -1,7 +1,7 @@
 """The day log (issue #82): one journal day's lines from every entry filed under it, in time order.
 
 Read-only over the entry files, as they are: a /j note, a chat thread that became a note, a web note, a prompt
-entry's words and the conversation under it. Nothing is merged or rewritten; each line names the entry and the block
+entry's words and the conversation under it, and his replies in her margin notes' threads (never her notes there). Nothing is merged or rewritten; each line names the entry and the block
 it came from, so a face links back to it. Her replies are lines of their own (``kind: "hers"``), never folded into his.
 
 Only entry files are read (the ones the Entries list shows, ``document.filter_entries``), plus the ledger for the
@@ -142,12 +142,28 @@ def _line(stem: str, b: dict, day: date | None, hhmm: str | None) -> dict:
     return out
 
 
+def _margin_replies(cfg: Config, body: str, stem: str, entry_day: date) -> list[tuple[dict, date | None, str | None]]:
+    """His replies in her margin notes' threads (MARGIN-WEB: his words, journal material like his others), each with
+    where it is placed: a thread is walked from the day of her note (its ``at``) as a conversation is (``_walk``: a
+    dated marker sets the day, an earlier hour is the next day). Only his keyed replies: never her note or her
+    replies, which the day log does not show. Each line carries ``note``, the id of the note it answers."""
+    out = []
+    for n in document.margin_of(body, stem):
+        mine = [b for b in n["thread"] if b["kind"] == "his"]
+        if not mine:
+            continue
+        start = _local(cfg, n["at"])
+        for b, (d, t) in zip(mine, _walk(mine, entry_day, start.date() if start else entry_day, [])):
+            out.append(({**b, "note": n["id"]}, d, t))
+    return out
+
+
 def day(cfg: Config, local_date: str, lib=None) -> dict:
     """The day log of journal day ``local_date`` (``YYYY-MM-DD``): ``{date, weekday, entries, lines, reflection, prev,
     next}``. ``entries``: the day's entries in time order (``{stem, kind, practice, title, emoji, time}``); ``lines``:
     every block of theirs, his and hers, ``{stem, key, kind, date, time, text, …}`` in time order (``date`` the calendar
     day the line was written, which after midnight is the day after; a block with no time keeps its place in its
-    entry); ``prev`` / ``next``: the nearest days before and after with an entry, or None."""
+    entry), and his replies in her margin notes' threads (``note``: the note it answers; ``_margin_replies``); ``prev`` / ``next``: the nearest days before and after with an entry, or None."""
     want = date.fromisoformat(local_date)
     found = document.all_entries(cfg)
     days = sorted({p.stem[:10] for p, _k in found})
@@ -176,6 +192,10 @@ def day(cfg: Config, local_date: str, lib=None) -> dict:
             if not (b.get("text") or "").strip() and not b.get("audio") and not b.get("images"):
                 continue
             rows.append(((*prev_key, order, i), _line(path.stem, b, d, t)))
+        for j, (b, d, t) in enumerate(_margin_replies(cfg, body, path.stem, want)):
+            if (b.get("text") or "").strip():
+                where = (d.isoformat(), t) if d is not None else prev_key
+                rows.append(((*where, order, len(blocks) + j), _line(path.stem, b, d, t) | {"note": b["note"]}))
         listed.append(((*(first_key or (want.isoformat(), "")), order),
                        {k: s[k] for k in ("stem", "kind", "practice", "title", "emoji")} | {"time": first_key[1] if first_key else None}))
     rows.sort(key=lambda r: r[0])

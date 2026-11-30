@@ -87,6 +87,24 @@ describe("the day view", () => {
     expect(host.querySelector(".log-hers .margin-note .log-day")?.textContent).toBe("Thu ");
   });
 
+  it("shows his reply in her margin note as his line, said to be one, and opens the note", () => {
+    const log = DayLogShape({
+      ...fixtures.day,
+      lines: [
+        { stem: "2026-10-14-evening", key: "words:0", kind: "his", date: "2026-10-14", time: "23:12", text: "late", source: "text", audio: null, reply_to: null },
+        { stem: "2026-10-14-evening", key: "his:web-9b21aa00", kind: "his", date: "2026-10-15", time: "08:05", text: "The gull, mostly.", source: "text", audio: null, reply_to: null, note: "n4c1e9a07" },
+      ],
+    });
+    const host = mount(<DayLog>{logRows(log)}</DayLog>);
+    const reply = must([...host.querySelectorAll(".log-line")].at(-1));
+    expect(reply.querySelector(".log-words")?.textContent).toBe("The gull, mostly.");
+    expect(reply.querySelector(".log-source")?.textContent).toBe("reply to Ada's note");
+    const hour = must(reply.querySelector(".log-hour"));
+    expect(hour.getAttribute("href")).toBe("/entries/2026-10-14-evening#note-n4c1e9a07");
+    expect(hour.getAttribute("aria-label")).toBe("08:05, Thu. Open Ada's note in Evening journal");
+    expect(host.querySelectorAll(".log-hers")).toHaveLength(0);
+  });
+
   it("says so when nothing was written that day", async () => {
     visit("/days/2026-10-01");
     stubFetch({ ...base, "/api/v1/days/2026-10-01": { ...fixtures.day, date: "2026-10-01", weekday: "Thu", entries: [], lines: [], reflection: null, prev: null, next: "2026-10-14" } });
