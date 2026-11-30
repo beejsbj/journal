@@ -67,6 +67,14 @@ WRITE_SAMPLES = {
     ("DELETE", r"/api/v1/entries/(?P<stem>[^/]+)/blocks/(?P<key>[^/]+)"):
         [({"was": "call the harbour master"}, "/api/v1/entries/2026-10-15-j/blocks/words:0", 200)],
     ("PATCH", r"/api/v1/entries/(?P<stem>[^/]+)/meta"): [({"starred": True}, "/api/v1/entries/2026-10-14-evening/meta", 200)],
+    # (the walk gives the evening entry a margin note on the entry as a whole, ``NOTE``, before it runs)
+    ("POST", r"/api/v1/entries/(?P<stem>[^/]+)/notes/(?P<id>[^/]+)/replies"):
+        [({"text": "the boats"}, "/api/v1/entries/2026-10-14-evening/notes/{note}/replies", 201),
+         ({"text": "/x not saved"}, "/api/v1/entries/2026-10-14-evening/notes/{note}/replies", 422),
+         ({"text": "ok\n/x not saved"}, "/api/v1/entries/2026-10-14-evening/notes/{note}/replies", 422)],
+    ("PATCH", r"/api/v1/entries/(?P<stem>[^/]+)/notes/(?P<id>[^/]+)"):
+        [({"state": "resolved", "was": "open"}, "/api/v1/entries/2026-10-14-evening/notes/{note}", 200),
+         ({"state": "dismissed"}, "/api/v1/entries/2026-10-14-evening/notes/{note}", 200)],
     ("POST", r"/api/v1/uploads"): [(None, "/api/v1/uploads", 400)],
     ("PUT", r"/api/v1/library/(?P<id>[^/]+)"): [({"raw": "x", "mtime": 1}, "/api/v1/library/gratitude", 422),
                                                 ({"raw": "x"}, "/api/v1/library/fix-life", 422)],
@@ -174,6 +182,8 @@ class PrivacyTest(ServeCase):
         self.cfg.config_file = Path(self.tmp.name) / "config.json"
         self.cfg.config_file.write_text(json.dumps({"root": str(self.cfg.root)}), encoding="utf-8")
         self.cfg.origins = {"windows": "hermes"}
+        from test_margin_web import add_note   # (a margin note to reply to, resolve and dismiss)
+        note = add_note(self.cfg)
         hit = {"name": "Lisbon", "admin1": "", "country": "Portugal", "latitude": 38.7, "longitude": -9.1,
                "timezone": "Europe/Lisbon"}
         calls = []
@@ -186,6 +196,7 @@ class PrivacyTest(ServeCase):
                 mock.patch("journal.location.reverse_geocode", return_value=hit), no_model() as asked:
             for (method, _pattern), samples in WRITE_SAMPLES.items():
                 for body, path, want in samples:
+                    path = path.replace("{note}", note)
                     with self.subTest(method=method, path=path, body=body):
                         code, _h, raw = self.request(method, path, body, headers={"Origin": self.origin})
                         self.assertEqual(code, want, raw[:300])
