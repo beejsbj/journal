@@ -5629,6 +5629,64 @@ the decided case.
     read and the `telegram_history` alias. Not planned; the fallback costs nothing, and the alias would first need
     every deployment's config moved.
 
+- **STILL-IN-PROGRESS (2026-11-30) — a request Hermes restates after a compaction is no message of his for any reader
+  (#113 point 4; more private, nothing made public).** When a compaction runs while a request of his is unfinished,
+  Hermes appends a copy of it after the summary (upstream `agent/context_compressor.py`
+  `_reappend_inflight_user_task`, read at hermes-agent `3385089`, 2026-11-30): a user row whose text is the header
+  `_INFLIGHT_TASK_REPLAY_HEADER` ("[STILL IN PROGRESS — this is the active request, restated after the compaction
+  boundary because it was not finished yet. Continue it; do not start over.]"), a newline and the request as stored
+  (a list of parts gets the header as a text part in front), at the compaction's time, with `display_metadata`
+  `compaction_inflight_task_restatement: true` (`agent/message_metadata.py`). The header reads the same at every
+  commit sampled back to 2026-09-03. The transcript read the row as his words; the pass answers it as any message of
+  his, so a copy of a message private only for falling inside a bare `/x` window, written after the window closed,
+  read as public. On a synthetic sessions database (`tests/test_still_in_progress_private.py`, red on `f0c5580`) these
+  took it, the request's words whole, behind the header: the context pack's chat lines, the outage catch-up's
+  conversation before (and so its request and the letter's), the quote verifier, the conversation writer (into a new
+  conversation note) and the busy-path sweep (as an open prompt's reply, when the row keeps a Telegram id).
+  Annotation alignment reads only her rows and did not. The merged layout (the request after the summary's end marker,
+  on the carrier) was already a frame (COMPACTION-SUMMARY).
+  - **Decided: the transcript marks the row once; the pass is unchanged.** A row opening with `[STILL IN PROGRESS`
+    (after leading space), or flagged so in `display_metadata`, gets `meta["restated"]` and `meta["frame"]`; its kind
+    stays what its words read (`his`, as a rule). `frame` is the one sign every reader that feeds a model already
+    leaves out (COMPACTION-SUMMARY), so the pack, the catch-up and the verifier leave it out with no change of their
+    own, as will a future reader that keeps that rule. The two writers of his words that do not read `frame` (the
+    conversation writer, which records a `handled` carrier as captured; the sweep) skip `restated` as they skip a
+    compaction copy (`Row.copy`). **Chosen over** each reader recognising Hermes' header (candidate (a)): the header
+    would be known in five places, and the next reader would have to know it too. **And over** changing the row's kind
+    or the pass's answer for it (candidate (b) taken further): the pass reads a `his` row's words for an opt-out
+    (a `/x …` stored as the busy path stores it, then restated, is private by its words; as a `system` row only its
+    caption is read and it would turn public), counts it as activity in a window and as a new turn that clears an
+    answered taint, so a kind change moves other rows' answers; making the copy private would have the writer record
+    it as `excluded` with its Telegram id among its off-the-record ids, which the pass and every reader read as the
+    hook's mark, so the original, a public row with the same id, would turn private after its words were saved. The
+    pass's answer for the copy itself stays public, and no reader asks it.
+  - **Fails closed.** Either sign marks the row; `display_metadata` that is not a JSON object but names the flag
+    marks it; only the header's opening is matched, so a reworded header still marks it. The cost: a message of his
+    that opens with `[STILL IN PROGRESS` (a paste of Hermes' header) is not a pack line, verifies nothing, is no
+    catch-up candidate, and is neither written by the conversation writer nor swept. The gateway hook's capture reads
+    the message as it arrives, not this row, and is unchanged: a reply to a prompt is still saved.
+  - **Nothing of his is lost: the original is still its own row, read as before.** Checked upstream: the copy is
+    built from the in-flight row's content, and the in-flight row is only dropped from the compacted list; the store
+    keeps it (an in-place compaction archives old rows with `active = 0`, `website/docs/developer-guide/session-storage.md`;
+    a rotation leaves them in the parent session), and the transcript reads both (`raw_rows` includes retired and
+    compacted rows). The pack, the verifier, the writer and the sweep read archived rows.
+    `OriginalStillReadTest`: a public request and its copy give one pack line, one line in the catch-up's
+    conversation, a verified quote, and the words written once.
+  - **Costs and what is left open.** The outage catch-up (`recovery.scan`) leaves out archived rows (a rewind is no
+    history), so when an in-place compaction archived the original, the copy was the only row of that request it
+    counted; now an unanswered request restated so is lost to the catch-up (the same kind of loss as #113 point 3; not
+    reproduced on a real store). The pass still reads the copy as a public message of his: if her turn on the original
+    had ended before the copy (a failed turn ends one), the copy starts a new turn and her reply to it reads public.
+    Hermes restates only a request whose turn is unfinished, so her reply after a copy is usually still in the turn
+    that took in the private message, and private by it
+    (`PassTest.test_her_reply_to_a_copy_written_mid_turn_stays_private`); the other order was not reproduced, and
+    closing it moves the pass's answers for other rows (tracked in #113). The copy is not linked to its original: it
+    keeps the original's `message_uid` upstream in the standalone layout (the row is a copy of the in-flight message), which a later change
+    could use to give the copy its original's answer.
+  - **Only tightens.** `privacy.py` is unchanged (`PassTest.test_the_privacy_pass_is_unchanged` pins every row's
+    answer in the probe's story, the copy's included); the transcript adds `restated` only to rows it marks, and no
+    row of `tests/golden/hermes_rows.json` is one, so the golden is unchanged.
+
 - **COMPACTION-SUMMARY (2026-11-30) — a compaction summary is never model input, wherever it falls (#96; more
   private, nothing made public).** Hermes' context compaction writes a summary of the earlier turns into the chat as
   a row of either role (`agent/context_compressor.py`: a standalone `[CONTEXT COMPACTION …` row, or the summary folded
@@ -5660,8 +5718,14 @@ the decided case.
   So by these lengths (no saved file was opened) the saved `packs/` and the ledger's `recovery[].context` hold of such
   a summary only boilerplate; only past annotation requests could have carried a summary's body: only an alignment
   request that carried a parts-stored summary of hers. This change does not rewrite past annotations, and no saved
-  file was opened to check whether any was written from one. The conversation writer (a frame is no event; his-role
-  frames are `system`) and the sweep already left frames out.
+  file was opened to check whether any was written from one. The sweep took no frame (a frame in his role is
+  `system`, or `handled` when it carries a saved reply, and the sweep takes only `his`). The conversation writer takes
+  no text from one, though it does not ignore every frame: a frame of hers is no event, a `system` frame of his is a
+  `system` event, but a carrier on his side that also holds a reply the hook saved reads `handled`, and the writer
+  records it as `captured` (from the Telegram id it keeps, or the note's file). No words are taken from the row, so
+  the summary does not leak through it; but the writer may then file her next reply under that older entry (read from
+  the code, not tested; the misfiling is tracked in #113, comment 6). *This paragraph corrected by STILL-IN-PROGRESS*:
+  it said the writer "already left frames out".
   - **Decided: the readers leave every frame out; the pass is unchanged.** `recovery.scan` adds no frame of hers to the
     conversation before (it still ends a turn there, as before: what counts as answered is unchanged);
     `_his_messages` and `standing._his_message` (the verifier, and the time `heard_in_chat` gives) take no row marked
@@ -5691,7 +5755,8 @@ the decided case.
     row, Hermes' re-appended copy of an unfinished request, which is not a summary and which this change does not touch.
     The transcript reads it as his words. Probed on a synthetic sessions database: such a copy is private when it carries
     `/x` or the hook's marker, or is written inside the window; a copy of a message private only for being inside a bare
-    `/x` window, written after that window closed, reads as public.
+    `/x` window, written after that window closed, reads as public. *Taken by STILL-IN-PROGRESS (above)*: the
+    transcript marks the copy, and no reader of his words takes it; the pass still answers it public.
   - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
     standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; the letter and
     the pack with a made-up prefix of the real length; under `capture.mode: arm`, a merged carrier on his side that
