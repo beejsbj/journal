@@ -6,7 +6,9 @@ Hermes' context compaction writes a summary of the earlier turns into the chat a
 of its role (private inside a window or a tainted turn, public outside them), so one written after an ``/x`` window
 closed read as public. The readers that feed a model took it: the outage catch-up and its letter (her role, as her
 lines of the conversation), the context pack's chat lines (his role, as his message) and annotation alignment (her
-role, stored as a list of parts). They now leave every frame out, wherever it falls. The privacy pass is unchanged:
+role, stored as a list of parts). They now leave every frame out, wherever it falls. So does the quote verifier
+(``standing._his_message``): a carrier on his side that also holds a reply the hook saved read as ``handled``, his
+words, summary and all. The privacy pass is unchanged:
 no row's answer moves, so nothing turns public.
 """
 import json
@@ -15,7 +17,7 @@ from datetime import timedelta
 import test_catchup_letter as letter
 import test_recovery as catchup
 from helpers import CHAT, add_prompt
-from journal import capture, context, privacy, recovery
+from journal import capture, context, privacy, recovery, standing, validate
 
 SECRET = "the quartz zebra at ninety"
 SUMMARY = ("[CONTEXT COMPACTION — REFERENCE ONLY] Earlier turns were compacted into the summary below. This is a "
@@ -177,3 +179,39 @@ class AlignmentTest(catchup.Base):
         self.db.add(parts(MERGED), start + timedelta(seconds=5), role="assistant")
         self.db.add("Welcome back — how was the drive?", start + timedelta(seconds=20), role="assistant")
         self.assertEqual(context.companion_reply_after(self.cfg, start), "Welcome back — how was the drive?")
+
+
+class VerifierTest(catchup.Base):
+    """The quote verifier (``telegram:``) reads his chat through ``standing._his_message``. A carrier on his side whose
+    carried message is a reply the hook already saved holds the hook's note after a blank line, so the transcript
+    reads it ``handled``; its words for the check (``loose``) drop the note and keep the summary. Two layouts
+    (upstream ``_merge_summary_into_tail_row``): the summary leading, then the end marker, a blank line and the
+    carried reply; and a list of parts (header, the carried reply, the summary), which decode joins by a line."""
+
+    def note(self):
+        return capture.context_note(self.cfg, {"prompt": {"kind": "morning", "local_date": "2026-10-15"},
+                                               "path": "2026-10-15-morning.md"})
+
+    def layouts(self):
+        reply = self.note() + "the kept reply"
+        header = "[PRIOR CONTEXT — for reference only; not a new message]\n"
+        return (("summary leads", SUMMARY + "\n\n" + reply),
+                ("merged parts", "\x00json:" + json.dumps([{"type": "text", "text": header},
+                                                            {"type": "text", "text": reply},
+                                                            {"type": "text", "text": SUMMARY}])))
+
+    def test_a_carrier_holding_a_saved_reply_is_not_his_words(self):
+        for shape, carrier in self.layouts():
+            with self.subTest(shape=shape):
+                self.db.sql("delete from messages")
+                off_the_record_then_quiet(self.db, catchup.T0)
+                start = catchup.T0 - timedelta(hours=2)
+                self.db.add(self.note() + "the kept reply", start, mid="11")  # (the reply itself, as the hook left it)
+                self.db.add(carrier, start + timedelta(minutes=30), mid="11")
+                row = next(r for r in self.cfg.transcript().rows() if r.meta.get("frame"))
+                self.assertEqual(row.kind, "handled")  # (the shape that let it through)
+                verify = context.make_verifier(self.cfg)
+                self.assertFalse(verify("telegram:x", validate.norm(SECRET)))
+                self.assertFalse(standing._his_message(row))
+                # (the carried reply still verifies, from its own row)
+                self.assertTrue(verify("telegram:x", validate.norm("the kept reply")))

@@ -374,10 +374,11 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
 - **WP7 — the chat readers' row definitions still differ; WP7 kept them, it did not unify them.** Before the ports
   each reader read Hermes rows its own way, and a refactor that must not change behaviour keeps those readings: they
   are `Row.meta` findings now (`loose`, `frame`, `delivery`, `reply`, `ends_turn`), pinned by
-  `tests/golden/hermes_rows.json`. What they still do: the context pack and the quote verifier take a compaction
-  frame, a task-list note or a `[System note:` stored as a user row for his words (they are in his "Telegram
-  messages" and the verifier's corpus); the outage catch-up counts `[SILENT]`, an interruption and a typed row of hers
-  as a real reply, and an attachment placeholder as a message of his; annotation alignment can take `[SILENT]` or
+  `tests/golden/hermes_rows.json`. What they still do: the context pack and the quote verifier take a
+  `[System note:` stored as a user row for his words (they are in his "Telegram messages" and the verifier's corpus;
+  since COMPACTION-SUMMARY neither takes a row with `meta["frame"]`: a compaction frame, a carrier holding a reply the
+  hook saved included, or a task-list note); the outage catch-up counts `[SILENT]`, an interruption and a typed row
+  of hers as a real reply, and an attachment placeholder as a message of his; annotation alignment can take `[SILENT]` or
   Hermes' ⚠ failure copy for her reply; the sweep reads the words of a platform notice other than the internal one as
   a capture candidate. Unifying them on `Row.kind` changes model input (the pack, the catch-up) and what can be
   captured, so it is a behaviour change for a package of its own. To close: decide reader by reader, change the
@@ -5649,22 +5650,38 @@ the decided case.
   - **Annotation alignment** (`context.companion_reply_after` → `prompts.annotation_request`): the one real exposure,
     as nothing cuts it. Its `reply` flag reads the raw stored content, so a summary of hers stored as a list of parts
     (`\x00json:…`), and only one stored so, read as her reply and went whole into the request as the text to align.
+  - **The quote verifier** (`standing._his_message`, through `context._his_chat_text`; found in review): it took
+    `his` and `handled` rows and never looked at `frame`. A carrier on his side whose carried message is a reply the
+    hook saved holds the hook's `[Journal reply — …` note after a blank line (the summary leading, then the end marker
+    and the reply; or a list of parts joined by a line), so the transcript reads it `handled`, and its words for the
+    check (`loose`) drop the note and keep the whole summary. An opener quoting the off-the-record words the summary
+    restated, as his, passed the check. Nothing is cut there, so this held with current Hermes too.
+    `standing.heard_in_chat` uses the same predicate, for a time only.
   So by these lengths (no saved file was opened) the saved `packs/` and the ledger's `recovery[].context` hold of such
-  a summary only boilerplate; only past annotation requests could have carried a summary's body.
-  The quote verifier (`standing._his_message`), the conversation writer (a frame is no event; his-role frames are
-  `system`), the sweep and `standing.heard_in_chat` already left frames out.
+  a summary only boilerplate; only past annotation requests could have carried a summary's body: only an alignment
+  request that carried a parts-stored summary of hers. This change does not rewrite past annotations, and no saved
+  file was opened to check whether any was written from one. The conversation writer (a frame is no event; his-role
+  frames are `system`) and the sweep already left frames out.
   - **Decided: the readers leave every frame out; the pass is unchanged.** `recovery.scan` adds no frame of hers to the
     conversation before (it still ends a turn there, as before: what counts as answered is unchanged);
-    `_his_messages` takes no row marked `frame`; alignment takes no `frame`. **Chosen over** making frames private in
-    `privacy.compute`: a private row of his taints her next turn, and compaction runs inside a turn, before her reply, so every
+    `_his_messages` and `standing._his_message` (the verifier, and the time `heard_in_chat` gives) take no row marked
+    `frame`; alignment takes no `frame` (her rows with a `display_kind`, a status line or a skill invocation, are
+    frames too, so they are not aligned either, as the writer already made no event of them). **Chosen over** making
+    frames private in `privacy.compute`: a private row of his taints her next turn, and compaction runs inside a turn, before her reply, so every
     compaction in his role would make her reply after it private (not saved, not aligned); a private row of hers
     becomes a `private` event in the writer, which drops the text it holds as not the reply. And "private unless every
     row it summarises is public" cannot be decided from the database: the summary does not say which rows it covers
-    (it can carry an earlier summary forward). A frame is never his words nor her reply, so no reader needs it.
+    (it can carry an earlier summary forward). A frame is never her reply, and a summary is never his words; but a
+    merged carrier can hold a live message of his (the request after the end marker), and these readers drop the
+    whole row, his live words in it included. That is the safe direction: cutting the summary out of the row would
+    depend on Hermes' layout, and the carried message is often still in the chat as its own row (not verified that it
+    always is).
   - **Only tightens.** `privacy.py` and the transcript are unchanged, so no row's answer moves; the change only
-    removes rows from three readers' input (`CatchUpTest.test_the_privacy_pass_is_unchanged` pins the pass's answer
+    removes rows from four readers' input (`CatchUpTest.test_the_privacy_pass_is_unchanged` pins the pass's answer
     for the summary and the `/x` row). The cost: the letter no longer sees a public summary's context, nor her typed
-    rows (a model switch, a process completion), which were never her words.
+    rows (a model switch, a process completion), which were never her words; and a message of his folded into a
+    carrier is no pack line and does not verify as his from that row (it still does from its own row, where that
+    survives; `test_under_arm_a_merged_carrier_with_a_captured_id_stays_out` and `VerifierTest` pin both).
   - **Left open.** Hermes' legacy prefix `[CONTEXT SUMMARY]:` is not read as a frame by the transcript (a summary
     written by an older Hermes reads as her reply, `hers`). Hermes replaced that prefix on 2026-03-14 (Hermes #1273),
     and current Hermes rewrites every summary under the current one. A row Hermes flags `_compressed_summary` without
@@ -5678,8 +5695,9 @@ the decided case.
   - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
     standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; the letter and
     the pack with a made-up prefix of the real length; under `capture.mode: arm`, a merged carrier on his side that
-    keeps a captured message's Telegram id; alignment skipping a summary stored as parts; the pass unchanged. On main
-    12 of those cases fail (every one but the pass's).
+    keeps a captured message's Telegram id; alignment skipping a summary stored as parts; the quote verifier with a
+    carrier holding a saved reply, in both layouts; the pass unchanged. On main 12 of the first cases fail (every one
+    but the pass's); the verifier cases fail on the branch before its fix.
 
 - **CHECKS (2026-11-29): lint, hooks and PR gates** (docs/CHECKS.md).
   - **Baselines exempt (file, rule) pairs in the config.** *Inline `noqa` / suppression comments* would be exact, and

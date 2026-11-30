@@ -401,7 +401,9 @@ def companion_reply_after(cfg: Config, ts: datetime, db: Path | None = None, cha
     try:
         found = sorted((r for r in chat.rows(since=ts)
                         if r.role == "assistant" and ts < r.at < end and r.meta.get("reply")
-                        and r.kind != "frame"),  # (a compaction summary is no reply of hers, however stored: #96)
+                        # (a frame is no reply of hers: a compaction summary, however stored (#96), and every row of
+                        # hers with a ``display_kind``, a status line or a skill invocation among them)
+                        and r.kind != "frame"),
                        key=lambda r: (r.at, r.id))
     except chat.errors:
         return None
