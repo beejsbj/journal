@@ -41,6 +41,8 @@ between the pin move and the restart are safe.
   once, and `journal status` shows it sent. Earlier reflections still read as sent.
 - The gateway's log has no `journal` hook exception after the restart.
 - Afterwards, rename `sources.telegram_history` to `sources.chat_history` in the deployment's own config or overlay
+  **in every layer that holds it** (the JSON config and the Hermes plugin settings): the new name wins whatever layer it
+  is set in, so renaming in one layer only can override a switch-off still under the old name in another.
   (same value); the doctor warning goes.
 
 **Rollback.** To the previous sha, **which must be release 1 (`6f3c5aa`) or later, never before it**: a tick from

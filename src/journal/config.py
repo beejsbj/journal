@@ -532,7 +532,9 @@ class Config:
         group = _alias_group(name)
         out: dict = {}
         for key in group:
-            out.update(self.sources.get(key) or {})
+            got = self.sources.get(key)
+            if isinstance(got, dict):  # (a scalar such as `true` is no settings: ignored, and doctor names it)
+                out.update(got)
         return out
 
     def source_enabled(self, name: str) -> bool:
@@ -884,6 +886,12 @@ def problems(cfg: Config) -> list[str]:
         out.append(f"capture.mode must be one of {', '.join(CAPTURE_MODES)} (got {mode!r}); everything is used")
     for old in cfg.old_source_names:
         out.append(f"sources.{old} is deprecated: it is now sources.{SOURCE_ALIASES[old]}; the old name still works")
+    for name, value in (cfg.sources or {}).items():
+        if value is not None and not isinstance(value, (dict, bool)):
+            out.append(f"sources.{name} must be an object of settings (got {value!r}); it is ignored")
+        elif value is True:
+            out.append(f"sources.{name} must be an object of settings such as {{\"enabled\": true}} (got true); "
+                       "it is ignored")
     out += today_problems(cfg)
     out += pack_problems(cfg)
     out += serve_problems(cfg)

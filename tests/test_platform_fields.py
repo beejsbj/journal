@@ -304,3 +304,20 @@ class SourceAliasTest(CleanEnv):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewEdgesTest(CleanEnv):
+    """Review of #107: a scalar under a source is no settings, ignored and named by doctor, never a crash."""
+
+    def cfg(self, sources):
+        t = tempfile.TemporaryDirectory()
+        self.addCleanup(t.cleanup)
+        return load(write_config(Path(t.name) / "c.json", {"root": t.name, "sources": sources}))
+
+    def test_a_scalar_source_is_ignored_not_a_crash(self):
+        for value in (True, 5, "yes"):
+            with self.subTest(value=value):
+                cfg = self.cfg({"weather": value})
+                self.assertEqual(cfg.source("weather"), {})
+                self.assertTrue([p for p in jconfig.problems(cfg) if p.startswith("sources.weather must be an object")])
+

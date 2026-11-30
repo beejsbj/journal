@@ -167,7 +167,9 @@ def send_of(rec) -> dict:
 
 def send_slot(rec: dict) -> dict:
     """The record's send, to change (inside ``locked``): the dict ``send_of`` reads when there is one, so a record
-    never ends up with the send half under each name; else a new one under ``SEND_KEY``."""
+    never ends up with the send half under each name; else a new one under ``SEND_KEY``. (On a record holding a stray
+    flag under one name beside a send under the other, as a rollback can leave, this may change the flag's dict while
+    ``send_of`` reads the send: only the mirror flag can be written there, which is harmless.)"""
     for key in SEND_KEYS:
         found = rec.get(key)
         if isinstance(found, dict) and found:
