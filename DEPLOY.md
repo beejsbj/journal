@@ -48,6 +48,40 @@ MARGIN-NOTES and MARGIN-WEB first.
 **Rollback.** Move the plugin pin back and restart the gateway. `margin_sends` stays in the ledger and is ignored;
 replies already in a note's thread are MARGIN-FORMAT's `his:`/`her:` blocks, which older code reads as before.
 
+## PLATFORM-FIELDS-R2 — release 2 of 2: a reflection's send and the chat-history source are written under neutral names (2026-11-30; tick and hook side; **gateway restart required**; no migration; **rollback never before release 1**)
+
+**What changes.** Issue #50, closed by this. A new reflection or week-review send record is written under `chat`; one
+that already holds its send under `telegram` is still read and changed there, so nothing sent is sent again, and
+nothing on disk is migrated (the ledger's prune drops old records after 120 days). The source of his recent chat
+messages is `sources.chat_history` in the defaults, the docs, `plugin.yaml`, the example overlay and doctor's row.
+`sources.telegram_history` still works, switched-off included, and doctor warns that it is deprecated. DECISIONS.md,
+PLATFORM-FIELDS-R2.
+
+**Before deploying.** The tick and the CLI already run release 1 (`6f3c5aa`) or later, and the gateway has been
+restarted at or after it. If not, deploy release 1 first.
+
+**Side and restart.** Hook side: `ledger.py`, `reflect.py`, `mirror.py`, `config.py`, `context.py` and `sources.py`
+load in the gateway, so **`hermes gateway restart`**, in a window. The tick takes the new code from its next run.
+Move the plugin pin and the CLI to the same sha, and `systemctl --user restart journal-serve` after the CLI install
+(serve loads the config, and its doctor view names the source). A release-1 gateway reads `chat`, so the minutes
+between the pin move and the restart are safe.
+
+**First checks.**
+- `journal doctor`: `source chat_history`; `same version as tick` ok. With `telegram_history` still in the config,
+  one `config` warning says it is deprecated; its settings are unchanged.
+- The next day reflection: its ledger record holds the send under `chat` (look at the key names only), it was sent
+  once, and `journal status` shows it sent. Earlier reflections still read as sent.
+- The gateway's log has no `journal` hook exception after the restart.
+- Afterwards, rename `sources.telegram_history` to `sources.chat_history` in the deployment's own config or overlay
+  **in every layer that holds it** (the JSON config and the Hermes plugin settings): the new name wins whatever layer it
+  is set in, so renaming in one layer only can override a switch-off still under the old name in another.
+  (same value); the doctor warning goes.
+
+**Rollback.** To the previous sha, **which must be release 1 (`6f3c5aa`) or later, never before it**: a tick from
+before release 1 reads a `chat` send as unsent and **sends the reflection again**. Reinstall the plugin and the CLI at
+that sha, `hermes gateway restart`, and restart `journal-serve`. Nothing to undo in the ledger or the config: release
+1 reads `chat` and `chat_history`.
+
 ## MARGIN-WEB — margin notes in the web app: reply, Resolve, Dismiss, *Just my words* (2026-11-29; serve side and the committed web build; **no gateway restart needed**; no config or state change)
 
 **What changes.** Issue #31, its third step. The entry page draws her margin notes beside the block they are on (under

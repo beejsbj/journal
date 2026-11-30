@@ -115,7 +115,7 @@ class DayReflectionTest(Base):
                                                    "<blockquote expandable><b>What stood out</b>"))
         self.assertIs(payload.get("disable_notification"), True)  # silent: it comes in the night (owner, 2026-11-25)
         self.assertNotIn("Today's prompts", payload["text"])
-        self.assertEqual(self.rec("2026-10-14-reflection")["telegram"]["message_id"], "701")
+        self.assertEqual(self.rec("2026-10-14-reflection")["chat"]["message_id"], "701")
         self.assertEqual(self.reflect(datetime(2026, 10, 15, 5, 30, tzinfo=IST)), ([], []))  # idempotent
         self.assertEqual((len(self.asked), len(self.bot.calls)), (1, 1))
 
@@ -128,7 +128,7 @@ class DayReflectionTest(Base):
         alerts, log = self.reflect(datetime(2026, 10, 15, 4, 5, tzinfo=IST))
         self.assertIn("wrote 2026-10-14-reflection.md (fallback) (+1 notebook)", log)
         self.assertTrue(self.bot.calls[0][1]["disable_notification"])
-        self.assertTrue(self.rec("2026-10-14-reflection")["telegram"]["silent"])
+        self.assertTrue(self.rec("2026-10-14-reflection")["chat"]["silent"])
 
     def test_empty_day_skipped(self):
         self.day()  # prompts sent, nothing answered
