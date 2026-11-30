@@ -98,7 +98,8 @@ describe("Acting on a note", () => {
     const host = mount(<App />);
     const aside = await until(() => must(host.querySelector(`#note-${NOTE}`)));
     await click(byText(aside, "button", "Reply"));
-    expect(document.activeElement).toBe(aside.querySelector("textarea"));   // the field takes focus as it opens
+    const field = must(aside.querySelector("textarea"));
+    await until(() => must(document.activeElement === field ? field : null, "focus in the field"));   // as it opens
     await type(aside.querySelector("textarea"), "The gull, mostly.");
     await click(byText(aside, "button", "Reply"));
     const mine = await until(() => must(host.querySelector<HTMLElement>(`#note-${NOTE} .margin-reply.his`)));
@@ -118,7 +119,7 @@ describe("Acting on a note", () => {
     await click(byText(aside, "button", "Reply"));
     await click(byText(aside, "button", "Cancel"));
     expect(aside.querySelector("textarea")).toBeNull();
-    expect(document.activeElement).toBe(byText(aside, "button", "Reply"));
+    await until(() => must(document.activeElement === byText(aside, "button", "Reply") ? true : null, "focus on Reply"));
   });
 
   it("sends a retried reply with the same id, and the next reply with a new one", async () => {
