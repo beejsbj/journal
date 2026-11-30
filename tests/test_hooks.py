@@ -226,6 +226,15 @@ class PrePushTest(unittest.TestCase):
         done = self.push_branch(pushed)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
 
+    def test_a_private_name_on_a_file_added_in_a_merge_is_caught(self):
+        pushed = self.merged_main({"mine.txt": "nothing private\n"})
+        self.git("merge", "-q", "--no-commit", "--no-ff", "refs/remotes/origin/main")
+        (self.repo / f"{self.address}.txt").write_text("nothing private\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-edit")
+        done = self.push_branch(pushed)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
     def test_a_leak_removed_again_before_the_push_is_still_caught(self):
         self.commit("leak", {"notes.txt": f"write to {self.address}\n"})
         self.commit("tidy", {"notes.txt": "gone\n"})

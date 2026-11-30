@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -318,4 +318,45 @@ test('a root push (an empty-tree base) scans every commit, not just the net chan
 test('an allowlist line that exempts everything is rejected', () => {
   assert.throws(() => parseAllow('* **'), /switch the gate off/)
   assert.throws(() => parseAllow('* *'), /switch the gate off/)
+})
+
+// Found by review on this repo: the net pass compared the base tip with the head, so a branch behind the base was told it
+// had added every line the base had since removed, and advised to rewrite its history.
+test('diff mode: a clean branch behind its base is not blamed for what the base removed since', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'old.txt': `cd ${MAC}\n` })
+  const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+  const diff = (base, head) => run({ mode: 'diff', cwd: r.dir, base, head, env, ...quiet() })
+  try {
+    r.git('checkout', '-q', '-b', 'behind', 'main')
+    writeFileSync(join(r.dir, 'notes.md'), 'clean\n')
+    r.git('add', '-A'); r.git('commit', '-qm', 'clean work')
+    r.git('checkout', '-q', 'main')
+    writeFileSync(join(r.dir, 'old.txt'), 'tidied\n')
+    r.git('add', '-A'); r.git('commit', '-qm', 'the base removes the path')
+    assert.equal(diff('main', 'behind'), 0)
+    // What the branch itself adds still fails, behind or not.
+    r.git('checkout', '-q', 'behind')
+    writeFileSync(join(r.dir, 'notes.md'), `mail ${MAIL}\n`)
+    r.git('add', '-A'); r.git('commit', '-qm', 'leak')
+    assert.equal(diff('main', 'behind'), 1)
+  } finally { r.cleanup() }
+})
+
+test('only real licence texts are left unscanned; a source file named like one is scanned', () => {
+  const added = file => scanDiff([`diff --git a/${file} b/${file}`, `+++ b/${file}`, '@@ -0,0 +1 @@', `+x ${MAIL}`].join('\n'), {}).length
+  for (const file of ['LICENSE', 'LICENCE.md', 'web/fonts/NOTICE.txt', 'COPYING']) assert.equal(added(file), 0, file)
+  for (const file of ['notice.py', 'src/Notice.tsx', 'license.mjs', 'copying.sh']) assert.equal(added(file), 1, file)
+})
+
+test('diff mode: a file turned into a symlink is scanned', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'link': 'a file\n' })
+  try {
+    r.git('checkout', '-q', '-b', 'linked', 'main')
+    rmSync(join(r.dir, 'link'))
+    symlinkSync(MAC, join(r.dir, 'link'))
+    r.git('add', '-A'); r.git('commit', '-qm', 'now a link')
+    const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'linked', env, ...quiet() }), 1)
+    assert.equal(run({ mode: 'tree', cwd: r.dir, env, ...quiet() }), 1)   // the target does not exist here
+  } finally { r.cleanup() }
 })

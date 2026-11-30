@@ -61,9 +61,11 @@ while read -r _ local_sha _ remote_sha; do
   [ -n "$node" ] || continue
   for commit in $new; do
     if git rev-parse -q --verify "$commit^2" >/dev/null; then
-      # A merge publishes only what it adds to every parent (a conflict resolution): "++" in the combined diff.
-      if combined=$(git -c core.quotepath=off show --cc --unified=0 --no-color --format= "$commit"); then
-        added=$(printf '%s\n' "$combined" | grep '^++' | grep -v '^+++ ' | cut -c3-)
+      # A merge publishes only what differs from every parent (a conflict resolution, or a file added in the merge):
+      # those files' names, and the lines marked "++" in the combined diff.
+      if combined=$(git -c core.quotepath=off show --cc --unified=0 --no-color --format= "$commit") &&
+         names=$(git -c core.quotepath=off diff-tree --cc --name-only -r --no-commit-id "$commit"); then
+        added=$(printf '%s\n' "$names"; printf '%s\n' "$combined" | grep '^++' | grep -v '^+++ ' | cut -c3-)
         [ -z "$added" ] || quietly "$added" node "$scan" text || status=1
       else
         status=1

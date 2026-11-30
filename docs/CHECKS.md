@@ -89,7 +89,8 @@ Two checks, because they know different things.
   mount, tailnet host name or email address in what each commit of a PR adds, in commit authors and messages, and in the
   PR description; on `main`, the whole tree. It also fails without a `LICENSE`. Names and hostnames come from the
   `PRIVACY_PATTERNS` Actions secret; without it only these shapes are caught. Real public values go in
-  `.github/privacy-allow.txt`, as narrowly as possible. It misses values in images and binaries, split or encoded
+  `.github/privacy-allow.txt`, as narrowly as possible. Licence texts (`LICENSE`, `NOTICE`, `COPYING`, bare or `.md`/`.txt`),
+`vendor/` and lockfiles are not scanned. It misses values in images and binaries, split or encoded
   strings, and history before the PR. The PR's own copy runs with the secret in its environment, so the secret holds
   names, never credentials.
 - `tools/check_private.py` (before every push) holds the deployment's own list, outside the repo. It lets exactly one

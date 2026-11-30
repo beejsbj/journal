@@ -26,7 +26,7 @@
 // Exemptions go in .github/privacy-allow.txt: `<rule|*> <path-glob> [literal]` per line (the literal must equal the whole matched value).
 // Like the PR gates this guards against accidents, not adversaries: a PR can edit it.
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, readFileSync, readlinkSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -194,7 +194,7 @@ const isAllowed = (allow, finding) => allow.some(a =>
 
 // Third-party text that legitimately carries other people's emails and paths. First-party AUTHORS/CONTRIBUTORS files are
 // scanned: they are where a personal email is most likely to be added. Source maps and svg are scanned: they embed build paths.
-const SKIP_FILE = /(^|\/)node_modules\/|^(vendor|licenses?)\/|(^|\/)(licen[sc]e|notice|copying)(\.[a-z]+)?$|(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Gemfile\.lock|composer\.lock|go\.sum)$|\.(lock|min\.js)$/i
+const SKIP_FILE = /(^|\/)node_modules\/|^(vendor|licenses?)\/|(^|\/)(licen[sc]e|notice|copying)(\.(md|txt))?$|(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|Cargo\.lock|poetry\.lock|Gemfile\.lock|composer\.lock|go\.sum)$|\.(lock|min\.js)$/i
 const isSkipped = file => file === ALLOW_FILE || SKIP_FILE.test(file)
 
 /** Scan one line. */
@@ -258,7 +258,13 @@ export function scanTree(cwd, options) {
     if (isSkipped(file)) continue
     findings.push(...scanName(file, options))
     let buffer
-    try { if (statSync(join(cwd, file)).size > 4 * 1024 * 1024) { findings.skipped.push(file); continue }; buffer = readFileSync(join(cwd, file)) } catch { continue }
+    try {
+      const path = join(cwd, file)
+      // A symlink publishes its target's text, whether or not the target exists.
+      if (lstatSync(path).isSymbolicLink()) buffer = Buffer.from(readlinkSync(path))
+      else if (statSync(path).size > 4 * 1024 * 1024) { findings.skipped.push(file); continue }
+      else buffer = readFileSync(path)
+    } catch { continue }
     if (isBinary(buffer)) continue
     buffer.toString('utf8').split('\n').forEach((line, i) => findings.push(...scanLine(line, file, i + 1, options)))
   }
@@ -327,11 +333,13 @@ export function run({ mode = 'tree', cwd = process.cwd(), env = process.env, bas
     const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     let isCommit = true
     try { git(cwd, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`) } catch { isCommit = false }
-    const flags = ['--unified=0', '--no-color', '--no-renames', '--diff-filter=AM']
+    const flags = ['--unified=0', '--no-color', '--no-renames', '--diff-filter=AMT']
     const patch = isCommit
       ? git(cwd, 'log', '-p', ...flags, '--format=', `${base}..${head}`)
       : base === EMPTY_TREE ? git(cwd, 'log', '-p', '--root', ...flags, '--format=', head) : ''
-    const net = git(cwd, 'diff', ...flags, base, head)
+    // From the merge base (three dots): compared with the base's tip, a branch behind it would be blamed for every line the
+    // base has changed since. The empty tree has no merge base, so it is compared directly.
+    const net = git(cwd, 'diff', ...flags, ...(isCommit ? [`${base}...${head}`] : [base, head]))
     const seen = new Set()
     findings = [...scanDiff(patch, options), ...scanDiff(net, options)].filter(f => {
       const key = `${f.file}:${f.rule}:${f.match.toLowerCase()}`
