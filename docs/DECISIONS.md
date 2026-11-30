@@ -5398,6 +5398,70 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     notes (MARGIN-WEB). (2) Notes on a message of his in `## Conversation` (`his:<id>` anchors): the format takes
     them; this step offers none. (3) The analysis itself is still checked for shape only, not for its quotes.
 
+- **MARGIN-WEB (2026-11-29; issue #31, its third step) — the web app draws her margin notes beside his blocks, takes
+  his replies in their threads, and resolves and dismisses them; *Just my words* hides all of hers.** The owner's
+  answers of 2026-11-25 bind it: Resolve and Dismiss keep the note in the file, folded, with its state and time;
+  Dismiss also takes it out of the margin and its point is not raised again; his replies in a thread are journal
+  material like his other words.
+  - **Two routes, two writers.** `POST /entries/{stem}/notes/{id}/replies` (`writes.note_reply` →
+    `actions.margin_reply` → `capture.write_margin_reply`, the one caller of `margin.with_reply`) and `PATCH
+    /entries/{stem}/notes/{id}` (`writes.note_state` → `actions.margin_state` → `capture.write_margin_state` →
+    `margin.with_state`). Each is one read and one atomic write under the ledger lock, and each splice is checked by
+    reading the result back before it is written: the other notes, his words, the conversation, her analysis and
+    notes section and the front matter as they were, and the note itself changed only as meant (`margin._kept`),
+    else `422 ambiguous-text` and nothing written. `actions` carries them so MCP can reach the same calls later.
+  - **A reply is his words, in the conversation's grammar.** Appended at the end of the note's thread (after its last
+    reply, before the next note's key line) as `%% journal his:web-<8 hex> %%` and `**09:20** — words` (the words
+    under the marker when they open like Markdown, the day too when it is not the entry's: `conversations.his_block`'s
+    own rules, `margin._BLOCK_START` pinned to `conversations._BLOCK_START`). The key is a hash of the note, the time
+    and the words, `-2` … when the entry already holds it, so a reply's key is unique in the whole entry (MARGIN-FORMAT
+    left open that `his:<id>` keys are unique only within their thread; this writer makes the web app's unique in the
+    entry). Only text under a `his:` key line is his in the margin, so these replies read as his everywhere his words
+    are read (search, the quote checks, packs, reflections labelled) with no reader changed. Her words are never
+    written here.
+  - **`## ` lines are refused, not neutralised** (MARGIN-FORMAT left the choice): `422 heading-line`, nothing written,
+    his words left in the field. A `## ` line in the margin would end her annotations section and the margin with it
+    (`entries._H2`, and `_ANNOTATIONS` takes the last such heading), so it cannot be written as he typed it; demoting
+    it to `###` would change his words, which the engine writes verbatim everywhere else. The refusal says to write
+    `### ` or drop the hashes. The refusals every face has come first (`actions.refuse`: `/x` and a `/x` line, the
+    engine's marker lines, the transcript placeholder); under them `capture.write_margin_reply` refuses `/x` itself
+    (`refuse_off_record`, the floor: `tests/test_off_record_floor.py`, `MarginFloorTest`), and marker and `## ` lines
+    again.
+  - **State.** Only the note's key line (`state:`, and `closed:` the time it stopped being open, in the journal's
+    zone) and its callout's title line (`[!note]-` and ` · resolved` / ` · dismissed` once not open; `[!note]` and no
+    state when opened again) change. `was` (the state he read it in) guards against a second device: another state
+    now is `409 changed`. A note already in the asked state is left as it is (no write). *Open again* exists so a
+    Dismiss is not a one-way door on the web (the file always kept it).
+  - **The point is not raised again: already held by anchor.** `margin_notes.eligible` offers no block with an open
+    or dismissed note (`KEEPS`), and the annotation request shows her every note with its state; a resolved note
+    leaves its block open to a new one (`tests/test_margin_web.py`, `StateTest`).
+  - **The page.** Notes stand beside the block they are on (`anchor` matched to a block's `anchor`), before her chat
+    replies there; on a phone, under the block, compact; a note on `entry` (or a block that is gone, which
+    `document.margin_of` already reports as `entry`) at the end of the document. Open: her words, the thread, Reply,
+    Resolve, Dismiss. Resolved: folded to one line that opens in place, with *Open again*. Dismissed: out of the margin,
+    kept folded in Her readings under *Notes you dismissed*, with *Open again*. Read-only (no controls) on a file the
+    web app does not write to. The design system's `MarginNote` grows `state`, `thread` and `actions`;
+    `MarginReply` and `MarginReplyForm` are new (on `/design`, section 10).
+  - ***Just my words*** (the entry bar, every screen size, kept per device in `localStorage` `journal:just-mine`):
+    hides the margin notes, her chat replies beside his passages and Her readings (her analysis, notes and the day's
+    reflection), as the owner's answer of 2026-11-16 says. **Her letter at the head stays**: it is the question he
+    answered, and hiding it would leave a page of answers to nothing. A one-line change in `entry.tsx` if he wants it
+    hidden too.
+  - **Not in this step.** Editing or deleting a reply of his in a thread from the web app (his notes app can; the
+    block routes do not reach the margin, so `his:web-…` keys are `404` there). MCP tools for reply and state (cheap
+    now through `actions`, left for when MARGIN-CHAT settles the chat's equivalent, so the three faces get one shape).
+  - **A retried reply is saved once** (review of PR #97). The page sends a `client_id` with a reply, one per draft,
+    the same on a retry and new once a reply is in; the key is then `his:web-<8 hex of sha256(client_id)>` (not the
+    hash of note, time and words), and under the lock a reply already in that note's thread keyed from it (the base,
+    or `-2` …) in the same words is returned (`200`, `duplicate: true`) and nothing is written. The words are
+    compared so that a draft changed after a send that did save (its answer lost) is a new reply, never dropped: his
+    words over a tidy thread.
+  - **His replies are lines of the day** (the day log, `daylog._margin_replies`): each is a line of his in the day of
+    the entry the note is in, placed from the note's time as a conversation is (a dated marker sets the day, an
+    earlier hour is the next), carrying `note` (the note's id); the day view says "reply to <her>'s note" beside the
+    hour and links to the note. Her note and her replies in the thread are not lines (the day view shows of her only
+    her chat replies, as before).
+
 - **X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape).** Found in the
   privacy review of #86, live on main. In Hermes' text image mode a `/x` photo with no other words is stored as Hermes'
   vision note(s), then the hook's rewrite of his message: its one-message marker (`capture.off_record_note`) and

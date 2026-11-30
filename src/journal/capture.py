@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import audio as jaudio
-from . import channel, entries, ledger, library
+from . import channel, entries, ledger, library, margin
 from .config import Config, journal_day
 
 
@@ -229,6 +229,62 @@ def write_meta(cfg: Config, path: Path, changes: dict[str, str | None]) -> None:
                         pass
                 refuse_off_record(cfg, str(item))
     entries.set_meta(path, changes)
+
+
+def write_margin_reply(cfg: Config, path: Path, note_id: str, text: str, at: datetime, *, via: str = "web",
+                       client_id: str | None = None) -> dict:
+    """The one writer of his replies in a margin note's thread (MARGIN-WEB): his words appended at the end of note
+    ``note_id``'s thread in the entry at ``path``, under a ``his:`` key line (the only text the margin reads as his),
+    in one write under the ledger lock. Nothing else in the file changes (``margin.with_reply`` reads the result
+    back and refuses otherwise). The floor, as under every writer of his words: ``refuse_off_record`` first; then
+    the margin's own refusals (``margin.Unchanged``): an engine marker line, and a line starting ``## `` (it would end
+    her annotations section, and with it the margin; refused, not rewritten, since his words are written as he wrote
+    them). ``at``: when he wrote it. ``client_id``: the face's id for this draft, the same on a retry: the reply's
+    key is made from it, and a reply of these words already keyed from it in this thread is the one returned, with
+    ``duplicate: True``, and nothing is written (``margin.replied``). Returns ``{key, mtime}`` (``key`` the thread
+    block's, ``his:<via>-…``)."""
+    refuse_off_record(cfg, text)
+    text = (text or "").strip("\n").rstrip()
+    if not text.strip():
+        raise margin.Unchanged("empty", "a reply needs words: nothing was saved")
+    if entries.ENGINE_MARK.search(text):
+        raise margin.Unchanged("reserved-line", "a line shaped like `%% journal … %%` is the engine's own marker: "
+                                                "nothing was saved")
+    if margin.HEADING_LINE.search(text):
+        raise margin.Unchanged("heading-line", "a line starting `## ` would end the annotations section in the file "
+                                               "(write it as `### `, or without the hashes): nothing was saved")
+    with ledger.locked(cfg.ledger_path):
+        body = path.read_text(encoding="utf-8")
+        if client_id:
+            again = margin.replied(body, note_id, text, client_id, via)
+            if again is not None:
+                return {"key": f"his:{again}", "mtime": path.stat().st_mtime, "duplicate": True}
+        local = at.astimezone(cfg.tz)
+        key = margin.reply_key(body, note_id, local, text, via, client_id)
+        new = margin.with_reply(body, note_id, margin.reply_block(key, local, text, path.stem[:10]), text)
+        entries.write_file(path, new)
+        return {"key": f"his:{key}", "mtime": path.stat().st_mtime}
+
+
+def write_margin_state(cfg: Config, path: Path, note_id: str, state: str, now: datetime,
+                       was: str | None = None) -> dict:
+    """Resolve, Dismiss or open again note ``note_id`` of the entry at ``path``: only its key line and its callout's
+    title line change (``margin.with_state``), never her words or his, in one write under the ledger lock. ``was``:
+    the state he was looking at; a note in another state now is ``margin.Unchanged("changed")``, nothing written. A
+    note already in ``state`` is left as it is. Returns ``{state, closed, mtime}``."""
+    with ledger.locked(cfg.ledger_path):
+        body = path.read_text(encoding="utf-8")
+        note = next((n for n in margin.notes(body) if n.id == note_id), None)
+        if note is None:
+            raise margin.Unchanged("no-such-note", "no margin note of that name in this entry (reload the entry)")
+        if was is not None and note.state != was:
+            raise margin.Unchanged("changed", f"this note is {note.state} now; reload the entry")
+        if note.state != state:
+            closed = now.astimezone(cfg.tz).isoformat(timespec="seconds") if state != "open" else None
+            body = margin.with_state(body, note_id, state, closed)
+            entries.write_file(path, body)
+            note = next(n for n in margin.notes(body) if n.id == note_id)
+        return {"state": note.state, "closed": note.closed, "mtime": path.stat().st_mtime}
 
 
 def capture(cfg: Config, chat_id: str, reply_to: str | None, text: str, now: datetime,

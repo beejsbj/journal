@@ -60,6 +60,27 @@ class DayLogTest(tc.Base):
         self.assertEqual([e["stem"] for e in log["entries"]], ["2026-10-15-j", "2026-10-15-j-2", "2026-10-15-evening"])
         self.assertTrue(all(l["key"] for l in log["lines"]))   # (each line links to its block)
 
+    def test_his_reply_in_her_margin_note_is_a_line_of_his(self):
+        """MARGIN-WEB: his replies in her notes' threads are his words like the others; her note is not a line."""
+        from journal import entries, margin
+        path = self.cfg.root / "2026-10-15-evening.md"
+        body = path.read_text(encoding="utf-8")
+        at = datetime(2026, 10, 16, 0, 30, tzinfo=IST)
+        note = margin.Note(id=margin.new_id(body, at, "entry", "ZEPHYRNOTE"), anchor="entry", at=at.isoformat(),
+                           text="What did the rain wash out? ZEPHYRNOTE")
+        path.write_text(entries.with_annotations(body, entries.annotations(body) or "- A long day.", self.cfg.names,
+                                                 notes=[margin.render(note, self.cfg.names.companion, "00:30")]),
+                        encoding="utf-8")
+        done = actions.margin_reply(self.cfg, "2026-10-15-evening", note.id, "The bank, mostly, again.", via="web",
+                                    now=datetime(2026, 10, 16, 8, 5, tzinfo=IST))
+        log = daylog.day(self.cfg, "2026-10-15")
+        last = log["lines"][-1]
+        self.assertEqual((last["time"], last["date"], last["kind"], last["stem"], last["key"], last["text"], last["note"]),
+                         ("08:05", "2026-10-16", "his", "2026-10-15-evening", done["key"], "The bank, mostly, again.",
+                          note.id))
+        self.assertEqual(sum(1 for l in log["lines"] if l.get("note")), 1)
+        self.assertNotIn("ZEPHYRNOTE", "\n".join(l["text"] for l in log["lines"]))   # her note is not a line
+
     def test_her_lines_are_hers_and_carry_no_fields_of_his(self):
         hers = [l for l in daylog.day(self.cfg, "2026-10-15")["lines"] if l["kind"] == "hers"]
         self.assertEqual(len(hers), 3)
