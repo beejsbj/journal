@@ -108,7 +108,8 @@ def scan_commits(root: Path, rev_range: str, patterns: list[re.Pattern[str]]) ->
     hits: list = []
     blobs: dict[str, str] = {}   # blob sha -> where it was first seen
     paths: dict[str, set[str]] = {}   # blob sha -> every path it was seen at
-    for sha in _git(root, "rev-list", rev_range).decode().split():
+    # ``rev_range`` may be several rev-list arguments in one string ("tip --not a --remotes=origin"): none holds a space.
+    for sha in _git(root, "rev-list", *rev_range.split()).decode().split():
         short = sha[:12]
         def log(fmt: str) -> str:
             return _git(root, "log", "-1", "--encoding=UTF-8", f"--format={fmt}", sha).decode("utf-8", "replace")

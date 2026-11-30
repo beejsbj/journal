@@ -5583,5 +5583,6 @@ the decided case.
     line, which names the public GitHub login the private list otherwise matches. That line, that file, nothing else
     (in a commit, only where no other path has the same content).
   - **Left open:** `tests/golden/` changing without a stated reason is still caught by review alone;
-    `web.yml`'s path filter keeps `build` and `smoke` from being required checks; the built-in `fix-life` program
-    quotes Dan Koe's article and credits two other authors, and the root licence does not say whose that text is.
+    `web.yml`'s path filter keeps `build` and `smoke` from being required checks. The built-in `fix-life` program
+    quotes Dan Koe's article and credits two other authors; the README's *Licence* section keeps that material out of
+    the MIT grant, and whether to keep it, rewrite it or ask permission is the owner's.

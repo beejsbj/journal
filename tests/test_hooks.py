@@ -184,6 +184,54 @@ class PrePushTest(unittest.TestCase):
         done = self.push(self.git("rev-parse", "HEAD"))
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
 
+    def merged_main(self, topic_files):
+        """A pushed topic branch that then merges a main holding an old, already published address."""
+        self.git("switch", "-qc", "topic")
+        self.commit("topic work", topic_files)
+        pushed = self.git("rev-parse", "HEAD")
+        self.git("update-ref", "refs/remotes/origin/topic", pushed)
+        self.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+        self.commit("published on main", {"published.txt": f"old contact {self.address}\n"})
+        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("switch", "-q", "topic")
+        return pushed
+
+    def push_branch(self, remote_sha):
+        line = f"refs/heads/topic {self.git('rev-parse', 'HEAD')} refs/heads/topic {remote_sha}\n"
+        return subprocess.run(["sh", ".githooks/pre-push", "origin", "unused-url"], cwd=self.repo, env=self.env,
+                              input=line, capture_output=True, text=True)
+
+    def test_merging_main_does_not_rescan_what_main_already_published(self):
+        pushed = self.merged_main({"mine.txt": "nothing private\n"})
+        self.git("merge", "-q", "--no-edit", "refs/remotes/origin/main")
+        done = self.push_branch(pushed)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_a_leak_typed_into_a_merge_resolution_is_caught(self):
+        pushed = self.merged_main({"published.txt": "my side\n"})
+        subprocess.run(["git", "merge", "-q", "refs/remotes/origin/main"], cwd=self.repo, env=self.env,
+                       capture_output=True)   # conflicts
+        other = "ana.quill" + "@" + "made-up-mail.net"
+        (self.repo / "published.txt").write_text(f"resolved: write to {other}\n", encoding="utf-8")
+        self.git("add", "-A")
+        self.git("commit", "-q", "--no-edit")
+        done = self.push_branch(pushed)
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+    def test_a_leak_removed_again_before_the_push_is_still_caught(self):
+        self.commit("leak", {"notes.txt": f"write to {self.address}\n"})
+        self.commit("tidy", {"notes.txt": "gone\n"})
+        self.assertEqual(self.push(self.git("rev-parse", "HEAD")).returncode, 1)
+
+    def test_a_branch_that_is_not_checked_out_is_scanned_by_its_own_commits(self):
+        self.git("switch", "-qc", "other")
+        self.commit("leak", {"notes.txt": f"write to {self.address}\n"})
+        leaked = self.git("rev-parse", "HEAD")
+        self.git("switch", "-q", "--detach", "refs/remotes/origin/main")
+        done = self.push(leaked, "refs/heads/other")
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("notes.txt", done.stdout)   # found in the file's added line, not only elsewhere
+
     def test_an_annotated_tags_message_is_scanned_even_on_a_published_commit(self):
         self.git("tag", "-a", "v0", "-m", f"cut by {self.address}")
         done = self.push(self.git("rev-parse", "v0"), "refs/tags/v0")

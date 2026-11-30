@@ -1120,4 +1120,7 @@ A deployment's own specifics (names, paths, the chat, token helpers, source path
 
 ## Licence
 
-[MIT](LICENSE). The bundled fonts keep their own licences (`web/public/fonts/OFL-*.txt`).
+[MIT](LICENSE), for this project's own code and text. It does not license other people's material: the built-in
+**fix-life** program quotes Dan Koe's article and draws on work by the others its
+[program.md](src/journal/library/programs/fix-life/program.md) credits, which stays theirs. The bundled fonts keep their
+own licences (`web/public/fonts/OFL-*.txt`).

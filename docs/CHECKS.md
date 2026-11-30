@@ -37,8 +37,9 @@ on a branch without `.githooks/` runs none.
   checks and says so. The checks read the working tree, not the index. "Related" is a guess from imports: a change can
   break a test that never names its module, and CI's full suite is what catches that. A `web/` change alone runs no
   Python, so a stale committed build (`tests/test_web_build.py`) shows only in CI.
-- **pre-push**: `tools/check_private.py` and the privacy scan over the commits new to the remote being pushed to, and an
-  annotated tag's own message and tagger. Pushing to a bare URL has no tracking branches, so it scans all of history,
+- **pre-push**: `tools/check_private.py` and the privacy scan over each commit new to the remote being pushed to (so
+  merging the default branch does not rescan what it already published; of a merge, only what it adds to every parent),
+  and an annotated tag's own message and tagger. Pushing to a bare URL has no tracking branches, so it scans all of history,
   old author addresses included.
 
 `git commit --no-verify` and `git push --no-verify` skip them. CI is the backstop.
