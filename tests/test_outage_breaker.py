@@ -663,7 +663,7 @@ class PacedAnalysesTest(ReflectBase):
         self.assertIn("chat pacing: 1 analysis wait for a later tick (1 a tick, 4 an hour)", log)
         self.assertEqual(len(self.bot.calls), 1)
         rec = reflect.find(ledger.snapshot(self.cfg.ledger_path), "2026-10-12-reflection")
-        self.assertEqual(rec["telegram"]["skipped"], "stale")
+        self.assertEqual(rec["chat"]["skipped"], "stale")
         stand = standing.collect(self.cfg, datetime(2026, 10, 16, 0, 15, tzinfo=IST))
         self.assertEqual(stand["stale"], {"annotations": 0, "reflections": 1})
         self.assertIn("- after an outage: 1 reflection wasn't sent, too late; it is in the entries",

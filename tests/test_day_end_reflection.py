@@ -59,7 +59,7 @@ class DayEndTest(tr.Base):
         self.assertIs(payload.get("disable_notification"), True)
         rec = self.rec("2026-10-14-reflection")
         self.assertEqual(rec["trigger"], "annotated")
-        self.assertTrue(rec["telegram"]["silent"])
+        self.assertTrue(rec["chat"]["silent"])
 
     def test_a_later_day_ends_at_moves_the_reflection_with_it(self):
         self.cfg.day_ends_at = "05:00"
@@ -120,7 +120,7 @@ class ReplyToReflectionTest(tr.Base):
         super().setUp()
         DayEndTest.evening(self)
         self.reflect(ist(15, 4, 0))
-        self.ref_mid = self.rec("2026-10-14-reflection")["telegram"]["message_id"]
+        self.ref_mid = self.rec("2026-10-14-reflection")["chat"]["message_id"]
         add_prompt(self.cfg, kind="morning", local_date="2026-10-15",
                    sent=ist(15, 6, 1).astimezone(timezone.utc), message_id="40")
 

@@ -84,7 +84,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "sources": {
         "weather": {"enabled": True},
-        "telegram_history": {"enabled": True, "days": 7, "limit": 25},
+        "chat_history": {"enabled": True, "days": 7, "limit": 25},
         "tududi": {"enabled": False, "command": None},
         "scrobbler": {"enabled": False, "command": "chat-scrobbler"},
         "listenbrainz": {"enabled": False, "user": ""},
@@ -402,6 +402,7 @@ class Config:
     agent: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["agent"]))
     hermes: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["hermes"]))
     sources: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["sources"]))
+    old_source_names: tuple = ()  # deprecated source names the settings use (``SOURCE_ALIASES``): doctor warns
     guard: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["guard"]))
     prompts: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["prompts"]))
     audio: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["audio"]))
@@ -531,15 +532,17 @@ class Config:
         group = _alias_group(name)
         out: dict = {}
         for key in group:
-            out.update(self.sources.get(key) or {})
+            got = self.sources.get(key)
+            if isinstance(got, dict):  # (a scalar such as `true` is no settings: ignored, and doctor names it)
+                out.update(got)
         return out
 
     def source_enabled(self, name: str) -> bool:
         return bool(self.source(name).get("enabled"))
 
 
-# PLATFORM-FIELDS release 1: the source of his recent chat messages is named for the chat, not for Telegram. Both names
-# are read (the new one over the old); the old stays the name written and shown, and the default sits under it.
+# PLATFORM-FIELDS: the source of his recent chat messages is named for the chat, not for Telegram: ``chat_history`` is
+# its name (the default, the docs, doctor). ``telegram_history`` is a deprecated alias: still read, with a warning.
 SOURCE_ALIASES = {"telegram_history": "chat_history"}  # old name -> new name
 
 
@@ -549,6 +552,32 @@ def _alias_group(name: str) -> tuple[str, ...]:
         if name in (old, new):
             return (old, new)
     return (name,)
+
+
+def _sources(given, merged) -> tuple[dict, tuple[str, ...]]:
+    """``merged`` sources with every deprecated name folded into its new one, and the old names the settings use. The
+    built-in default sits under the new name, so the order is made here: the default, what ``given`` says under the old
+    name, then under the new one. (Left to ``Config.source``, the default would go over an old-name setting and turn a
+    source he switched off back on.) A value that is not an object replaces what is under it, as in ``deep_merge``."""
+    if not isinstance(merged, Mapping):
+        return merged, ()  # (no object at all: left for ``from_dict``, which raises ConfigError for what it can't read)
+    out = dict(merged)
+    given = given if isinstance(given, Mapping) else {}
+    used = tuple(old for old in SOURCE_ALIASES if old in given)
+    for old in used:
+        new = SOURCE_ALIASES[old]
+        value = copy.deepcopy(DEFAULTS["sources"].get(new) or {})
+        for name in (old, new):
+            if name not in given:
+                continue
+            over = given[name]
+            if isinstance(over, Mapping):
+                value = deep_merge(value if isinstance(value, Mapping) else {}, over)
+            else:
+                value = over
+        out[new] = value
+        out.pop(old, None)
+    return out, used
 
 
 def _coords(value) -> tuple[float, float] | None:
@@ -562,6 +591,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
               environ: Mapping[str, str] | None = None) -> Config:
     """Build a Config from a (merged) settings mapping; raises ConfigError when unusable."""
     merged = deep_merge(DEFAULTS, data)
+    merged["sources"], old_sources = _sources(data.get("sources"), merged.get("sources"))
     root = merged.get("root")
     if not isinstance(root, str) or not root.strip():
         raise ConfigError("`root` (the journal directory) is not set")
@@ -663,6 +693,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
             agent=dict(merged.get("agent") or {}),
             hermes=hermes,
             sources=dict(merged.get("sources") or {}),
+            old_source_names=old_sources,
             guard=dict(merged.get("guard") or {}),
             prompts=dict(merged.get("prompts") or {}),
             audio=dict(merged.get("audio") or {}),
@@ -853,6 +884,17 @@ def problems(cfg: Config) -> list[str]:
     mode = cfg.capture.get("mode", "everything")
     if not _capture_mode_of(mode):
         out.append(f"capture.mode must be one of {', '.join(CAPTURE_MODES)} (got {mode!r}); everything is used")
+    for old in cfg.old_source_names:
+        out.append(f"sources.{old} is deprecated: it is now sources.{SOURCE_ALIASES[old]}; the old name still works")
+    text_keys = {k for k, v in DEFAULTS["sources"].items() if not isinstance(v, dict)}  # (e.g. not_connected)
+    for name, value in (cfg.sources or {}).items():
+        if name in text_keys:
+            continue
+        if value is not None and not isinstance(value, (dict, bool)):
+            out.append(f"sources.{name} must be an object of settings (got {value!r}); it is ignored")
+        elif value is True:
+            out.append(f"sources.{name} must be an object of settings such as {{\"enabled\": true}} (got true); "
+                       "it is ignored")
     out += today_problems(cfg)
     out += pack_problems(cfg)
     out += serve_problems(cfg)
