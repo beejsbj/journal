@@ -1106,6 +1106,8 @@ hermes gateway restart                                                      # wh
 ## Develop
 
 ```sh
+python3 tools/install_hooks.py            # once per clone: the pre-commit and pre-push hooks (docs/CHECKS.md)
+uvx ruff@0.17.6 check .                   # lint; the web app's is Biome (docs/CHECKS.md)
 uv run --with pytest --with pyyaml python -m pytest -q    # or: python3 -m unittest discover -s tests
                                                           # tests never reach Telegram or a model
 python3 tools/gen_builtins.py --check     # the built-in practice files are in the canonical form library.render writes
@@ -1118,3 +1120,10 @@ hermes plugins doctor . --ci              # discovery + register() in a temporar
 ## A deployment
 
 A deployment's own specifics (names, paths, the chat, token helpers, source paths, guard paths, the serve host) live in an overlay kept with that install, outside the repo; [deploy/example-overlay.json](deploy/example-overlay.json) shows its shape with placeholder values. `journal migrate-config --from OLD.json --merge OVERLAY.json --to NEW.json` writes a config (and any practice forks a legacy `schedule` needs) from the hand-wired predecessor's flat file and the overlay; later changes go through `journal config` or the web app's Settings. Rolling out a release is in [DEPLOY.md](DEPLOY.md), exposing the web app in [docs/DEPLOY-FRONTEND.md](docs/DEPLOY-FRONTEND.md). Set `audio.ffprobe` to an absolute path when the cron job's `PATH` lacks the directory ffprobe is in.
+
+## Licence
+
+[MIT](LICENSE), for this project's own code and text. It does not license other people's material: the built-in
+**fix-life** program quotes Dan Koe's article and draws on work by the others its
+[program.md](src/journal/library/programs/fix-life/program.md) credits, which stays theirs. The bundled fonts keep their
+own licences (`web/public/fonts/OFL-*.txt`).

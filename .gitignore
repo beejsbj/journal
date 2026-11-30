@@ -11,3 +11,4 @@ web/e2e/.paired.json
 web/screenshots/
 web/shots/out/
 web/shots/.paired.json
+.ruff_cache/
