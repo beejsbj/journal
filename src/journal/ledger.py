@@ -206,6 +206,38 @@ def analysis_by_message_id(data: dict, message_id: str | None) -> dict | None:
                  and str(send_of(r).get("message_id") or "") == str(message_id)), None)
 
 
+def margin_sends(prompt: dict | None) -> dict:
+    """A prompt's margin notes sent (or owed) to the chat, ``{note id: record}`` (MARGIN-CHAT; ``chat.notes``): the
+    record's ``message_id`` once sent, ``replies`` the chat messages of his filed into the note's thread. ``{}`` for
+    none, or a damaged field (a reader never makes the key by looking)."""
+    found = (prompt or {}).get("margin_sends") if isinstance(prompt, dict) else None
+    return {k: v for k, v in found.items() if isinstance(v, dict)} if isinstance(found, dict) else {}
+
+
+def note_by_message_id(data: dict, message_id: str | None, chat_id: str | None = None) -> tuple[dict, str] | None:
+    """(prompt, note id) of the margin note sent to the chat as ``message_id`` (in ``chat_id``, when given), or None."""
+    if not message_id:
+        return None
+    for p in data.get("prompts") or []:
+        for nid, r in margin_sends(p).items():
+            if str(r.get("message_id") or "") == str(message_id) \
+                    and (chat_id is None or str(r.get("chat_id") or p.get("chat_id")) == str(chat_id)):
+                return p, nid
+    return None
+
+
+def note_reply_of(data: dict, message_id: str | None) -> tuple[dict, str] | None:
+    """(prompt, note id) whose note's thread holds the chat message ``message_id`` of his (filed there by the hook or
+    the sweep, MARGIN-CHAT), or None."""
+    if not message_id:
+        return None
+    for p in data.get("prompts") or []:
+        for nid, r in margin_sends(p).items():
+            if str(message_id) in [str(x) for x in r.get("replies") or []]:
+                return p, nid
+    return None
+
+
 def answers(prompt: dict | None) -> list[dict]:
     """His answers to a prompt: its captures without the conversation's. A recording or a picture he sent in the chat
     after it is filed on the prompt of the entry it landed in (``rule: conversation``) only so the tick transcribes

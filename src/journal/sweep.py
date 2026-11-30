@@ -216,6 +216,72 @@ def analysis_sends(cfg: Config, data: dict, resolve=None) -> list[tuple[datetime
     return out
 
 
+def note_sends(cfg: Config, data: dict) -> list[tuple[datetime, str, str, dict, str, Path]]:
+    """Her margin notes as sent to the chat (MARGIN-CHAT, ``chat.notes``): (sent, the message's words in comparison
+    form, her note's own words in that form, prompt, note id, entry), read from the entries as they are now."""
+    from . import margin
+    out, bodies = [], {}
+    for p in data.get("prompts") or []:
+        for nid, r in ledger.margin_sends(p).items():
+            if not (r.get("message_id") and r.get("sent_at")):
+                continue
+            path = capture.in_root_path(cfg, p.get("entry_path"))
+            if path is None:
+                continue
+            if path not in bodies:
+                try:
+                    bodies[path] = margin.notes(path.read_text(encoding="utf-8", errors="replace"))
+                except OSError:
+                    bodies[path] = []
+            note = next((n for n in bodies[path] if n.id == nid), None)
+            try:
+                sent = datetime.fromisoformat(r["sent_at"])
+            except (TypeError, ValueError):
+                continue
+            if note is not None:
+                out.append((sent, words(compose.note_html(note.text, cfg.names, r.get("on"))), words(note.text), p,
+                            nid, path))
+    return out
+
+
+def note_by_quote(cfg: Config, data: dict, quote: str | None, at: datetime) -> tuple[dict, str, Path] | None:
+    """(prompt, note id, entry) of the margin note a message quoting ``quote`` replies to (sent before ``at``; the
+    newest such): the quote is the note's whole message, or holds her note's words whole, or is a passage of it of
+    ``QUOTE_WORDS`` words or more. None otherwise."""
+    q = words(quote or "")
+    if not q:
+        return None
+    found = [(sent, p, nid, path) for sent, text, own, p, nid, path in note_sends(cfg, data)
+             if sent <= at and (q == text or (own and own in q) or (len(q.split()) >= QUOTE_WORDS and q in text))]
+    if not found:
+        return None
+    _sent, p, nid, path = max(found, key=lambda f: f[0])
+    return p, nid, path
+
+
+def _note_reply(cfg: Config, data: dict, found: tuple[dict, str, Path], msg: dict, at: datetime,
+                log: list[str] | None) -> dict | None:
+    """His swept reply to her margin note, put in the note's thread as the hook would have (``inbound``): text only,
+    keyed by its message id (``capture.write_margin_reply``: never twice). A recording or a picture, or words the
+    thread cannot take as written, are left to the conversation writer (None)."""
+    from . import margin
+    p, nid, path = found
+    text = msg["text"] or ""
+    if msg.get("images") or msg["source"] != "text" or not text.strip():
+        return None
+    try:
+        done = capture.write_margin_reply(cfg, path, nid, text, at, via="chat", message_id=msg["message_id"],
+                                          pid=p["id"], data=data)
+    except margin.Unchanged as e:
+        if log is not None:
+            log.append(f"sweep: message {msg['message_id']} replies to a margin note but was not put in its thread "
+                       f"({e.code}); the conversation keeps it")
+        return None
+    if done.get("duplicate"):
+        return None
+    return {"prompt": dict(p), "path": str(path), "rule": "margin-reply"}
+
+
 def quotes_analysis(cfg: Config, data: dict, quote: str | None, at: datetime) -> bool:
     """Whether a message quoting ``quote`` replies to her day reflection or week review (sent before ``at``): such a
     reply answers no prompt, even one open then (``capture.match`` says the same by message id), and the conversation
@@ -322,6 +388,9 @@ def reconcile(cfg: Config, msg: dict, at: datetime, log: list[str] | None = None
             return info
         prompt = by_quote(cfg, data, msg["quote"], at) if msg["quote"] else None
         rule = "direct-reply"
+        noted = note_by_quote(cfg, data, msg["quote"], at) if prompt is None and msg["quote"] else None
+        if noted is not None:  # a reply to her margin note answers no prompt: into the note's thread (MARGIN-CHAT)
+            return _note_reply(cfg, data, noted, msg, at, log)
         if prompt is None and quotes_analysis(cfg, data, msg["quote"], at):
             return None  # a reply to her reflection: the conversation writer's (as ``capture.match`` leaves it)
         if prompt is None:

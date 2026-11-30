@@ -294,10 +294,12 @@ def _sound(before: str, after: str, added: list[str]) -> bool:
         == [(n.id, n.anchor, n.text) for n in want]
 
 
-def write(cfg: Config, path: Path, analysis: str, proposed: list[tuple[str, str]], at: datetime) -> Counter:
+def write(cfg: Config, path: Path, analysis: str, proposed: list[tuple[str, str]], at: datetime,
+          written: list | None = None) -> Counter:
     """Write her analysis and the notes she proposed that ``choose`` keeps, in one write, reading the entry as it is
     now (call under ``ledger.locked``: the hook and the conversation writer append under it). Returns what happened:
-    ``written`` and each reason a note was dropped, as counts."""
+    ``written`` and each reason a note was dropped, as counts. ``written`` (a list), when given, gets the id of each
+    note written, in order (MARGIN-CHAT: what may be owed to the chat)."""
     body = path.read_text(encoding="utf-8")
     try:
         notes, result = choose(cfg, body, proposed, at, path.stem) if proposed else ([], Counter())
@@ -312,6 +314,8 @@ def write(cfg: Config, path: Path, analysis: str, proposed: list[tuple[str, str]
     entries.write_file(path, new)
     if notes:
         result["written"] = len(notes)
+        if written is not None:
+            written.extend(margin.parse(md)[0].id for md in notes)
     return result
 
 
