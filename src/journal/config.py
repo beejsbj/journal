@@ -557,7 +557,9 @@ def _sources(given, merged) -> tuple[dict, tuple[str, ...]]:
     built-in default sits under the new name, so the order is made here: the default, what ``given`` says under the old
     name, then under the new one. (Left to ``Config.source``, the default would go over an old-name setting and turn a
     source he switched off back on.) A value that is not an object replaces what is under it, as in ``deep_merge``."""
-    out = dict(merged or {})
+    if not isinstance(merged, Mapping):
+        return merged, ()  # (no object at all: left for ``from_dict``, which raises ConfigError for what it can't read)
+    out = dict(merged)
     given = given if isinstance(given, Mapping) else {}
     used = tuple(old for old in SOURCE_ALIASES if old in given)
     for old in used:

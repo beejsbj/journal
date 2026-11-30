@@ -267,6 +267,11 @@ class SourceAliasTest(CleanEnv):
             with self.subTest(sources=sources):
                 self.assertFalse(self.cfg(sources).source_enabled("chat_history"))
 
+    def test_sources_that_is_no_object_is_a_config_error_not_a_traceback(self):
+        for bad in (5, "x", ["a"]):
+            with self.subTest(sources=bad), self.assertRaises(jconfig.ConfigError):
+                self.cfg(bad)
+
     def test_the_new_name_configures_it_over_the_old(self):
         cfg = self.cfg({"telegram_history": {"days": 3, "limit": 10}, "chat_history": {"days": 5}})
         self.both(cfg, {"enabled": True, "days": 5, "limit": 10})
