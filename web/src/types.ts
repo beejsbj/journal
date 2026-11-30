@@ -134,8 +134,24 @@ export const Block = obj({
   interrupt: opt(num),   // a session-10 interrupt this block answers: labelled, and not a phase's words
   reply_to: nullable(str),
   meta: opt(obj({ duration: opt(num), file_name: opt(str) })),
+  anchor: nullable(str),   // what a margin note names this block by (block:<id>, his:<id>); null for a block from before keys
 });
 export type Block = Infer<typeof Block>;
+
+/** Her margin note (API.md §1, `analysis.margin`): on a block (`anchor`) or the entry as a whole (`entry`, also for a
+ *  block that is gone), its state, her words, and its thread (his replies `kind: "his"`, hers `kind: "hers"`). */
+export const NoteState = oneOf("open", "resolved", "dismissed");
+export type NoteState = Infer<typeof NoteState>;
+export const MarginItem = obj({
+  id: str,
+  anchor: str,
+  at: str,
+  state: NoteState,
+  closed: nullable(str),
+  text: str,
+  thread: arr(Block),
+});
+export type MarginItem = Infer<typeof MarginItem>;
 
 export const EntryDoc = obj({
   stem: str,
@@ -153,6 +169,7 @@ export const EntryDoc = obj({
   analysis: obj({
     annotations: nullable(str),
     notes: arr(obj({ at: nullable(str), text: str })),
+    margin: opt(arr(MarginItem)),   // absent from an older server: no notes in the margin
     reflection: nullable(str),
   }),
   flags: Flags,
@@ -375,6 +392,10 @@ export const BlockEdited = obj({ block: nullable(Block), mtime: num });
 export type BlockEdited = Infer<typeof BlockEdited>;
 export const BlockRemoved = obj({ mtime: num });
 export type BlockRemoved = Infer<typeof BlockRemoved>;
+export const NoteReplied = obj({ key: str, mtime: num, note: nullable(MarginItem) });
+export type NoteReplied = Infer<typeof NoteReplied>;
+export const NoteChanged = obj({ state: NoteState, closed: nullable(str), mtime: num, note: nullable(MarginItem) });
+export type NoteChanged = Infer<typeof NoteChanged>;
 export const MetaWritten = obj({ meta: Meta, mtime: num });
 export type MetaWritten = Infer<typeof MetaWritten>;
 export const SettingsWritten = obj({ written: rec(str) });

@@ -51,6 +51,8 @@ export const Reply = (p: P) => <Svg {...p}><path d="M9 7.5L4.5 12 9 16.5M4.5 12h
 export const Send = (p: P) => <Svg {...p}><path d="M12 19V6M6.5 11.5L12 6l5.5 5.5" /></Svg>;
 export const Star = (p: P) => <Svg {...p}><path d="M12 4.2l2.4 4.9 5.4.8-3.9 3.8.9 5.4L12 16.6l-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" /></Svg>;
 export const Focus = (p: P) => <Svg {...p}><path d="M4.5 9V5.5a1 1 0 011-1H9M15 4.5h3.5a1 1 0 011 1V9M19.5 15v3.5a1 1 0 01-1 1H15M9 19.5H5.5a1 1 0 01-1-1V15" /><circle cx="12" cy="12" r="2.4" /></Svg>;
+/** Just my words: his lines, and her ring struck through (her notes and readings hidden). */
+export const JustMine = (p: P) => <Svg {...p}><path d="M4 7h9M4 11h9M4 15h6M4 19h8" /><circle cx="18" cy="9.5" r="2.6" /><path d="M14.5 14.5l7-9.5" /></Svg>;
 export const Expand = (p: P) => <Svg {...p}><path d="M4 6.5h16M4 12h16M4 17.5h10" /></Svg>;
 
 // ---- media and voice ----

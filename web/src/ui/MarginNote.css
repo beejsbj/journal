@@ -5,3 +5,34 @@
 .margin-note-body { padding-left: 12px; border-left: 1px solid var(--her-line); font-size: 13px; line-height: 1.6; }
 .margin-note-body p { margin: 0 0 0.6em; }
 .margin-note-body > :last-child { margin-bottom: 0; }
+
+/* folded (resolved, dismissed): one quiet line that opens in place */
+.margin-note.folded summary { cursor: pointer; list-style: none; min-height: 28px; margin: 0; }
+.margin-note.folded summary::-webkit-details-marker { display: none; }
+.margin-note.folded summary::after { content: "›"; margin-left: 2px; color: var(--text-3); transition: transform var(--d-2) var(--e-out); }
+.margin-note.folded details[open] > summary::after { transform: rotate(90deg); }
+.margin-note.folded:not(:has(details[open])) .margin-note-lab { color: var(--text-3); }
+.margin-note-state { color: var(--text-3); }
+
+/* the thread under her note: his replies in his roman, hers in her ink, on the same hairline */
+.margin-thread { display: grid; gap: var(--s2); margin-top: var(--s2); padding-left: 12px; border-left: 1px solid var(--her-line); }
+.margin-reply.his { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--s2); align-items: baseline; }
+.margin-reply.his time { font: italic 400 13px / 1 var(--f-his); color: var(--text-3); font-variant-numeric: tabular-nums lining-nums; }
+.margin-reply-words { margin: 0; font: 400 15px / 1.45 var(--f-his); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+.margin-reply-lab { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font: 500 11.5px / 1 var(--f-ui); color: var(--her-soft); }
+.margin-reply-lab .her-mark { width: 4px; height: 4px; }
+.margin-reply.hers .her { font-size: 13px; line-height: 1.55; }
+.margin-reply.hers .her p { margin: 0 0 0.5em; }
+.margin-reply.hers .her > :last-child, .margin-reply.hers .her .md > :last-child { margin-bottom: 0; }
+
+/* his actions on it: quiet words in a row, 44 px tall on touch */
+.margin-note-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin-top: var(--s2); padding-left: 12px; font: 400 var(--t-small) / 1.3 var(--f-ui); }
+.margin-note-actions .link { color: var(--text-2); }
+@media (pointer: coarse) {
+  .margin-note.folded summary { min-height: var(--tap); }
+}
+
+/* his reply, written in place under the thread */
+.margin-reply-form { display: grid; gap: var(--s2); margin-top: var(--s2); padding-left: 12px; }
+.margin-reply-form .input.area { min-height: 0; font-size: 15px; }
+.margin-reply-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }

@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { api, type ApiError } from "../api";
 import { Composer } from "../components/Composer";
 import { Document, hourOf, isPending } from "../components/Document";
+import { MarginNoteView, type NoteActions } from "../components/MarginNotes";
 import { SideRow, dayParts } from "../components/EntryRow";
 import { Markdown } from "../components/Markdown";
 import { MetaSheet } from "../components/MetaSheet";
 import { useLive } from "../events";
 import { clip, dayLabel, duration, plainTitle, weekHeader } from "../format";
 import { asApiError, useResource } from "../hooks";
-import { ChevronDown, ChevronLeft, ChevronUp, Envelope, Expand, Pen, SideDots, SideList, SideNone, Star } from "../icons";
+import { ChevronDown, ChevronLeft, ChevronUp, Envelope, Expand, JustMine, Pen, SideDots, SideList, SideNone, Star } from "../icons";
 import { Pane, onWritten, openWrite, useNavigate, useShellMode, useWriteRequest, withTransition } from "../shell";
 import { useTitle } from "../title";
 import type { EntryDoc, EntryPage, EntrySummary } from "../types";
@@ -48,6 +49,32 @@ function useSidebar(): [SidebarMode, (m: SidebarMode) => void] {
     void withTransition(() => setMode(m), "page");
   };
   return [mode, choose];
+}
+
+// "Just my words": the entry without her notes beside it, her chat replies or her readings; kept on this device
+export const JUST_MINE_KEY = "journal:just-mine";
+
+export function readJustMine(): boolean {
+  try {
+    return localStorage.getItem(JUST_MINE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function useJustMine(): [boolean, () => void] {
+  const [on, setOn] = useState<boolean>(readJustMine);
+  const flip = () => {
+    const next = !on;
+    try {
+      if (next) localStorage.setItem(JUST_MINE_KEY, "1");
+      else localStorage.removeItem(JUST_MINE_KEY);   // the default is no choice at all
+    } catch {
+      /* a device that keeps nothing still switches, for now */
+    }
+    setOn(next);
+  };
+  return [on, flip];
 }
 
 /** "Wednesday 14 October 2026" and its parts, read as a calendar date. */
@@ -295,11 +322,12 @@ function firstLine(md: string): string {
  * Her readings, at the end of the entry (no tabs: round 02, DECISIONS.md WEB-UX-ENTRY-TABS): what she noticed (her
  * annotations and her notes) and her reflection on the day, each a fold that unfolds in place. All in her ink.
  */
-function Readings({ doc }: { doc: EntryDoc }) {
+function Readings({ doc, act }: { doc: EntryDoc; act?: NoteActions }) {
   const her = doc.voices.hers;
   const a = doc.analysis;
   const [reflOpened, setReflOpened] = useState(false);
-  const noticed = !!a.annotations || a.notes.length > 0;
+  const dismissed = (a.margin ?? []).filter((n) => n.state === "dismissed");
+  const noticed = !!a.annotations || a.notes.length > 0 || dismissed.length > 0;
   const nothing = !noticed && !a.reflection;
   const { weekday } = dateOf(doc.date);
   const noteAt = a.notes.find((n) => n.at)?.at;
@@ -310,7 +338,7 @@ function Readings({ doc }: { doc: EntryDoc }) {
       {noticed && (
         <Disclosure class="reading" id="reading-analysis" icon={<Envelope class="reading-env" />}
           head={<><b class="reading-title">What she noticed</b><span class="reading-sub">Analysis · {her}{noteAt ? `, ${hourOf(noteAt)}` : ""}</span></>}
-          peek={<span class="her">{firstLine(a.annotations ?? a.notes[0]?.text ?? "")}</span>}>
+          peek={<span class="her">{firstLine(a.annotations ?? a.notes[0]?.text ?? dismissed[0]?.text ?? "")}</span>}>
           <div class="reading-body">
             {a.annotations && (
               <section class="analysis-section" aria-labelledby="ann-h">
@@ -329,6 +357,14 @@ function Readings({ doc }: { doc: EntryDoc }) {
                     </li>
                   ))}
                 </ol>
+              </section>
+            )}
+            {dismissed.length > 0 && (
+              <section class="analysis-section" aria-labelledby="dismissed-h">
+                <h3 id="dismissed-h">Notes you dismissed</h3>
+                <div class="dismissed-notes">
+                  {dismissed.map((n) => <MarginNoteView key={n.id} doc={doc} note={n} act={act} />)}
+                </div>
               </section>
             )}
           </div>
@@ -400,6 +436,7 @@ export function EntryRoute({ stem = "" }: { stem?: string }) {
   const wide = useWide();
   useShellMode({ fold: true, panes: wide });
   const [mode, setMode] = useSidebar();
+  const [justMine, flipJustMine] = useJustMine();
   const [editing, setEditing] = useState(false);
   const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
   const [f, setFilters] = useState<Filters>(() => filtersOf(Object.fromEntries(new URLSearchParams(rememberedQuery()))));
@@ -488,6 +525,9 @@ export function EntryRoute({ stem = "" }: { stem?: string }) {
         <BackLink class="entry-back" href={back}>Entries</BackLink>
       )}
       <span class="entry-bar-grow" />
+      <IconButton label="Just my words" pressed={justMine} onClick={flipJustMine} class="entry-mine-button">
+        <JustMine />
+      </IconButton>
       {doc?.writable && (
         <IconButton label="Mood, people, star" pressed={editing} onClick={() => setEditing(true)} class="entry-meta-button">
           <Star /><span class="visually-hidden">Mood, people, star</span>
@@ -508,9 +548,9 @@ export function EntryRoute({ stem = "" }: { stem?: string }) {
             {(d) => (
               <>
                 <EntryHead doc={d} />
-                <Document doc={d} onChanged={reload} notify={notify} />
+                <Document doc={d} onChanged={reload} notify={notify} justMine={justMine} />
                 <Add doc={d} reload={reload} wide={wide} />
-                <Readings doc={d} />
+                {!justMine && <Readings doc={d} act={d.writable ? { stem: d.stem, onChanged: reload, notify } : undefined} />}
                 {editing && (
                   <Sheet title="Mood, people, star" onClose={() => setEditing(false)}>
                     <MetaSheet
