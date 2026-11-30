@@ -218,6 +218,26 @@ class NotTightenedTest(Base):
                 self.assertFalse(v.tainted())
 
 
+class DescriptionIsNotHisMarkTest(Base):
+    """The one shape this pass reads as more public than before: the vision model's description of a captionless
+    picture holds ``]``, a blank line and a line starting ``/x``. With the current note unrecognised, what followed
+    the blank line was read as his caption, so that ``/x`` made the row private. The note is now read whole: the
+    line is the model's description, not a mark of his."""
+
+    def test_an_x_line_inside_the_description_does_not_mark_the_row(self):
+        stored = live_note("a page that reads:]\n\n/x a line written on the page")
+        self.assertEqual(transcript.caption(stored), "")
+        self.tick(m(-30))
+        self.his(stored, m(50), "45")
+        self.hers("PUBLIC-REPLY to the picture", m(51))
+        self.tick(m(80))
+        v = privacy.view(self.cfg, m(80))
+        rows = list(self.cfg.transcript().rows(since=T0))
+        self.assertFalse(v.row(rows[0].id))
+        self.assertFalse(v.row(rows[1].id))
+        self.assertFalse(v.tainted())
+
+
 class InsideWindowTest(Base):
     """Inside a window, a picture with the hook's window marker and a caption was private already (by the window);
     it is now also private by its own mark, so a window the pass closed earlier than the hook did cannot make it

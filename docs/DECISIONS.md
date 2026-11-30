@@ -5327,7 +5327,7 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     keeps his keyed replies as his words with nothing saying they are replies to a note): MARGIN-NOTES labels them
     when it writes replies.
 
-- **X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; only more private).** Found in the
+- **X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape).** Found in the
   privacy review of #86, live on main. In Hermes' text image mode a `/x` photo with no other words is stored as Hermes'
   vision note(s), then the hook's rewrite of his message: its one-message marker (`capture.off_record_note`) and
   nothing after it. The transcript read the row as `system` with no caption (`caption` stopped at the marker, an
@@ -5351,16 +5351,21 @@ input found). A label the floor refuses answers 422 `off-the-record`, as the rou
     content, not instructions)`; `_IMAGE_NOTE` did not match that, so `caption` fell back to the first `]` and blank
     line, which a description can hold, and part of the description could be read as his caption. The pattern takes
     both forms.
-  - **Only more private.** A random-order comparison of main's pass against this one (stored orders in the shapes the
+  - **More private, with one exception.** A captionless picture outside a window whose description, in the current
+    note, holds `]`, a blank line and then a line starting `/x` was private on main only because what followed the
+    blank line was misread as his caption. With the note read whole it has no caption and no mark, so the row and her
+    reply to it are public. That is the rule applied correctly: the line is the vision model's description, not a mark
+    of his, and no word he marked `/x` becomes public (`DescriptionIsNotHisMarkTest`, which fails on main).
+    Otherwise, a random-order comparison of main's pass against this one (stored orders in the shapes the
     hook and Hermes write, text and native image modes, documents, videos, compaction copies, queued rows, prompt
     sends; 3,000 orders, 30,615 rows) found no row public here that main made private, no window changed and no end
     taint lost; the 7,791 rows it made private were marked rows of his (6,669) and her rows in the turns that took
-    them in. Nothing that holds no
-    mark changed: an unmarked captionless photo, document or video outside a window, and her reply to it, are still
-    public (`NotTightenedTest`).
+    them in. Apart from the
+    exception above, nothing that holds no mark changed: an unmarked captionless photo, document or video outside a
+    window, and her reply to it, are still public (`NotTightenedTest`).
   - **Cost and limit.** A compaction frame (a `system` user row) whose summary quotes the hook's marker is now private
     and taints her next turn: it errs private, and the frame can hold the private words it summarises. Tests:
-    `tests/test_privacy_x_photo.py`: on main 30 of its cases fail (every text-mode, document and video shape, the
+    `tests/test_privacy_x_photo.py`: on main, besides the exception's test, 30 of its cases fail (every text-mode, document and video shape, the
     caption reader, a recorded id alone, and a window-marked text or document row read as outside the window); the
     native-mode shapes and a description holding a blank line pass there too (main already read those rows' marker
     as his words), as do the not-tightened cases.

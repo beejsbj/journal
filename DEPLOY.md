@@ -22,7 +22,10 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 window, is now private in the privacy pass and takes her turn off the record (before, in text image mode, only his
 own row was held back, and her reply to it, or to his next public message when she had not answered it, read public
 to annotation alignment and the catch-up letter). A caption after the hook's marker is read as his caption, and
-Hermes' current vision note is read by its shape. Only more private: nothing that holds no mark changes.
+Hermes' current vision note is read by its shape. More private, with one exception: a captionless picture whose
+description (in the current note) holds `]`, a blank line and then a line starting `/x` was private before only
+because the rest of the description was misread as his caption. Read whole, such a row is public, as is her reply to
+it: that line is the vision model's, not a mark of his, so no word he marked `/x` becomes public.
 DECISIONS.md, X-PHOTO-MARK.
 **Side and restart.** `privacy.py` and `hermes/transcript.py` are loaded by the gateway at import (the hook's window
 check, the tool guard), so **the restart is required**: until it, the gateway's tool guard reads a `/x` photo outside a
