@@ -285,10 +285,61 @@ test('every way of skipping a python test is flagged', () => {
   assert.deepEqual(pyKinds([], ['        # self.skipTest("only a comment")', '        text = "@unittest.skip"']), [])
 })
 
-test('a removed python test is flagged, a close rename is not', () => {
-  assert.deepEqual(pyKinds(['    def test_off_record_is_refused(self):'], []), ['removed-tests'])
-  assert.deepEqual(pyKinds(['    def test_off_record_is_refused(self):'], ['    def test_off_record_words_are_refused(self):']), [])
-  assert.deepEqual(pyKinds(['    def test_off_record_is_refused(self):'], ['    def test_slots_resolve(self):']), ['removed-tests'])
+test('a removed python test is flagged; a rename that only adds words is not', () => {
+  const named = name => [`    def test_${name}(self):`]
+  assert.deepEqual(pyKinds(named('off_record_is_refused'), []), ['removed-tests'])
+  assert.deepEqual(pyKinds(named('off_record_is_refused'), named('off_record_is_still_refused')), [])
+  // A word swapped or a negation added can reverse what the name promises.
+  for (const other of ['off_record_is_allowed', 'off_record_is_not_refused', 'off_record_is_never_refused', 'slots_resolve']) {
+    assert.deepEqual(pyKinds(named('off_record_is_refused'), named(other)), ['removed-tests'], other)
+  }
+})
+
+test('a reversed test cannot hide behind a look-alike name', () => {
+  assert.deepEqual(pyKinds(['    def test_off_record_is_refused(self):', '        self.assertEqual(a, 1)'],
+    ['    def test_off_record_is_allowed(self):', '        self.assertEqual(a, 0)']), ['removed-tests'])
+})
+
+test('a comment with a quote or apostrophe does not hide a weakened assertion', () => {
+  for (const comment of ["# the count isn't stable", '# say "why', '# plain']) {
+    assert.deepEqual(pyKinds(['        self.assertEqual(a, 1)'], [`        self.assertTrue(a)  ${comment}`]), ['weakened'], comment)
+  }
+  // A "#" inside a string is not a comment.
+  assert.deepEqual(pyKinds(['        self.assertEqual(tag, "#1")'], ['        self.assertEqual(tag, "#2")']), [])
+})
+
+test('looser expected errors, mock assertions and negations are flagged', () => {
+  for (const [before, after] of [
+    ['with self.assertRaisesRegex(ValueError, "bad slot"):', 'with self.assertRaises(ValueError):'],
+    ['with pytest.raises(ValueError, match="bad slot"):', 'with pytest.raises(ValueError):'],
+    ['with self.assertRaises(ValueError):', 'with self.assertRaises((ValueError, Exception)):'],
+    ['with self.assertRaises(ValueError):', 'with self.assertRaises((ValueError, TypeError)):'],
+    ['self.m.assert_called_once_with(1)', 'self.m.assert_called()'],
+    ['self.m.assert_called_once_with(1)', 'self.m.assert_called_with(1)'],
+    ['self.m.assert_called_with(1)', 'self.m.assert_called_once()'],
+    ['send.assert_awaited_once()', 'send.assert_awaited()'],
+    ['self.assertNotEqual(a, b)', 'self.assertTrue(a)'],
+  ]) {
+    assert.deepEqual(pyKinds([`        ${before}`], [`        ${after}`]), ['weakened'], `${before} -> ${after}`)
+  }
+  for (const [before, after] of [
+    ['with self.assertRaises(ValueError):', 'with self.assertRaisesRegex(ValueError, "bad slot"):'],
+    ['with self.assertRaises((ValueError, TypeError)):', 'with self.assertRaises(ValueError):'],
+    ['self.m.assert_called()', 'self.m.assert_called_once_with(1)'],
+    ['self.m.assert_called_once_with(1)', 'self.m.assert_called_once_with(2)'],
+  ]) {
+    assert.deepEqual(pyKinds([`        ${before}`], [`        ${after}`]), [], `${before} -> ${after}`)
+  }
+  // The pair that matches is used up, so a second, new expectation beside it is not read as its replacement.
+  assert.deepEqual(pyKinds(['        with self.assertRaisesRegex(ValueError, "a"):'],
+    ['        with self.assertRaisesRegex(ValueError, "b"):', '        with self.assertRaises(ValueError):']), [])
+})
+
+test('a skip under an alias, after a one-line condition, or by __test__ is flagged', () => {
+  for (const line of ['needs_yaml = unittest.skipUnless(HAS_YAML, "no yaml")', 'slow = pytest.mark.skip',
+    '        if not HAS_YAML: self.skipTest("no yaml")', '    __test__ = False']) {
+    assert.deepEqual(pyKinds([], [line]), ['skipped'], line)
+  }
 })
 
 test('a removed python assertion is flagged', () => {

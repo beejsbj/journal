@@ -125,7 +125,10 @@ const TITLE = /(?:^|[^\w.])(?:it|test|bench|xit|xtest)\s*(?:\.\s*\w+(?:\([^)]*\)
 const PY_SKIP = new RegExp('^\\s*(?:' + [
   '@(?:unittest\\.)?(?:skip|skipIf|skipUnless|expectedFailure)\\b',
   '@pytest\\.mark\\.(?:skip|skipif|xfail)\\b',
-  '(?:self\\.skipTest|(?:\\w+\\s*=\\s*)?pytest\\.(?:skip|xfail|importorskip))\\s*\\(',
+  // Also on one line after its condition, and a skip kept under a name to decorate with later.
+  '(?:if\\b.*:\\s*)?(?:self\\.skipTest|(?:\\w+\\s*=\\s*)?pytest\\.(?:skip|xfail|importorskip))\\s*\\(',
+  '\\w+\\s*=\\s*(?:unittest\\.(?:skip|skipIf|skipUnless)|pytest\\.mark\\.(?:skip|skipif|xfail))\\b',
+  '__test__\\s*=\\s*False\\b',
   'raise\\s+(?:unittest\\.)?SkipTest\\b',
   'pytestmark\\s*=.*pytest\\.mark\\.(?:skip|skipif|xfail)\\b',
 ].join('|') + ')')
@@ -134,8 +137,10 @@ const PY_CASE = /^\s*(?:async\s+)?def\s+test\w*\s*\(/
 const PY_TITLE = /^\s*(?:async\s+)?def\s+()test_?(\w*)\s*\(/
 const PY_ASSERTION = /\bself\.(?:assert\w*|fail)\s*\(|^\s*assert\b|\bpytest\.(?:raises|fail)\s*\(|\.assert_(?:called|not_called|awaited|not_awaited|any_call|has_calls)\w*\s*\(/g
 
-const JS = { comment: /^\s*(?:\/\/|\/\*|\*)/, skip: SKIP, testCase: CASE, title: TITLE, assertion: ASSERTION }
-const PY = { comment: /^\s*#/, skip: PY_SKIP, testCase: PY_CASE, title: PY_TITLE, assertion: PY_ASSERTION }
+const JS = { comment: /^\s*(?:\/\/|\/\*|\*)/, skip: SKIP, testCase: CASE, title: TITLE, assertion: ASSERTION,
+  sameTest: (before, after) => similar(before, after) }
+const PY = { comment: /^\s*#/, skip: PY_SKIP, testCase: PY_CASE, title: PY_TITLE, assertion: PY_ASSERTION,
+  sameTest: (before, after) => onlyAddsWords(before, after) }
 const language = path => path.endsWith('.py') ? PY : JS
 
 const code = (lines, lang) => lines.filter(line => !lang.comment.test(line))
@@ -146,13 +151,27 @@ const similar = (a, b) => {
   return shared / Math.max(1, new Set([...x, ...y]).size) >= 0.5
 }
 
+// These Python names are sentences ("off_record_is_refused"), and many in one file differ by a word that reverses them. So
+// a rename counts only when the new name keeps every old word and adds no negation.
+const NEGATION = new Set(['not', 'no', 'never', 'without', 'cannot', 'nothing', 'none'])
+const onlyAddsWords = (before, after) => {
+  const [x, y] = [words(before), words(after)]
+  return [...x].every(word => y.has(word)) && ![...y].some(word => !x.has(word) && NEGATION.has(word))
+}
+
 /** Titles present before and gone after; a close rewording counts as a rename, not a removal. */
 function missingTitles(removed, added, lang) {
   const titles = lines => code(lines, lang).map(line => line.match(lang.title)?.[2]).filter(Boolean)
   const after = titles(added)
   const gone = []
-  for (const title of titles(removed)) {
-    const at = after.findIndex(candidate => candidate === title || similar(candidate, title))
+  // Exact matches first, so a renamed test cannot take the place of one that only moved.
+  const left = titles(removed).filter(title => {
+    const at = after.indexOf(title)
+    if (at >= 0) after.splice(at, 1)
+    return at < 0
+  })
+  for (const title of left) {
+    const at = after.findIndex(candidate => lang.sameTest(title, candidate))
     if (at >= 0) after.splice(at, 1)
     else gone.push(title)
   }
@@ -216,9 +235,21 @@ const PY_MATCHERS = {
 const squash = text => text.replace(/\s+/g, '')
 const KEYWORD = /^([A-Za-z_]\w*)\s*=(?!=)\s*(.*)$/
 
+/** The line without its comment: the first "#" that is not inside a string, whatever quotes the comment holds. */
+function stripPyComment(line) {
+  let quote = ''
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]
+    if (quote) { if (char === '\\') i++; else if (char === quote) quote = '' }
+    else if (char === '"' || char === "'") quote = char
+    else if (char === '#') return line.slice(0, i).trimEnd()
+  }
+  return line
+}
+
 /** One single-line Python assertion: self.assertX(...) or a bare assert. */
 function parsePyAssertion(line) {
-  const text = line.trim().replace(/\s+#[^'"]*$/, '')
+  const text = stripPyComment(line.trim())
   const call = text.match(/^self\.(assert\w+)\((.*)\)$/)
   if (call && PY_MATCHERS[call[1]]) {
     const all = splitArgs(call[2])
@@ -249,12 +280,65 @@ function parsePyAssertion(line) {
 
 const sameSubject = (before, after) => before.subject === after.subject || (before.alt !== undefined && before.alt === after.subject)
 
-const RAISES = /\b(?:assertRaises(?:Regex)?|pytest\.raises)\s*\(\s*([\w.]+)/
-const ANY_ERROR = new Set(['Exception', 'BaseException'])
-/** assertRaises(ValueError) becoming assertRaises(Exception): any error now passes. */
-function raisesBroadened(before, after) {
-  const [b, a] = [before.match(RAISES)?.[1], after.match(RAISES)?.[1]]
-  return b && a && !ANY_ERROR.has(b) && ANY_ERROR.has(a) ? `expected error broadened from ${b} to ${a}` : null
+const RAISES = /\b(assertRaisesRegex|assertRaises|pytest\.raises)\s*\(\s*(\([^()]*\)|[\w.]+)/
+const ANY_ERROR = ['Exception', 'BaseException']
+
+/** { errors, checksMessage } for a line that expects an error, else null. */
+function parseRaises(line) {
+  const text = stripPyComment(line)
+  const found = text.match(RAISES)
+  if (!found) return null
+  const errors = found[2].replace(/[()\s]/g, '').split(',').filter(Boolean)
+  return { errors, checksMessage: found[1] === 'assertRaisesRegex' || /\bmatch\s*=/.test(text) }
+}
+
+/** Why the expected error got looser: any error, one more kind of error, or its message no longer checked. */
+function raisesLoosened(before, after) {
+  const any = errors => errors.some(error => ANY_ERROR.includes(error))
+  if (!any(before.errors) && any(after.errors)) return `expected error broadened from ${before.errors} to ${after.errors}`
+  const kept = before.errors.every(error => after.errors.includes(error))
+  if (kept && after.errors.length > before.errors.length) return `another error is now accepted: ${after.errors}`
+  if (kept && before.checksMessage && !after.checksMessage) return `the message of ${before.errors} is no longer checked`
+  return null
+}
+
+// What each mock assertion promises: that it was called, only once, with these arguments, as the latest call.
+const MOCK_PROMISES = {
+  called: ['called'], called_once: ['called', 'once'], any_call: ['called', 'args'], has_calls: ['called', 'args'],
+  called_with: ['called', 'args', 'last'], called_once_with: ['called', 'once', 'args', 'last'],
+}
+const AWAITED = { awaited: 'called', awaited_once: 'called_once', any_await: 'any_call', has_awaits: 'has_calls',
+  awaited_with: 'called_with', awaited_once_with: 'called_once_with' }
+const MOCK = /^([\w.()[\]'"]+?)\.assert_(\w+)\s*\(/
+
+function parseMock(line) {
+  const found = line.trim().match(MOCK)
+  const promises = found && MOCK_PROMISES[AWAITED[found[2]] ?? found[2]]
+  return promises ? { subject: found[1], name: found[2], promises } : null
+}
+
+/** A mock assertion that stops checking the arguments, or promises strictly less. */
+function mockLoosened(before, after) {
+  const drops = before.promises.includes('args') && !after.promises.includes('args')
+  const less = after.promises.length < before.promises.length && after.promises.every(p => before.promises.includes(p))
+  return drops || less ? `assert_${before.name} became assert_${after.name}` : null
+}
+
+/** assertNotEqual(a, b) -> assertTrue(a): "differs from b" becomes "is anything truthy". */
+const pyWeakening = (before, after) => before.negated && !after.negated && ['toBeTruthy', 'toBeDefined'].includes(after.matcher)
+  ? `${label(before)} became ${label(after)}`
+  : weakening(before, after)
+
+/**
+ * The Python pairs the matcher table cannot express. Returns undefined when these two lines are not such a pair, else
+ * why the second is looser (null: they are the pair, and it is not).
+ */
+function pyPair(before, after) {
+  const [br, ar] = [parseRaises(before), parseRaises(after)]
+  if (br && ar) return raisesLoosened(br, ar)
+  const [bm, am] = [parseMock(before), parseMock(after)]
+  if (bm && am && bm.subject === am.subject) return mockLoosened(bm, am)
+  return undefined
 }
 
 const asNumber = text => (text !== undefined && /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text.trim())) ? Number(text) : null
@@ -360,11 +444,15 @@ export function analyzeTestDiff(diff, isTestFile = path => TEST_FILE.test(path))
         for (const index of unused) {
           const after = hunk.added[index]
           const a = parse(after)
-          const broadened = lang === PY ? raisesBroadened(before, after) : null
-          if (broadened) { unused.delete(index); add({ kind: 'weakened', detail: `${broadened}: ${after.trim().slice(0, 90)}` }); break }
+          const pair = lang === PY ? pyPair(before, after) : undefined
+          if (pair !== undefined) {
+            unused.delete(index)
+            if (pair) add({ kind: 'weakened', detail: `${pair}: ${after.trim().slice(0, 90)}` })
+            break
+          }
           if (b && a && sameSubject(b, a)) {
             unused.delete(index)
-            const why = weakening(b, a)
+            const why = lang === PY ? pyWeakening(b, a) : weakening(b, a)
             if (why) add({ kind: 'weakened', detail: `${why}: ${after.trim().slice(0, 90)}` })
             break
           }
