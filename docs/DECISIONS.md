@@ -5627,3 +5627,17 @@ the decided case.
   - **Release 3 (optional, no earlier than 120 days after this release is deployed):** drop the `telegram` fallback
     read and the `telegram_history` alias. Not planned; the fallback costs nothing, and the alias would first need
     every deployment's config moved.
+
+- **CHECKS (2026-11-29): lint, hooks and PR gates** (docs/CHECKS.md).
+  - **Baselines exempt (file, rule) pairs in the config.** *Inline `noqa` / suppression comments* would be exact, and
+    were rejected: they edit some seventy source files, which every open branch would then have to merge around.
+    *Switching a rule off everywhere* loses it for new files. The cost taken: a new finding of the same rule in a listed
+    file passes.
+  - **No formatter check and no Python type checker.** Neither existed; adding either is a separate decision.
+  - **The copyright line is published on purpose.** `tools/check_private.py` lets through the root `LICENSE`'s copyright
+    line, which names the public GitHub login the private list otherwise matches. That line, that file, nothing else
+    (in a commit, only where no other path has the same content).
+  - **Left open:** `tests/golden/` changing without a stated reason is still caught by review alone;
+    `web.yml`'s path filter keeps `build` and `smoke` from being required checks. The built-in `fix-life` program
+    quotes Dan Koe's article and credits two other authors; the README's *Licence* section keeps that material out of
+    the MIT grant, and whether to keep it, rewrite it or ask permission is the owner's.

@@ -1,0 +1,85 @@
+#!/bin/sh
+# Pre-push: what is about to be published. Two scans over the new commits (the lines they add, file names, authors,
+# committers and messages):
+#   tools/check_private.py        this deployment's private terms, from a list kept outside the repo (CLAUDE.md asks for
+#                                 it before every push); with no list it says so and passes
+#   tools/privacy/privacy-scan.mjs  the same scanner CI runs: home paths, mounts, tailnet names, email addresses, plus
+#                                 ~/.config/privacy-scan/patterns and this machine's login and hostname
+# An annotated tag's own message and tagger go through both too.
+# "New" means new to the remote being pushed to (git passes its name as $1); pushing to a bare URL scans everything.
+# Skip once with `git push --no-verify`.
+remote=$1
+zero=0000000000000000000000000000000000000000
+root=$(git rev-parse --show-toplevel) || exit 1
+scan="$root/tools/privacy/privacy-scan.mjs"
+# The public GitHub login is not a secret: derive it from the remote so github.com/<login>/... URLs are not flagged.
+owner=$(git remote get-url origin 2>/dev/null | sed -nE 's#.*github\.com[:/]([^/]+)/.*#\1#p')
+export PRIVACY_REPO_OWNER="$owner"
+# quietly <stdin text> <command...>: show a scan's output only when it fails, since there is one scan per commit.
+quietly() {
+  text=$1
+  shift
+  if ! out=$(printf '%s\n' "$text" | "$@" 2>&1); then
+    printf '%s\n' "$out"
+    return 1
+  fi
+}
+status=0
+node=yes
+if ! command -v node >/dev/null 2>&1; then
+  # The push still fails, but the private-term check runs first: it is the one that knows the private list, and the way
+  # past this failure (--no-verify) would skip it.
+  echo "pre-push: node is not on PATH, so the privacy scan cannot run; only the private-term check will" >&2
+  node=
+  status=1
+fi
+while read -r _ local_sha _ remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue # deleting a ref
+  if [ "$(git cat-file -t "$local_sha")" = tag ]; then
+    # The tag object is published as it stands, whether or not its commit is new.
+    if tag=$(git cat-file tag "$local_sha"); then
+      printf '%s\n' "$tag" | python3 "$root/tools/check_private.py" --quiet --stdin || status=1
+      [ -z "$node" ] || quietly "$tag" node "$scan" text || status=1
+    else
+      status=1
+    fi
+  fi
+  # The commits this push publishes: those neither this remote's tracking branches nor the branch's tip there already
+  # have. A branch that merged the default branch must not have that branch's published commits scanned again, so each new
+  # commit is scanned by itself, never as a range. Another remote having a commit does not count.
+  known=
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then known=$remote_sha; fi
+  revs="$local_sha --not $known --remotes=$remote"
+  # $revs and $known are split on purpose: revisions and options, none of which can hold a space.
+  if ! new=$(git rev-list $revs); then
+    echo "pre-push: git could not list the new commits" >&2
+    status=1
+    continue
+  fi
+  [ -n "$new" ] || continue # nothing new
+  python3 "$root/tools/check_private.py" --quiet --commits "$revs" || status=1
+  [ -n "$node" ] || continue
+  for commit in $new; do
+    if git rev-parse -q --verify "$commit^2" >/dev/null; then
+      # A merge publishes only what differs from every parent (a conflict resolution, or a file added in the merge):
+      # those files' names, and the lines marked "++" in the combined diff.
+      if combined=$(git -c core.quotepath=off show --cc --unified=0 --no-color --format= "$commit") &&
+         names=$(git -c core.quotepath=off diff-tree --cc --name-only -r --no-commit-id "$commit"); then
+        added=$(printf '%s\n' "$names"; printf '%s\n' "$combined" | grep '^++' | grep -v '^+++ ' | cut -c3-)
+        [ -z "$added" ] || quietly "$added" node "$scan" text || status=1
+      else
+        status=1
+      fi
+    else
+      base=$(git rev-parse -q --verify "$commit^") || base=$(git hash-object -t tree /dev/null)
+      quietly '' env BASE_SHA="$base" HEAD_SHA="$commit" node "$scan" diff || status=1
+    fi
+    # Kept apart from the scan: in a pipeline a failing `git log` would hand it nothing, and nothing passes.
+    if log=$(git log -1 --format='%an%n%ae%n%cn%n%ce%n%B' "$commit"); then
+      quietly "$log" node "$scan" text || status=1
+    else
+      status=1
+    fi
+  done
+done
+exit $status

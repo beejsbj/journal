@@ -16,6 +16,17 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## CHECKS — lint, git hooks, PR gates, a privacy gate and a licence (2026-11-29; no deploy needed)
+
+**What changes.** Development and CI only (docs/CHECKS.md): `ruff.toml`, `web/biome.jsonc`, `.githooks/`, new files
+under `tools/`, a `lint` job and two new workflows, `LICENSE`.
+`tools/check_private.py` lets the licence's copyright line through. Nothing under `src/` changes, the committed web
+build included.
+
+**Side and restart.** None: no module the tick, the gateway, serve or MCP loads has changed, and nothing needs
+installing. A plugin pin moved past this commit does carry the new files in its tree, so Hermes' install scanner reads
+them (`tests/test_install_scan.py` applies its critical patterns and passes). Rollback: none needed.
+
 ## MARGIN-CHAT — margin notes in the chat, his replies back into the note (2026-11-30; tick and hook side; **gateway restart required**; no config change; new ledger field)
 
 **What changes.** Issue #31, its fourth step. With the annotation-reply switch on (`telegram.annotation_replies`),
