@@ -5645,7 +5645,7 @@ the decided case.
     not built, and doctor says so whenever `ask` is set. The web app offers *On* and *Off* only, so it never shows
     a choice that does nothing. An unusable mode is `live`, and doctor names it (as `capture.mode` does).
   - **The stance is his request about her notes, never a persona.** `prompts._stance` adds one bullet after the
-    notes' rules, quoted as his ("How he asks you to write these notes, in his own words: "…". Let it set their stance
+    notes' rules, quoted as his ("In his own words, how he asks you to write these notes: "…" Let it set their stance
     and tone, as yourself; the rules above still hold."), only when notes are offered; with no stance (or `off`) the
     request is today's, byte for byte. "You are <companion>" and `voice()` are unchanged, so under Hermes the
     profile's personality stays the persona source and the stance only adds to it. Code still holds every rule (one a

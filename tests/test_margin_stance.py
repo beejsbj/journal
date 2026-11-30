@@ -70,7 +70,7 @@ class StanceTest(Base):
         today = self.request()
         self.cfg.margin = {"stance": f"  {STANCE}  "}
         q = self.request()
-        line = f"- How Theo asks you to write these notes, in his own words: \"{STANCE}\"."
+        line = f"- In his own words, how he asks you to write these notes: \"{STANCE}\""
         self.assertIn(line, q)
         self.assertEqual(q.count(STANCE), 1)
         # added, never replacing: who she is and how she writes stay the request's own
@@ -78,7 +78,7 @@ class StanceTest(Base):
         self.assertIn(prompts.voice(self.cfg), q)
         self.assertLess(q.index("NOTE <key>: <your note>"), q.index(line))   # after the notes' rules
         self.assertLess(q.index(line), q.index("- Reply with ONLY"))
-        self.assertEqual(q.replace(line + "\n  stance and tone, as yourself; the rules above still hold.\n", ""),
+        self.assertEqual(q.replace(line + "\n  Let it set their stance and tone, as yourself; the rules above still hold.\n", ""),
                          today)
 
     def test_the_stance_rides_only_with_notes(self):

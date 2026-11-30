@@ -218,9 +218,8 @@ def _stance(cfg: Config) -> str:
     if not stance:
         return ""
     n = cfg.names
-    return (f"- How {n.subject} {n.verb('ask')} you to write these notes, in {n.possessive} own words: "
-            f"\"{stance}\". Let it set their\n"
-            f"  stance and tone, as yourself; the rules above still hold.\n")
+    return (f"- In {n.possessive} own words, how {n.subject} {n.verb('ask')} you to write these notes: \"{stance}\"\n"
+            f"  Let it set their stance and tone, as yourself; the rules above still hold.\n")
 
 
 def _margin_part(cfg: Config, margin: str) -> str:
