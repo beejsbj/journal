@@ -21,7 +21,7 @@ import { browserDevice, browserEnv, current, sameKey, support, turnOff, turnOn, 
 import { useTitle } from "../title";
 import type { Json } from "../schema";
 import type { DoctorRow, Located, Session } from "../types";
-import { Await, Button, ButtonLink, DefaultHint, Disclosure, ErrorLine, Letter, Skeleton, Switch, ThemeChoice, TypedStepper, reducedMotion } from "../ui";
+import { Await, Button, ButtonLink, DefaultHint, Disclosure, ErrorLine, Letter, Segmented, Skeleton, Switch, ThemeChoice, TypedStepper, reducedMotion } from "../ui";
 import "./settings.css";
 
 /** A settings tree as dotted rows ("windows.collapse_hours"), the way the config names its keys. */
@@ -449,7 +449,7 @@ function defWords(f: SettingField): string {
   if (f.def === undefined) return "";
   if (typeof f.def === "boolean") return f.def ? "on" : "off";
   if (typeof f.def === "number") return `${f.def.toLocaleString("en")}${f.unit ? ` ${f.unit}` : ""}`;
-  return f.def;
+  return f.options?.find((o) => o.value === f.def)?.label.toLowerCase() ?? f.def;
 }
 
 /** Whether a value (as the box holds it) is the default's. An unset value ("") is: the default applies. */
@@ -492,6 +492,12 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
     control = (
       <Switch id={id} labelledBy={`${id}-label`} describedBy={hintId} checked={on} disabled={locked !== null}
         onChange={(next) => onInput(stored === "" && next === f.def ? undefined : next ? "on" : "off")} />
+    );
+  } else if (f.kind === "choice") {
+    // one of a few (Segmented): what is stored, else the default; a value the web app does not offer shows none chosen
+    control = (
+      <Segmented label={f.label} options={f.options ?? []} value={value || String(f.def ?? "")} onChange={put}
+        disabled={locked !== null} />
     );
   } else if (f.kind === "clock") {
     control = (

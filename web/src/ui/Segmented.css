@@ -10,6 +10,8 @@
 }
 .segmented > button:hover { color: var(--text-2); }
 .segmented > button[aria-checked="true"] { color: var(--text); }
+.segmented > button:disabled { cursor: default; }
+.segmented:has(> button:disabled) { opacity: 0.45; }
 .segmented > button > svg { width: 18px; height: 18px; }
 .segmented.icons > button { width: 40px; padding: 0; }
 

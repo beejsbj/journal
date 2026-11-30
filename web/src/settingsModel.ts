@@ -5,12 +5,12 @@
  */
 import type { Json } from "./schema";
 
-export type FieldKind = "text" | "number" | "whole" | "flag" | "clock";
+export type FieldKind = "text" | "number" | "whole" | "flag" | "clock" | "choice";
 
 /** The groups the Settings page shows the fields in, in order. */
 export const GROUPS = [
   { id: "place", title: "Place and time", note: "Prompts are sent by the local time here." },
-  { id: "prompts", title: "Prompts", note: "How long a prompt stays open, and when the companion reads what you wrote." },
+  { id: "prompts", title: "Prompts", note: "How long a prompt stays open, when the companion reads what you wrote, and her notes in its margin." },
   { id: "reflections", title: "Reflections", note: "The day's reflection and the week's review." },
   { id: "chat", title: "In the chat", note: "The short note about today the companion gets when a conversation starts." },
   { id: "programs", title: "Programs", note: "How a program moves on once you have answered a phase." },
@@ -36,6 +36,8 @@ export interface SettingField {
   unit?: string;
   /** A flag this field only matters under: the field folds away while that flag is off. */
   under?: string;
+  /** A choice's values, in order, each with the words the control shows (the server checks the value). */
+  options?: readonly { value: string; label: string }[];
 }
 
 export const FIELDS: SettingField[] = [
@@ -45,6 +47,12 @@ export const FIELDS: SettingField[] = [
   { path: ["windows", "grace_hours"], label: "Hours of grace for a send", group: "prompts", kind: "number", min: 0.25, max: 24, def: 2, step: 0.25, unit: "hours" },
   { path: ["windows", "opener_budget_seconds"], label: "Seconds an opener may take", group: "prompts", kind: "whole", min: 1, max: 900, def: 240, step: 10, unit: "seconds" },
   { path: ["windows", "annotate_after_minutes"], label: "Minutes before annotating", group: "prompts", kind: "whole", min: 0, max: 10080, def: 20, step: 5, unit: "minutes" },
+  // her margin notes (MARGIN-STANCE): "ask" is a mode the server takes, not offered here until asking is built
+  { path: ["margin", "mode"], label: "Her margin notes", group: "prompts", kind: "choice", def: "live",
+    options: [{ value: "live", label: "On" }, { value: "off", label: "Off" }],
+    hint: "A few short notes beside your words, written when she reads the entry. Off: her reading only." },
+  { path: ["margin", "stance"], label: "How she writes them", group: "prompts", kind: "text",
+    hint: "In your words, such as “just let me vent” or “push back”. She reads it with every note." },
   { path: ["reflections", "day", "enabled"], label: "Day reflection", group: "reflections", kind: "flag", def: true },
   { path: ["reflections", "day", "fallback_time"], label: "Day reflection, latest time", group: "reflections", kind: "clock", def: "04:00", under: "reflections.day.enabled" },
   { path: ["reflections", "week", "enabled"], label: "Week review", group: "reflections", kind: "flag", def: true },
@@ -79,6 +87,7 @@ export function shown(f: SettingField, v: Json | undefined): string {
 export function problem(f: SettingField, v: string): string | null {
   if (f.kind === "flag" || v === "") return null;
   const text = v.trim();
+  if (f.kind === "choice") return f.options?.some((o) => o.value === text) ? null : `One of ${(f.options ?? []).map((o) => o.label).join(", ")}.`;
   if (f.kind === "text") return text.length > 200 ? "At most 200 characters." : null;
   if (f.kind === "clock") return /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(text) ? null : "A time like 21:30.";
   const n = Number(text);

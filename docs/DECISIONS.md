@@ -5627,3 +5627,47 @@ the decided case.
   - **Release 3 (optional, no earlier than 120 days after this release is deployed):** drop the `telegram` fallback
     read and the `telegram_history` alias. Not planned; the fallback costs nothing, and the alias would first need
     every deployment's config moved.
+- **MARGIN-STANCE (2026-11-30; issue #31, its fifth step) — how often she writes margin notes and how, in his words:
+  `margin.mode` (`live` / `ask` / `off`) and `margin.stance` (one line of his), in config, read by the annotation
+  request.** The plan's step 5; the owner's answers of 2026-11-16 and 2026-11-25 bind it (notes are the annotations
+  grown up, sparing, tick-paced; under Hermes the profile is the persona source). The defaults keep today's request
+  and notes byte for byte (`tests/test_margin_stance.py`).
+  - **Where they live: config, one install-wide pair** (`margin.mode`, `margin.stance`), on the settings allow-list
+    (`config.WEB_WRITABLE`), so the web app's Settings (*Her margin notes*, *How she writes them*, in Prompts),
+    `journal config set` and MCP's settings all set them through `settings.apply`, and a Hermes-owned key is refused
+    with its `hermes config set` line as every other is. *Chosen over* a key in each practice's file (the plan's
+    "extending the practice's `companion:` line") and a line per entry: both are a later step (open, below). The
+    conservative one first: one place, one reader, nothing in the entry format or the practice format changes.
+  - **`live`** (the default): as before. **`off`**: `margin_notes.request` offers no block, so the request asks for
+    no note, and the tick drops a NOTE line she sends anyway (`not asked for`, as when no block is eligible); her
+    analysis, follow-ups and everything after them are written as always, and notes already in an entry stay as they
+    are. **`ask`** is a value the config and every face take, and for now it is `off`: asking for notes on an entry is
+    not built, and doctor says so whenever `ask` is set. The web app offers *On* and *Off* only, so it never shows
+    a choice that does nothing. An unusable mode is `live`, and doctor names it (as `capture.mode` does).
+  - **The stance is his request about her notes, never a persona.** `prompts._stance` adds one bullet after the
+    notes' rules, quoted as his ("How he asks you to write these notes, in his own words: "…". Let it set their stance
+    and tone, as yourself; the rules above still hold."), only when notes are offered; with no stance (or `off`) the
+    request is today's, byte for byte. "You are <companion>" and `voice()` are unchanged, so under Hermes the
+    profile's personality stays the persona source and the stance only adds to it. Code still holds every rule (one a
+    block, three an entry, his words quoted exactly, the length): a stance asking for more changes nothing there. It
+    reaches the analysis bullets only through the same request; it is not given to her chat turns. One line, at most
+    200 characters (`STANCE_LIMIT`, the web app's text box); anything else is not used, and doctor says so. It is
+    config, not journal material: no privacy pass reads it, and log lines never carry it.
+  - **The skill** says the two settings are his and where he sets them, and that she does not change them.
+  - **Known limit.** The web app cannot clear a setting (an emptied box is "leave it", as for every text setting):
+    to clear the stance, `journal config set margin.stance ""` or the file.
+  - **Open, for the owner (each with a recommendation):**
+    1. **What "ask" looks like.** Asking needs a trigger (a web control on an entry, a chat command such as `/notes`
+       as a reply to his message, `journal margin <stem>`) and a notes-only pass over an entry already annotated,
+       which MARGIN-NOTES rejected as a general second pass. *Recommend:* build it with live notes (the issue's
+       "serve spawns `journal margin <stem>`"), since both are one entry's notes on demand through the same step; a
+       web *Ask for notes* on the entry first, the chat command after. Until then `ask` is `off`.
+    2. **Per practice and per entry.** The plan names both. *Recommend:* per practice next, as `margin.mode` and
+       `margin.stance` keys in the practice file over the install's (the web editor must carry them, or a save from
+       the Library drops them); per entry only if he finds he wants it, since a line per entry is a new write path
+       for his words in a new place.
+    3. **Persona and "about me" files for installs without Hermes** (issue #31's last open section). Not built:
+       under Hermes the profile is the persona source (taken), and no install without Hermes asks for them yet.
+       *Recommend:* a later package, engine-owned and additive, read by every request, never under Hermes.
+    4. **Her answer in a note's thread in the chat** (MARGIN-CHAT) is a chat turn, which does not carry the stance.
+       *Recommend:* leave it out; the thread is a conversation, where she follows him directly.

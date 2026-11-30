@@ -13,13 +13,15 @@ export interface SegmentedOption<T extends string> {
   icon?: ComponentChildren;
 }
 
-export function Segmented<T extends string>({ label, options, value, onChange, iconOnly, wide, class: cls }: {
+export function Segmented<T extends string>({ label, options, value, onChange, iconOnly, wide, disabled, class: cls }: {
   label: string;
   options: readonly SegmentedOption<T>[];
   value: T;
   onChange: (next: T) => void;
   iconOnly?: boolean;
   wide?: boolean;
+  /** Shown, not changeable (a setting another layer owns). */
+  disabled?: boolean;
   class?: string;
 }) {
   const group = useRef<HTMLDivElement>(null);
@@ -58,7 +60,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, i
       class={["segmented", iconOnly && "icons", wide && "wide", thumb && "measured", thumb?.ready && "ready", cls].filter(Boolean).join(" ")}>
       <span class="segmented-thumb" aria-hidden="true" />
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} tabIndex={o.value === value ? 0 : -1}
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} disabled={disabled} tabIndex={o.value === value ? 0 : -1}
           aria-label={iconOnly ? o.label : undefined} title={iconOnly ? o.label : undefined} onClick={() => onChange(o.value)}>
           {o.icon}
           {!iconOnly && <span>{o.label}</span>}

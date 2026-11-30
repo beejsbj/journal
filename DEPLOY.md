@@ -16,6 +16,31 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
+
+**What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;
+`off`, no margin notes, her annotations as always; `ask`, taken, and for now the same as `off` while asking is not
+built, which doctor says) and `margin.stance` (one line of his on how she writes the notes, quoted as his in the
+annotation request). With neither set, the annotation request is byte for byte what it was. The web app's Settings
+shows both under Prompts (*Her margin notes*: On · Off; *How she writes them*). DECISIONS.md, MARGIN-STANCE.
+
+**Side and restart.** Tick side: `margin_notes.py`, `prompts.py` (the annotation request). `config.py` (the keys,
+doctor, the allow-list) is loaded by the gateway, the tick and serve, and the skill (`skills/journal-system`) gains a
+line: **`hermes gateway restart`** in a window, for the skill. Serve side: the allow-list and the committed web build
+(`uv tool install --force` at the merge sha, `systemctl --user restart journal-serve`). No state changes, no
+migration. MARGIN-FORMAT, MARGIN-NOTES, MARGIN-WEB and MARGIN-CHAT first.
+
+**First checks.**
+- `journal doctor`: no new row with neither key set. `journal config get margin.mode` prints the value in force
+  (nothing set: none, and `live` applies).
+- The next annotation after the deploy is written as before (a count in `last-tick.json`, never content). The
+  settings stay as they are in this deploy: choosing them is the owner's.
+- The web app's Settings shows *Her margin notes* and *How she writes them* under Prompts.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back, restart the gateway, and reinstall serve at the earlier sha. A `margin` key
+left in a config layer is ignored by older code, which writes notes as `live` does.
+
 ## MARGIN-CHAT — margin notes in the chat, his replies back into the note (2026-11-30; tick and hook side; **gateway restart required**; no config change; new ledger field)
 
 **What changes.** Issue #31, its fourth step. With the annotation-reply switch on (`telegram.annotation_replies`),
