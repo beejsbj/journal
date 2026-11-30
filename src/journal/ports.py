@@ -37,7 +37,10 @@ platform's envelopes. ``copy`` is the id of the row this one repeats (a compacti
   internal notification), ``caption`` (his words under an attachment placeholder, for a ``system`` row), ``loose`` (his
   message with only the origin note, the reply quote and the journal's note removed: what the context pack, the
   quote verifier and the outage catch-up have always shown), ``frame`` (the stored text opens with a platform
-  frame: compaction, a delivery, a system instruction), ``delivery`` (it is a delivery the context pack leaves
+  frame: compaction, a delivery, a system instruction; or the row is ``restated``: no reader that feeds a model takes
+  it), ``restated`` (a request of his the platform appended again after a compaction because its turn had not
+  finished: a copy, behind the platform's header, of a row that is still in the chat; its kind is as the words read,
+  so the privacy pass reads it as before, and no reader takes it for his words), ``delivery`` (it is a delivery the context pack leaves
   out: a scheduled delivery, a system instruction, the journal's mirror, or no text at all), ``images`` (the
   local files of pictures the platform attached to the model's turn itself, named in the row), ``native`` (the
   row is the turn of such a picture), ``cut`` (what the row stored after the picture's placeholders and the

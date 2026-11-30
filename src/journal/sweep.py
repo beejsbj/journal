@@ -64,11 +64,12 @@ def words(text: str) -> str:
 
 def message(row: Row) -> dict | None:
     """One of his rows as a capture candidate: {message_id, quote, text, source, audio_path} (+ images), or None
-    when it is not his words (handled already, a mirror, a frame or placeholder, withheld, nothing) or the
-    platform's internal notification. Another notice is read by its words, as the hook would have seen them. A
-    picture attached natively is a candidate with or without a caption (``images``: the files its row names)."""
-    if row.role != "user" or row.meta.get("internal"):
-        return None
+    when it is not his words (handled already, a mirror, a frame or placeholder, withheld, nothing, a request a
+    compaction restated) or the platform's internal notification. Another notice is read by its words, as the hook
+    would have seen them. A picture attached natively is a candidate with or without a caption (``images``: the files
+    its row names)."""
+    if row.role != "user" or row.meta.get("internal") or row.meta.get("restated"):
+        return None  # (a request a compaction restated is a copy of a row of its own, read there: #113)
     pictures = list(row.meta.get("images") or ())
     if row.kind != "his" and not (row.kind == "empty" and pictures):
         return None
