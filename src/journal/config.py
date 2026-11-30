@@ -886,7 +886,10 @@ def problems(cfg: Config) -> list[str]:
         out.append(f"capture.mode must be one of {', '.join(CAPTURE_MODES)} (got {mode!r}); everything is used")
     for old in cfg.old_source_names:
         out.append(f"sources.{old} is deprecated: it is now sources.{SOURCE_ALIASES[old]}; the old name still works")
+    text_keys = {k for k, v in DEFAULTS["sources"].items() if not isinstance(v, dict)}  # (e.g. not_connected)
     for name, value in (cfg.sources or {}).items():
+        if name in text_keys:
+            continue
         if value is not None and not isinstance(value, (dict, bool)):
             out.append(f"sources.{name} must be an object of settings (got {value!r}); it is ignored")
         elif value is True:
