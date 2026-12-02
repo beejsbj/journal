@@ -44,7 +44,6 @@ def clean(text: str) -> str:
     return text.strip("\n").rstrip()
 
 
-_TIMES_IN = re.compile(entries.TIMES_LINE.pattern, re.M)   # a block's paragraph times line, in place
 
 def _find(body: str, key: str, was: str | None, at: str | None, stem: str | None):
     """(index, parts, block, cut) of the block of his called ``key``, if it is there as he last saw it."""
@@ -110,7 +109,7 @@ def edit(body: str, key: str, text: str, *, cfg: Config, was: str | None = None,
     if paired:
         wanted[i]["times"] = paired
     elif cut.times:
-        m = _TIMES_IN.search(new, cut.unit[0], cut.text[0])
+        m = entries._TIMES_IN.search(new, cut.unit[0], cut.text[0])
         if m:
             end = m.end() + 1 if new[m.end():m.end() + 1] == "\n" else m.end()
             new = new[:m.start()] + new[end:]
