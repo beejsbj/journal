@@ -275,6 +275,8 @@ Settings come from three layers, lowest first:
 
 Objects merge key by key; lists and scalars replace. The two Hermes-flavoured ways to configure are equivalent: put everything in settings, or keep a JSON file and set only `config_file` (`hermes journal setup --config-file FILE` does that for you). When the companion updates your location (see Travel), each value is written back to the layer it came from.
 
+**The live config file is the source of truth.** The engine reads only the layers above; a deployment's overlay (see *A deployment*) is an input the live file was built from, never read at run time. `journal config set`, the web app's Settings and a hand edit change the live file alone, so after one the overlay is out of date: when a switch changes (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`, …), change the overlay too, or rebuild the live file from it on purpose. `journal config diff --overlay FILE` shows where the two disagree, behaviour switches first, and changes neither: *Differ* lists what a rebuild from the overlay would change; *Set only in the live config* lists what a rebuild keeps only if what the overlay is merged over sets it. Each side is read over the defaults, so a setting left out compares as its default; a secret (a token, key or password, by its name) shows only as differing; Hermes settings and `$JOURNAL_*` overrides are not compared. Exit 1 means a setting the overlay sets differs, or a switch is set only in the live file.
+
 Minimal config:
 
 ```json
@@ -529,6 +531,9 @@ journal [--config FILE] [--hermes-home DIR] <command>
                                 change one in the config file, checked as the web app's Settings page checks it;
                                 JSON (5, true, '{"lat": 1, "lon": 2}') or plain text (Europe/London). A key in Hermes
                                 settings is not written: the `hermes config set …` line to use is printed (exit 1)
+  config diff --overlay FILE [--json]
+                                where the live config file and a deployment's overlay disagree, switches first; reads
+                                both, writes neither, never prints a secret's value (exit 0 agree, 1 drift, 2 unreadable)
   serve [--bind HOST] [--port N] [--dev] [--access-log]
                                 the private web app and API, in the foreground (a systemd user unit keeps it up)
   serve pair                    print a one-time link that pairs a browser (10 minutes, single use)
@@ -1119,7 +1124,7 @@ hermes plugins doctor . --ci              # discovery + register() in a temporar
 
 ## A deployment
 
-A deployment's own specifics (names, paths, the chat, token helpers, source paths, guard paths, the serve host) live in an overlay kept with that install, outside the repo; [deploy/example-overlay.json](deploy/example-overlay.json) shows its shape with placeholder values. `journal migrate-config --from OLD.json --merge OVERLAY.json --to NEW.json` writes a config (and any practice forks a legacy `schedule` needs) from the hand-wired predecessor's flat file and the overlay; later changes go through `journal config` or the web app's Settings. Rolling out a release is in [DEPLOY.md](DEPLOY.md), exposing the web app in [docs/DEPLOY-FRONTEND.md](docs/DEPLOY-FRONTEND.md). Set `audio.ffprobe` to an absolute path when the cron job's `PATH` lacks the directory ffprobe is in.
+A deployment's own specifics (names, paths, the chat, token helpers, source paths, guard paths, the serve host) live in an overlay kept with that install, outside the repo; [deploy/example-overlay.json](deploy/example-overlay.json) shows its shape with placeholder values. `journal migrate-config --from OLD.json --merge OVERLAY.json --to NEW.json` writes a config (and any practice forks a legacy `schedule` needs) from the hand-wired predecessor's flat file and the overlay; later changes go through `journal config` or the web app's Settings, which write the live file only: change the overlay too, and check with `journal config diff --overlay OVERLAY.json` (see *Configure*). Rolling out a release is in [DEPLOY.md](DEPLOY.md), exposing the web app in [docs/DEPLOY-FRONTEND.md](docs/DEPLOY-FRONTEND.md). Set `audio.ffprobe` to an absolute path when the cron job's `PATH` lacks the directory ffprobe is in.
 
 ## Licence
 

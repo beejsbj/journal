@@ -16,7 +16,8 @@
     doctor                   configuration, journal root, token, sources (and Hermes cron when under Hermes)
     practices                the practice library: list, show <id>, validate [FILE…], render <id|FILE>, fork <id>,
                              reset <id> (back to the shipped built-in), diff <id> (the default against your edit)
-    config                   settings the person may change: list | get KEY | set KEY VALUE (the web app's allow-list)
+    config                   settings the person may change: list | get KEY | set KEY VALUE (the web app's allow-list);
+                             diff --overlay FILE: where the live config file and a deployment's overlay disagree
     serve                    the private web app and its API (foreground); serve pair | token --rotate | check,
                              serve --print-unit (the systemd user unit from this config)
     program                  programs and situational sessions: start <id> [--session N], next|skip|back|pause|resume|
@@ -154,9 +155,13 @@ def add_config_parser(subs) -> None:
     se.add_argument("value", metavar="VALUE", help="JSON (5, true, '{\"lat\": 1, \"lon\": 2}') or, when it is not "
                                                     "JSON, plain text (Europe/London)")
     se.add_argument("--json", action="store_true")
+    di = cs.add_parser("diff", help="Where the live config file and a deployment's overlay disagree (reads both, "
+                                    "writes neither; secrets show only as differing)")
+    di.add_argument("--overlay", metavar="FILE", help="the overlay the live config was built from")
+    di.add_argument("--json", action="store_true")
 
 
-CONFIG_ACTIONS = ("list", "get", "set")
+CONFIG_ACTIONS = ("list", "get", "set", "diff")
 PRACTICE_ACTIONS = ("list", "show", "validate", "render", "fork", "reset", "diff")
 PROGRAM_ACTIONS = ("start", "next", "skip", "back", "pause", "resume", "abandon", "status", "settle", "insights",
                    "refresh-summary")
@@ -804,9 +809,11 @@ def config_command(args, cfg: jconfig.Config, cfg_loader) -> int:
     from . import settings
     action = getattr(args, "config_command", None)
     if action not in CONFIG_ACTIONS:
-        print("usage: journal config {list,get,set}", file=sys.stderr)
+        print("usage: journal config {list,get,set,diff}", file=sys.stderr)
         return 2
     as_json = getattr(args, "json", False)
+    if action == "diff":
+        return config_diff(cfg, getattr(args, "overlay", None), as_json)
     if action == "list":
         rows = settings.rows(cfg)
         if as_json:
@@ -851,6 +858,52 @@ def config_command(args, cfg: jconfig.Config, cfg_loader) -> int:
             print(f"{key} = {_shown(settings.current(_reloaded(cfg_loader, cfg), key))}  (written to the "
                   f"{'config file' if layer == 'file' else layer})")
     return 0
+
+
+def config_diff(cfg: jconfig.Config, overlay: str | None, as_json: bool) -> int:
+    """``journal config diff --overlay FILE`` (#112): exit 0 when they agree, 1 when a rebuild from the overlay would
+    change a setting (or lose a switch set by hand), 2 when either file cannot be read. Writes neither file."""
+    from . import configdiff
+    if not overlay:
+        return _err("config diff needs --overlay FILE (the overlay the live config was built from)")
+    if cfg.config_file is None:
+        return _err("there is no live config file to compare (--config FILE, $JOURNAL_CONFIG or the config_file "
+                    "setting names one)")
+    overlay_file = Path(overlay).expanduser()
+    try:
+        result = configdiff.report(jconfig.read_json_file(cfg.config_file), jconfig.read_json_file(overlay_file))
+    except jconfig.ConfigError as e:
+        return _err(str(e))
+    code = 1 if configdiff.failing(result) else 0
+    if as_json:
+        print(json.dumps({"live": str(cfg.config_file), "overlay": str(overlay_file), **result}, indent=2,
+                         ensure_ascii=False))
+        return code
+    print(f"live config: {cfg.config_file}\noverlay:     {overlay_file}")
+    if not result["differences"]:
+        print("no differences in the settings the overlay sets")
+    else:
+        print("\nDiffer (rebuilding from the overlay would change these):")
+        _diff_rows(result["differences"])
+    if result["only_in_live"]:
+        print("\nSet only in the live config (a rebuild keeps these only if what the overlay is merged over sets "
+              "them):")
+        _diff_rows(result["only_in_live"])
+    if code:
+        print("\nThe live config file is what the engine reads. Change the overlay to match, or the live file back; "
+              "Hermes settings and $JOURNAL_* overrides are not compared.")
+    return code
+
+
+def _diff_rows(rows: list[dict]) -> None:
+    width = max(len(r["key"]) for r in rows)
+    for r in rows:
+        mark = "[switch]" if r["switch"] else "        "
+        if r["secret"]:
+            print(f"  {r['key'].ljust(width)}  {mark}  differs (a secret: values not shown)")
+            continue
+        sides = [f"{side}: {_shown(r[side])}{'' if r[side + '_set'] else ' (default)'}" for side in ("live", "overlay")]
+        print(f"  {r['key'].ljust(width)}  {mark}  {'  '.join(sides)}")
 
 
 def _reloaded(cfg_loader, cfg: jconfig.Config) -> jconfig.Config:
@@ -1050,7 +1103,7 @@ def hermes_command(args) -> int:
                             session=getattr(args, "session", None), notify=getattr(args, "notify", False),
                             now=getattr(args, "now", False), expect=getattr(args, "expect", None),
                             config_command=getattr(args, "config_command", None), key=getattr(args, "key", None),
-                            value=getattr(args, "value", None))
+                            value=getattr(args, "value", None), overlay=getattr(args, "overlay", None))
     # `config set` reads the settings again afterwards to say what is in force; the other commands use the one loaded
     again = runtime.load_config if sub == "config" else (lambda: cfg)
     return run(ns, cfg_loader=again, hermes_checks=lambda c: cron.checks(c, src))

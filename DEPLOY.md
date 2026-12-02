@@ -16,6 +16,35 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## CONFIG-DRIFT — `journal config diff --overlay FILE`: where the live config and an overlay disagree (2026-12-01; CLI only; no restart; no config change)
+
+**What changes.** Issue #112. A deployment that builds its live config file from a private overlay (the shape is
+`deploy/example-overlay.json`) and then changes the live file (by hand, `journal config set`, the web app's Settings)
+drifts from the overlay silently; a later rebuild would quietly undo the change (in the case found, turn
+`telegram.annotation_replies` back on). New: `journal config diff --overlay FILE` (also `hermes journal config diff
+…`) reads the live config file and the overlay, each over the defaults, and lists where they disagree, behaviour
+switches first (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`, …). It
+writes neither file and never prints a secret's value (a key naming a token, key, password and the like shows only as
+differing). Exit 0 agree; 1 a setting the overlay sets differs, or a switch is set only in the live file; 2 a file
+that cannot be read. README *Configure* now says the live file is the source of truth and to change both, or
+rebuild, when a switch changes. DECISIONS.md, CONFIG-DRIFT.
+
+**Side and restart.** CLI only: `cli.py` (the `diff` action) and a new `configdiff.py`, imported only when the
+action runs. The import probe (CLAUDE.md *Gotchas*) shows neither module loaded by `import journal.hermes`, and nothing
+the gateway or the tick runs calls them: **no gateway restart**, nothing in the tick changes. The CLI has it once the
+`uv tool` install is at the merge sha; `hermes journal config diff` once the plugin pin moves. No state, no
+migration, no web build.
+
+**First checks.**
+- Checksum the live config file and the overlay, run `journal config diff --overlay <overlay>`, checksum again:
+  unchanged. Read the rows: every *Differ* row is a setting a rebuild from the overlay would change; reconcile each
+  in the overlay (or the live file) on purpose, then run it again for exit 0, or exit 0 apart from rows *Set only in
+  the live config* that the overlay's base carries.
+- `--json` prints no value for a row with `"secret": true`.
+
+**Rollback.** Nothing is written, so nothing to undo: reinstall the previous sha (`uv tool install --force` at it, and
+the plugin pin) if the command itself is unwanted.
+
 ## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
 
 **What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;

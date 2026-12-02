@@ -5848,3 +5848,30 @@ the decided case.
     3. **Persona and "about me" files for installs without Hermes** (issue #31's last open section). Not built:
        under Hermes the profile is the persona source (taken), and no install without Hermes asks for them yet.
        *Recommend:* a later package, engine-owned and additive, read by every request, never under Hermes.
+- **CONFIG-DRIFT (2026-12-01; issue #112) — the live config file is the source of truth; drift from an overlay is
+  shown by `journal config diff --overlay FILE`, never fixed by the engine.**
+  1. **A subcommand, not a doctor row with a `config_overlay` setting.** The overlay is a deployment's private build
+     input; naming it in the config (or `$JOURNAL_CONFIG_OVERLAY`) would make the engine read a second file it
+     otherwise never reads, on every `journal doctor`, and blur which file is in force. A command run at deploy
+     time, with the path given, is explicit and adds no setting. *Open:* a doctor row over the same
+     `configdiff.report` is a few lines if the owner wants drift flagged on every doctor run; recommend waiting
+     until a second drift is missed.
+  2. **Comparison.** Each file is read over `config.DEFAULTS`, so a setting left out compares as its default and a
+     default spelled out agrees with one left out. *Differ*: a setting the overlay sets whose value the live file
+     does not give. *Set only in the live config*: the live file sets it, the overlay does not, to a non-default
+     value (an overlay is usually partial: `root` and the chat come from what it is merged over, so these are listed
+     apart). Exit 1 on any *Differ* row, or on a switch set only in the live file (a rebuild from the overlay and a
+     base that lacks it would lose a hand-set switch, the class of drift #112 found); otherwise 0. A group in one
+     file and a value in the other is one row. Hermes plugin settings and `$JOURNAL_*` overrides are layers above
+     the file and are not compared.
+  3. **Secrets fail closed, by name.** The config holds no secret values in its documented shape (tokens come from
+     `token_env` / `token_command`), but a deployment may add one. Any key with a path part naming a token, secret,
+     password, passphrase, credential, cookie or key (`api_key`, `token_key`, …), or a value holding such a key,
+     prints only as differing, in text and JSON. This also hides `token_env`, `token_key`, `token_command` and
+     `guard.protected_tokens`, which are not secrets: the cost is a row that says "differs" without the two values.
+  4. **Behaviour switches first:** `configdiff.SWITCHES`, led by the five #112 names
+     (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`), then other
+     on/off and routing settings (`channel.chat_id`, `adapter`, `agent.enabled`, `conversations.enabled`, …).
+  5. **Not built:** a `--base FILE` (compare the live file against base + overlay exactly as a rebuild merges them),
+     which would remove the partial-overlay rows; recommend only if those rows prove noisy. The deployment-side
+     reconcile of #112 is private and not the engine's.
