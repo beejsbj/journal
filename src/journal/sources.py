@@ -243,13 +243,13 @@ def check(cfg: Config) -> list[tuple[str, bool, str]]:
     if cfg.source_enabled("weather"):
         out.append(("weather", bool(cfg.coordinates),
                     "coordinates set" if cfg.coordinates else "no coordinates: weather will be skipped"))
-    if cfg.source_enabled("telegram_history"):
+    if cfg.source_enabled("chat_history"):
         db = cfg.state_db
         if db is None:
-            out.append(("telegram_history", True, "skipped: no Hermes sessions database outside Hermes"))
+            out.append(("chat_history", True, "skipped: no Hermes sessions database outside Hermes"))
         else:
             ok = Path(db).is_file()
-            out.append(("telegram_history", ok, str(db) if ok else f"no sessions database at {db}"))
+            out.append(("chat_history", ok, str(db) if ok else f"no sessions database at {db}"))
     if cfg.source_enabled("tududi"):
         cmd = cfg.source("tududi").get("command")
         ok = bool(cmd) and _runnable(_argv(cmd))

@@ -19,6 +19,9 @@ Every face that saves his words calls here, so the rules hold in one place:
 * **Opening is a view** (``view``): what the web app's *Write now*, ``journal open`` and MCP's ``journal_start`` show
   is read here and writes nothing, so there is no "opened but not answered" record and an accidental tap changes
   nothing.
+* **A reply in a margin note's thread is his words too** (``margin_reply``, MARGIN-WEB): the same refusals, then
+  ``capture.write_margin_reply``, which refuses a line starting ``## `` as well. ``margin_state`` resolves,
+  dismisses or opens a note again: the engine's two lines of it, never words.
 * **More words for an entry go through that entry** (``add``: ``journal write --entry``), not through the practice,
   which would fill the next slot (OPEN-PROMPTS, *Adding more words to an entry already written*).
 
@@ -32,10 +35,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import audio, capture, channel, compose, entries, ledger, library, slots
+from . import audio, capture, channel, compose, entries, ledger, library, margin, slots
 from .config import Config
 
 FACES = tuple(entries.FACES)  # web, cli, mcp
+TEXT_LIMIT = 50_000       # characters of any text field a face sends (API.md Decision 7; serve and MCP)
 FUTURE_SLACK = timedelta(minutes=5)  # a face's clock a little ahead of the server's (as ``serve/writes`` allows)
 
 
@@ -114,7 +118,7 @@ def _practice(cfg: Config, practice) -> library.Practice:
 def _face_fields(cfg: Config, at: datetime, via: str) -> dict:
     """When and where his first words on a face were written: ``sent_at`` (the many readers that need a time keep
     working; nothing that reads the chat reads a record without ``message_id``), and ``opened_*``, which a later
-    delivery (``tick.send_prompt``'s attach) leaves as they are."""
+    delivery (``chat.send.send_prompt``'s attach) leaves as they are."""
     return {"sent_at": at.isoformat(), "opened_via": via, "opened_at": at.isoformat(),
             "opened_at_local": at.astimezone(cfg.tz).strftime("%H:%M %Z")}
 
@@ -213,6 +217,50 @@ def entry_for(cfg: Config, stem: str, at: datetime) -> Path:
     if at.astimezone(cfg.tz).date().isoformat() < stem[:10]:
         raise Refused("bad-time", "the time on these words is before the day of this entry: nothing was saved")
     return path
+
+
+# ── the margin: his reply in a note's thread, a note's state ─────────────────
+
+def _margin_entry(cfg: Config, stem: str) -> Path:
+    if entries.entry_file(cfg.root, stem) is None:
+        raise Refused("not-an-entry", f"no journal entry {stem!r}: nothing was saved")
+    path = entries.engine_file(cfg.root, stem)
+    if path is None:
+        raise Refused("not-engine-entry", "this file is his own, not one the journal wrote, so no face writes to it: "
+                                          "nothing was saved")
+    return path
+
+
+def margin_reply(cfg: Config, stem: str, note_id: str, text: str | None, *, via: str,
+                 now: datetime | None = None, client_id: str | None = None) -> dict:
+    """His reply in the thread of margin note ``note_id`` of entry ``stem``, written now: the refusals every face has
+    (``refuse``), then ``capture.write_margin_reply`` (``client_id``: the face's id for the draft, so a retry is not
+    saved twice). Returns ``{key, mtime}`` (and ``duplicate: True`` for a retry); raises ``Refused`` (also
+    ``empty``, ``heading-line``, ``no-such-note``, ``ambiguous-text``), nothing written."""
+    via = _via(via)
+    words = _words(cfg, text)
+    if not words.strip():
+        raise Refused("empty", "a reply needs words: nothing was saved")
+    path = _margin_entry(cfg, stem)
+    try:
+        return capture.write_margin_reply(cfg, path, note_id, words, now or datetime.now(timezone.utc), via=via,
+                                          client_id=client_id)
+    except margin.Unchanged as e:
+        raise Refused(e.code, str(e)) from None
+
+
+def margin_state(cfg: Config, stem: str, note_id: str, state: str, *, now: datetime | None = None,
+                 was: str | None = None) -> dict:
+    """Resolve (``resolved``), dismiss (``dismissed``) or open again (``open``) margin note ``note_id`` of entry
+    ``stem`` (``capture.write_margin_state``). Returns ``{state, closed, mtime}``; raises ``Refused``
+    (``no-such-note``, ``changed``, ``ambiguous-text``, ``bad-state``), nothing written."""
+    if state not in margin.STATES:
+        raise Refused("bad-state", f"a note is {', '.join(margin.STATES)}: nothing was saved")
+    path = _margin_entry(cfg, stem)
+    try:
+        return capture.write_margin_state(cfg, path, note_id, state, now or datetime.now(timezone.utc), was)
+    except margin.Unchanged as e:
+        raise Refused(e.code, str(e)) from None
 
 
 # ── opening a practice: a view ───────────────────────────────────────────────

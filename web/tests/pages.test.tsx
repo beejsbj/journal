@@ -200,7 +200,7 @@ describe("Settings, the defaults it says", () => {
   }
   it("holds every field's default equal to the engine's", () => {
     const said = FIELDS.filter((f) => f.def !== undefined);
-    expect(said.length).toBe(13);
+    expect(said.length).toBe(14);
     for (const f of said) {
       const v = engine(f.path);
       const want = v === "True" ? true : v === "False" ? false : /^"/.test(v) ? v.slice(1, -1) : Number(v);

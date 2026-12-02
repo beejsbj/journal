@@ -38,7 +38,7 @@ import json
 import os
 import re
 import tempfile
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import audio, capture, channel, compose, entries, images, ledger, library
@@ -53,6 +53,9 @@ PHASE_STATUSES = ("answered ✓", "open — reply anytime", "sent again below") 
 
 # ── reading rows ─────────────────────────────────────────────────────────────
 
+QUOTE_WORDS = 6  # a quote must be at least this long to count as a reply to one of the journal's own messages
+
+
 def words(text: str) -> str:
     """Comparison form: markup, punctuation, emoji and spacing gone, lower case."""
     text = html.unescape(re.sub(r"<[^>]+>", " ", text or ""))
@@ -61,11 +64,13 @@ def words(text: str) -> str:
 
 def message(row: Row) -> dict | None:
     """One of his rows as a capture candidate: {message_id, quote, text, source, audio_path} (+ images), or None
-    when it is not his words (handled already, a mirror, a frame or placeholder, withheld, nothing) or the
-    platform's internal notification. Another notice is read by its words, as the hook would have seen them. A
-    picture attached natively is a candidate with or without a caption (``images``: the files its row names)."""
-    if row.role != "user" or row.meta.get("internal"):
-        return None
+    when it is not his words (handled already, a mirror, a frame or placeholder, withheld, nothing, a request a
+    compaction restated) or the platform's internal notification. Another notice is read by its words, as the hook
+    would have seen them. A picture attached natively is a candidate with or without a caption (``images``: the files
+    its row names)."""
+    if row.role != "user" or row.meta.get("internal") or row.meta.get("restated") or row.meta.get("compaction"):
+        return None  # (a request a compaction restated is a copy of a row of its own, read there; a compaction's
+        # summary or carrier, such as an older Hermes' summary, is no message of his: #113)
     pictures = list(row.meta.get("images") or ())
     if row.kind != "his" and not (row.kind == "empty" and pictures):
         return None
@@ -152,32 +157,6 @@ def _drop(cfg: Config, names: list[str]) -> None:
             os.unlink(os.path.join(str(cfg.root), name))
 
 
-def parse(content: str, platform_message_id: str | None) -> dict | None:
-    """One stored user message → {message_id, quote, text, source, audio_path} (None: not a candidate). The old
-    entry point, over the Hermes adapter's reading (``journal.hermes.transcript.read``)."""
-    from .hermes.transcript import read
-    msg = read(content, platform_message_id)
-    if msg["kind"] != "his":
-        return None
-    return {k: msg[k] for k in ("message_id", "quote", "text", "source", "audio_path")}
-
-
-def rows(cfg: Config, db: Path, after_id: int, since: float) -> list[tuple]:
-    """(id, ts, platform id, content, display kind) of his rows after ``after_id`` and newer than ``since``, as
-    stored (the old shape, kept for callers of it; the sweep reads ``cfg.transcript()``)."""
-    from .hermes.transcript import raw_rows
-    return [(r["id"], r["ts"], r["pmid"], r["content"], r["display_kind"])
-            for r in raw_rows(db, cfg.chat_id, after_id, since, platform=cfg.platform, users=cfg.owner_ids)
-            if r["role"] == "user" and (r["ts"] is None or float(r["ts"]) > since)]  # (no time: kept, as stored)
-
-
-def __getattr__(name: str):
-    if name == "read":  # the row reading moved to the transcript adapter with the rest of Hermes' row semantics
-        from .hermes.transcript import read
-        return read
-    raise AttributeError(name)
-
-
 # ── matching (the hook's rules, at the message's own time) ───────────────────
 
 def prompt_texts(cfg: Config, p: dict) -> list[str]:
@@ -195,7 +174,7 @@ def prompt_texts(cfg: Config, p: dict) -> list[str]:
     for key in ("plain_text", "html", "sent_plain_text", "sent_html"):  # (sent_*: a delivery onto a face's record)
         if p.get(key):
             out.append(words(p[key]))
-    if p.get("program"):  # a phase folds to its own header line (tick.fold, programs): quoting that is a reply to it
+    if p.get("program"):  # a phase folds to its own header line (chat.fold, programs): quoting that is a reply to it
         out += [words(compose.folded_phase_html(p, s, cfg.names)) for s in PHASE_STATUSES]
     return [t for t in out if t]
 
@@ -216,6 +195,116 @@ def by_quote(cfg: Config, data: dict, quote: str, at: datetime) -> dict | None:
         if any(q in t for t in texts) or (texts and q.startswith(texts[0])):
             found.append(p)
     return max(found, key=lambda p: p["sent_at"]) if found else None
+
+
+def analysis_sends(cfg: Config, data: dict, resolve=None) -> list[tuple[datetime, str, str | None]]:
+    """Her day reflections and week reviews as sent to the chat: (sent, its words in comparison form, record id).
+    ``resolve`` maps the recorded path to the file to read (the conversation writer's ``in_root``)."""
+    from . import reflect
+    out = []
+    for r in data.get("reflections") or []:
+        tg = ledger.send_of(r)
+        raw = resolve(r.get("path")) if resolve else r.get("path")
+        path = Path(raw or "")
+        if not (tg.get("message_id") and tg.get("sent_at") and raw and path.is_file()):
+            continue
+        try:
+            title, _ = reflect._label(cfg, r["kind"], date.fromisoformat(r["local_date"]))
+            sent = datetime.fromisoformat(tg["sent_at"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        body = reflect.body_of(path.read_text(encoding="utf-8", errors="replace"))
+        out.append((sent, words(compose.reflection_html(title, body, cfg.names)), r.get("id")))
+    return out
+
+
+def note_sends(cfg: Config, data: dict) -> list[tuple[datetime, str, str, dict, str, Path]]:
+    """Her margin notes as sent to the chat (MARGIN-CHAT, ``chat.notes``): (sent, the message's words in comparison
+    form, her note's own words in that form, prompt, note id, entry), read from the entries as they are now."""
+    from . import margin
+    out, bodies = [], {}
+    for p in data.get("prompts") or []:
+        for nid, r in ledger.margin_sends(p).items():
+            if not (r.get("message_id") and r.get("sent_at")):
+                continue
+            path = capture.in_root_path(cfg, p.get("entry_path"))
+            if path is None:
+                continue
+            if path not in bodies:
+                try:
+                    bodies[path] = margin.notes(path.read_text(encoding="utf-8", errors="replace"))
+                except OSError:
+                    bodies[path] = []
+            note = next((n for n in bodies[path] if n.id == nid), None)
+            try:
+                sent = datetime.fromisoformat(r["sent_at"])
+            except (TypeError, ValueError):
+                continue
+            if note is not None:
+                out.append((sent, words(compose.note_html(note.text, cfg.names, r.get("on"))), words(note.text), p,
+                            nid, path))
+    return out
+
+
+def note_by_quote(cfg: Config, data: dict, quote: str | None, at: datetime, *,
+                  passage: bool = True) -> tuple[dict, str, Path] | None:
+    """(prompt, note id, entry) of the margin note a message quoting ``quote`` replies to (sent in the journal's chat
+    before ``at``; the newest such), or None. Only a quote of the note's own message counts: the whole message, or
+    a part of it opening with its head (``<her>'s note``), or (``passage``) a passage of it of ``QUOTE_WORDS`` words
+    or more. Her note's words quoted from another message of hers (she can repeat a question in an ordinary reply)
+    are no quote of the note, so a reply to that message is never taken into the note's thread. The caller turns
+    ``passage`` off when the quote is also in a reflection she sent, which then keeps it."""
+    q = words(quote or "")
+    if not q:
+        return None
+    head = words(f"{cfg.names.companion}'s note")
+    found = []
+    for sent, text, _own, p, nid, path in note_sends(cfg, data):
+        r = ledger.margin_sends(p).get(nid) or {}
+        where = {"chat_id": r.get("chat_id") or p.get("chat_id"),
+                 "platform": r.get("platform") if r.get("chat_id") else p.get("platform")}
+        if sent > at or not channel.same_chat(cfg, where):
+            continue
+        if q == text or (head and q.startswith(head) and q in text) \
+                or (passage and len(q.split()) >= QUOTE_WORDS and q in text):
+            found.append((sent, p, nid, path))
+    if not found:
+        return None
+    _sent, p, nid, path = max(found, key=lambda f: f[0])
+    return p, nid, path
+
+
+def _note_reply(cfg: Config, data: dict, found: tuple[dict, str, Path], msg: dict, at: datetime,
+                log: list[str] | None) -> dict | None:
+    """His swept reply to her margin note, put in the note's thread as the hook would have (``inbound``): text only,
+    keyed by its message id (``capture.write_margin_reply``: never twice). A recording or a picture, or words the
+    thread cannot take as written, are left to the conversation writer (None)."""
+    from . import margin
+    p, nid, path = found
+    text = msg["text"] or ""
+    if msg.get("images") or msg["source"] != "text" or not text.strip():
+        return None
+    try:
+        done = capture.write_margin_reply(cfg, path, nid, text, at, via="chat", message_id=msg["message_id"],
+                                          pid=p["id"], data=data)
+    except margin.Unchanged as e:
+        if log is not None:
+            log.append(f"sweep: message {msg['message_id']} replies to a margin note but was not put in its thread "
+                       f"({e.code}); the conversation keeps it")
+        return None
+    if done.get("duplicate"):
+        return None
+    return {"prompt": dict(p), "path": str(path), "rule": "margin-reply"}
+
+
+def quotes_analysis(cfg: Config, data: dict, quote: str | None, at: datetime) -> bool:
+    """Whether a message quoting ``quote`` replies to her day reflection or week review (sent before ``at``): such a
+    reply answers no prompt, even one open then (``capture.match`` says the same by message id), and the conversation
+    writer files it as a reply to that analysis. A short quote (under ``QUOTE_WORDS`` words) says nothing."""
+    q = words(quote or "")
+    if len(q.split()) < QUOTE_WORDS:
+        return False
+    return any(sent <= at and q in text for sent, text, _ in analysis_sends(cfg, data))
 
 
 def visible_at(cfg: Config, data: dict, at: datetime) -> dict | None:
@@ -314,6 +403,15 @@ def reconcile(cfg: Config, msg: dict, at: datetime, log: list[str] | None = None
             return info
         prompt = by_quote(cfg, data, msg["quote"], at) if msg["quote"] else None
         rule = "direct-reply"
+        analysis = prompt is None and quotes_analysis(cfg, data, msg["quote"], at)
+        # a reply to her margin note answers no prompt: into the note's thread (MARGIN-CHAT); a passage that is also
+        # in a reflection of hers is the reflection's
+        noted = note_by_quote(cfg, data, msg["quote"], at, passage=not analysis) \
+            if prompt is None and msg["quote"] else None
+        if noted is not None:
+            return _note_reply(cfg, data, noted, msg, at, log)
+        if analysis:
+            return None  # a reply to her reflection: the conversation writer's (as ``capture.match`` leaves it)
         if prompt is None:
             prompt, rule = visible_at(cfg, data, at), "next-message"
         if prompt is None:
@@ -425,7 +523,12 @@ def run(cfg: Config, now: datetime, log: list[str], db: Path | None = None) -> i
                 if conversations.row_is_off(cfg, pv, row, off) or (at != row.at and pv.at(at)):
                     last = max(last, row.id)
                     continue  # off the record (/x), also by when it arrived: never captured
-                info = reconcile(cfg, msg, at, log, caches)
+                try:
+                    info = reconcile(cfg, msg, at, log, caches)
+                except capture.OffRecord:  # the floor refused his words: off the record, this message alone
+                    log.append(f"sweep: message {msg['message_id']} is off the record (the opt-out command in its "
+                               "words): not captured")
+                    info = None
                 if info:
                     captured += 1
                     log.append(f"swept message {msg['message_id']} into {Path(info['path']).name} ({info['rule']})")

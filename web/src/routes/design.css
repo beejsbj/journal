@@ -97,6 +97,7 @@
 .ds-margin-hour time { display: block; padding-top: 8px; font: italic 400 15px / 1 var(--f-his); color: var(--text-3); }
 .ds-margin-hour span { display: block; margin-top: 6px; font: 500 11.5px / 1.25 var(--f-ui); color: var(--text-3); }
 .ds-margin .read { margin: 0; }
+.ds-margin-notes { display: grid; gap: var(--s4); align-content: start; }
 .ds-slip { max-width: 30rem; }
 
 /* voice and time */
@@ -135,3 +136,4 @@
   .ds-curve { grid-template-columns: 1fr 110px; }
   .ds-curve small { display: none; }
 }
+.ds .ds-daylog { max-width: calc(var(--measure) + var(--margin-l)); margin: var(--s3) 0 var(--s7); }

@@ -102,7 +102,7 @@ def her_messages(cfg: Config, now_local: datetime) -> list[tuple[datetime, str]]
             add(at, f"your annotations on {what} (a reply to it)",
                 entries.annotations(path.read_text(encoding="utf-8", errors="replace")))
     for r in data.get("reflections") or []:
-        tg = r.get("telegram") or {}
+        tg = ledger.send_of(r)
         at = when(tg.get("sent_at")) if tg.get("message_id") else None
         path = Path(r.get("path") or "")
         if at and path.is_file():
@@ -132,7 +132,7 @@ def conversation_rows(cfg: Config, now_local: datetime,
     read). His lines are citable (``telegram:<time>``); hers start with ``validate.MINE`` and never are."""
     rows = list(her_messages(cfg, now_local))
     note = None
-    if cfg.source_enabled("telegram_history") and cfg.transcript(db).source is not None:
+    if cfg.source_enabled("chat_history") and cfg.transcript(db).source is not None:
         try:
             rows += _his_messages(cfg, db, now_local)  # the pack's own now (a test's fixed one too)
         except Exception as e:  # a failing source must never block the prompt
@@ -223,10 +223,10 @@ def earlier_analysis(cfg: Config, now_local: datetime) -> list[str]:
 
 
 def _his_messages(cfg: Config, db: Path | None = None, now: datetime | None = None) -> list[tuple[datetime, str]]:
-    """His newest chat messages (``telegram_history``: the ``days`` before ``now``, the wall clock when not given; at
-    most ``limit`` of the ones it shows), oldest first, as pack lines. Deliveries into the chat and the journal's
-    mirrors are not his messages; off-the-record ones are left out by the privacy pass over the whole horizon."""
-    src = cfg.source("telegram_history")
+    """His newest chat messages (``chat_history``: the ``days`` before ``now``, the wall clock when not given; at
+    most ``limit`` of the ones it shows), oldest first, as pack lines. Deliveries into the chat, platform frames (a
+    compaction summary) and the journal's mirrors are not his messages; off-the-record ones are left out by the privacy pass over the whole horizon."""
+    src = cfg.source("chat_history")
     days, limit = int(src.get("days", 7)), int(src.get("limit", 25))
     chat = cfg.transcript(db)
     if chat.source is None:
@@ -237,7 +237,10 @@ def _his_messages(cfg: Config, db: Path | None = None, now: datetime | None = No
     pv = privacy.covering(cfg, since)  # its whole horizon, not the stamp's
     if pv.closed:
         raise RuntimeError(f"the privacy pass could not run ({getattr(pv, 'why', '')})")
-    found = [r for r in chat.rows(since=since) if r.role == "user" and r.at > since and not r.meta.get("delivery")]
+    # (a platform frame is no message of his: a compaction summary in his role restates earlier turns, off-the-record
+    # ones included, wherever it falls, #96)
+    found = [r for r in chat.rows(since=since) if r.role == "user" and r.at > since and not r.meta.get("delivery")
+             and not r.meta.get("frame")]
     off = conversations.snapshot(cfg)
     if not conversations.journals_all_chat(cfg):
         # (arm) ordinary chat is not journal material, and a pack is what an opener or an annotation is written from
@@ -330,7 +333,7 @@ def make_verifier(cfg: Config, db: Path | None = None):
         return None
 
     def telegram() -> str:
-        if "telegram" not in cache:
+        if "chat" not in cache:
             texts = []
             if chat.source is not None and chat.available():
                 from . import privacy
@@ -343,8 +346,8 @@ def make_verifier(cfg: Config, db: Path | None = None):
                     said = _his_chat_text(r)
                     if said and not conversations.row_is_off(cfg, pv, r, off):  # /x
                         texts.append(said)
-            cache["telegram"] = plain("\n".join(texts))
-        return cache["telegram"]
+            cache["chat"] = plain("\n".join(texts))
+        return cache["chat"]
 
     def verify(source: str, quote_norm: str) -> bool | None:
         q = fold(quote_norm)
@@ -397,7 +400,10 @@ def companion_reply_after(cfg: Config, ts: datetime, db: Path | None = None, cha
     end = ts + timedelta(hours=1)
     try:
         found = sorted((r for r in chat.rows(since=ts)
-                        if r.role == "assistant" and ts < r.at < end and r.meta.get("reply")),
+                        if r.role == "assistant" and ts < r.at < end and r.meta.get("reply")
+                        # (a frame is no reply of hers: a compaction summary, however stored (#96), and every row of
+                        # hers with a ``display_kind``, a status line or a skill invocation among them)
+                        and r.kind != "frame"),
                        key=lambda r: (r.at, r.id))
     except chat.errors:
         return None
@@ -687,8 +693,8 @@ def build(cfg: Config, now_local: datetime, stand: dict | None = None) -> str:
                  lambda: entry_items(cfg, now_local), sep="\n\n", what="entries", tier=2)
     if found.items and found.items[0][0] is not None:
         found.items[0][2] = NEVER  # his newest entry always stays
-    his = cfg.source_enabled("telegram_history") and cfg.transcript().source is not None
-    days = int(cfg.source("telegram_history").get("days", 7))
+    his = cfg.source_enabled("chat_history") and cfg.transcript().source is not None
+    days = int(cfg.source("chat_history").get("days", 7))
 
     def chat():
         rows, note = conversation_rows(cfg, now_local)

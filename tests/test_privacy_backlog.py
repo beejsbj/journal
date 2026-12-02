@@ -19,7 +19,7 @@ class HistoryLimitTest(Base):
     off-the-record messages must not use up the limit and push his public ones out of the pack."""
 
     def test_a_burst_of_off_record_messages_does_not_use_up_the_limit(self):
-        self.cfg.sources["telegram_history"] = {"enabled": True, "days": 7, "limit": 3}
+        self.cfg.sources["chat_history"] = {"enabled": True, "days": 7, "limit": 3}
         self.his("the lake was cold this morning", m(0), "1")
         self.his("and the bread came out well", m(1), "2")
         for k in range(4):
@@ -30,7 +30,7 @@ class HistoryLimitTest(Base):
                          ["the lake was cold this morning", "and the bread came out well"])
 
     def test_the_limit_still_holds_over_public_messages(self):
-        self.cfg.sources["telegram_history"] = {"enabled": True, "days": 7, "limit": 2}
+        self.cfg.sources["chat_history"] = {"enabled": True, "days": 7, "limit": 2}
         for k, words in enumerate(("first words", "second words", "third words")):
             self.his(words, m(k), f"2{k}")
         conversations.note_off(self.cfg, "29", m(5))

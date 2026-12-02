@@ -13,6 +13,7 @@ from helpers import CHAT, NEUTRAL, CleanEnv, make_cfg
 
 from journal import (actions, agent, audio, capture, cli, context, conversations, entries, hookstate, ledger, privacy,
                      programs, reflect, slots, standing, status, sweep, telegram, tick)
+from journal.chat import send as chat_send  # (send_prompt's clock, moved from tick: issue #43)
 
 BUILD = context.build  # (Base stands a stub in for the pack; the no-chat line is checked in the real one)
 
@@ -81,7 +82,7 @@ class Base(CleanEnv):
         self.ask = unreachable
         for p in (mock.patch.object(telegram, "_call", self.bot), mock.patch.object(telegram, "token", lambda c: "T"),
                   mock.patch.object(agent, "ask", lambda *a, **k: self.ask(*a, **k)),
-                  mock.patch.object(tick, "datetime", Clock),
+                  mock.patch.object(tick, "datetime", Clock), mock.patch.object(chat_send, "datetime", Clock),
                   mock.patch.object(context, "build", lambda c, n, *a: "PACK")):
             p.start()
             self.addCleanup(p.stop)
@@ -498,12 +499,12 @@ class NoChannelTest(Base):
 
     def test_a_reflection_written_with_no_chat_is_skipped_and_never_sent_later(self):
         self.assertEqual(self._reflection(), [])
-        tg = ledger.snapshot(self.cfg.ledger_path)["reflections"][0]["telegram"]
+        tg = ledger.snapshot(self.cfg.ledger_path)["reflections"][0]["chat"]
         self.assertEqual((tg["skipped"], tg.get("message_id"), tg.get("attempts")), ("no chat", None, None))
         self._chat_later()
         self.assertEqual(reflect.send(self.cfg, at(8), []), [])
         self.assertEqual(self.bot.calls, [])
-        self.assertEqual(ledger.snapshot(self.cfg.ledger_path)["reflections"][0]["telegram"], tg)
+        self.assertEqual(ledger.snapshot(self.cfg.ledger_path)["reflections"][0]["chat"], tg)
         self.assertIn("written, not sent: no chat", status.format_status(status.status(self.cfg, at(8, 1))))
 
     def test_standing_counts_what_was_written_with_no_chat_and_never_its_words(self):
@@ -571,7 +572,7 @@ class NoChannelTest(Base):
                     {"id": "2026-10-13-reflection", "kind": "day", "local_date": "2026-10-13", "path": str(written),
                      "written_at": at(5).isoformat()})
             self.assertEqual(reflect.send(self.cfg, at(7), []), [])
-            tg = ledger.snapshot(self.cfg.ledger_path)["reflections"][0]["telegram"]
+            tg = ledger.snapshot(self.cfg.ledger_path)["reflections"][0]["chat"]
             self.assertEqual((tg["skipped"], tg.get("attempts")), ("no chat", None))   # (decision 3)
             self.assertFalse(programs._say_about(self.cfg, "fix-life", "<b>hi</b>", [], at(7)))
             cli._notify(self.cfg, "hello")

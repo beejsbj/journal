@@ -51,6 +51,34 @@ export type Prompt = Infer<typeof Prompt>;
 export const Voices = obj({ his: str, hers: str });
 export type Voices = Infer<typeof Voices>;
 
+// ── A day as one log (GET /days/{date}; issue #82) ──────────────────────
+
+export const LogLineItem = obj({
+  stem: str,
+  key: str,   // the block in its entry: the hour links to /entries/{stem}#{key}
+  kind: oneOf("his", "hers"),
+  date: nullable(str),   // the calendar day it was written (after midnight, the day after); null with no time
+  time: nullable(str),
+  text: str,
+  source: opt(str),
+  audio: opt(nullable(str)),
+  images: opt(arr(str)),
+  reply_to: opt(nullable(str)),
+  note: opt(str),   // his reply in her margin note `note`'s thread (MARGIN-WEB): the hour links to #note-{note}
+});
+export type LogLineItem = Infer<typeof LogLineItem>;
+export const DayLog = obj({
+  date: str,
+  weekday: str,
+  entries: arr(obj({ stem: str, kind: str, practice: nullable(str), title: str, emoji: str, time: nullable(str) })),
+  lines: arr(LogLineItem),
+  reflection: nullable(str),
+  prev: nullable(str),
+  next: nullable(str),
+  voices: Voices,
+});
+export type DayLog = Infer<typeof DayLog>;
+
 // ── Today ────────────────────────────────────────────────────────────────
 
 export const PracticeRow = obj({
@@ -107,8 +135,24 @@ export const Block = obj({
   interrupt: opt(num),   // a session-10 interrupt this block answers: labelled, and not a phase's words
   reply_to: nullable(str),
   meta: opt(obj({ duration: opt(num), file_name: opt(str) })),
+  anchor: nullable(str),   // what a margin note names this block by (block:<id>, his:<id>); null for a block from before keys
 });
 export type Block = Infer<typeof Block>;
+
+/** Her margin note (API.md §1, `analysis.margin`): on a block (`anchor`) or the entry as a whole (`entry`, also for a
+ *  block that is gone), its state, her words, and its thread (his replies `kind: "his"`, hers `kind: "hers"`). */
+export const NoteState = oneOf("open", "resolved", "dismissed");
+export type NoteState = Infer<typeof NoteState>;
+export const MarginItem = obj({
+  id: str,
+  anchor: str,
+  at: str,
+  state: NoteState,
+  closed: nullable(str),
+  text: str,
+  thread: arr(Block),
+});
+export type MarginItem = Infer<typeof MarginItem>;
 
 export const EntryDoc = obj({
   stem: str,
@@ -126,6 +170,7 @@ export const EntryDoc = obj({
   analysis: obj({
     annotations: nullable(str),
     notes: arr(obj({ at: nullable(str), text: str })),
+    margin: opt(arr(MarginItem)),   // absent from an older server: no notes in the margin
     reflection: nullable(str),
   }),
   flags: Flags,
@@ -348,6 +393,10 @@ export const BlockEdited = obj({ block: nullable(Block), mtime: num });
 export type BlockEdited = Infer<typeof BlockEdited>;
 export const BlockRemoved = obj({ mtime: num });
 export type BlockRemoved = Infer<typeof BlockRemoved>;
+export const NoteReplied = obj({ key: str, mtime: num, note: nullable(MarginItem), duplicate: opt(bool) });
+export type NoteReplied = Infer<typeof NoteReplied>;
+export const NoteChanged = obj({ state: NoteState, closed: nullable(str), mtime: num, note: nullable(MarginItem) });
+export type NoteChanged = Infer<typeof NoteChanged>;
 export const MetaWritten = obj({ meta: Meta, mtime: num });
 export type MetaWritten = Infer<typeof MetaWritten>;
 export const SettingsWritten = obj({ written: rec(str) });

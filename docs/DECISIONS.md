@@ -374,10 +374,12 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
 - **WP7 — the chat readers' row definitions still differ; WP7 kept them, it did not unify them.** Before the ports
   each reader read Hermes rows its own way, and a refactor that must not change behaviour keeps those readings: they
   are `Row.meta` findings now (`loose`, `frame`, `delivery`, `reply`, `ends_turn`), pinned by
-  `tests/golden/hermes_rows.json`. What they still do: the context pack and the quote verifier take a compaction
-  frame, a task-list note or a `[System note:` stored as a user row for his words (they are in his "Telegram
-  messages" and the verifier's corpus); the outage catch-up counts `[SILENT]`, an interruption and a typed row of hers
-  as a real reply, and an attachment placeholder as a message of his; annotation alignment can take `[SILENT]` or
+  `tests/golden/hermes_rows.json`. What they still do: the context pack and the quote verifier take a
+  `[System note:` stored as a user row for his words (they are in his "Telegram messages" and the verifier's corpus;
+  since COMPACTION-SUMMARY neither takes a row with `meta["frame"]`: a compaction frame, a carrier holding a reply the
+  hook saved included, or a task-list note); the outage catch-up counts `[SILENT]` and an interruption as a real reply
+  (a typed row of hers too, until COMPACTION-READERS made every frame of hers no answer), and an attachment placeholder
+  as a message of his; annotation alignment can take `[SILENT]` or
   Hermes' ⚠ failure copy for her reply; the sweep reads the words of a platform notice other than the internal one as
   a capture candidate. Unifying them on `Row.kind` changes model input (the pack, the catch-up) and what can be
   captured, so it is a behaviour change for a package of its own. To close: decide reader by reader, change the
@@ -503,8 +505,31 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
   count such rows read-only in a live database, then add `[System: ` to the skip prefixes and to the marks
   (`_LEFTOVER`).
 
-## Taken by packages (recorded here; later packages follow them)
+- **TICK-LOCK-WAIT (2026-11-24) — a `/next` or `journal send` waits behind a tick's model calls; measured; fixed
+  by option (b), the owner's choice of 2026-11-24 (issue #45; TICK-LOCK-YIELD under *Taken by packages*).** `tools/measure_tick_lock.py` runs a real `tick.run` over a temporary root with one
+  annotation due, the clock pinned to a time when no ritual is due (a due opener would add a model call; the harness
+  prints which steps asked the model), and a fake companion, and a second party that takes `tick.lock` as a spawned
+  `journal program next` does (`programs.locked`). With a 3 s model call the second party, arriving 0.2 s in, waited 2.83 s; with 8 s, 7.85 s
+  (the tick itself added about 0.05 s). So the wait is the rest of the model call plus every step after it that also
+  calls a model. One call is bounded by its budget (the companion is killed 60 s after it): opener 240 s, annotation
+  180 s per prompt, picture 120 s per picture, day reflection or week review 480 s, outage catch-up 150 s, a program
+  phase's reflect text 120 s, bridge 60 s, insights 240 s. A tick that writes a reflection and annotates two entries
+  can hold the lock for 480 + 2 × 180 = 840 s (14 minutes) plus up to 60 s of kill grace per call, about 17 minutes
+  with three calls, though the usual annotation is far shorter. `journal send` (`tick.run(only=…)`) and
+  every spawned `journal program …` wait the same way and are never lost, only late (both are detached, so nothing
+  times out). Why it is not a small fix: the lock also orders sends. A `/next` that sent a phase while the tick sent a
+  ritual would race on "the newest message" that a reply is matched to (`tick.run`: the interrupts go before the
+  practices for that reason), and `programs.step` makes model calls itself. Options: (a) leave it: it only costs a
+  late reply in the few ticks a day that call a model, and the web app and chat both say "waiting" (recommended
+  while in maintenance); (b) the tick yields the lock between steps when someone waits (a waiter marker, or a second
+  lock file the waiter holds shared), which bounds the wait by the longest single step, not the whole tick, at the
+  price of every step re-reading what a transition may have changed; (c) the issue's own proposal for the tick-only
+  steps (annotate, reflect, images, recovery): the model call outside the lock and a re-check under the ledger lock
+  before writing, as sends already do, which leaves `programs.step` and sends under it; (d) a separate lock for program
+  transitions, which needs a rule for send order first. (b) or (c) is a package of its own with a gateway restart
+  (the gateway reaches `tick` through `programs`' function-level imports, not through `journal.hermes` at load).
 
+## Taken by packages (recorded here; later packages follow them)
 - **WP0 — an unknown entry id is recognised only with the engine's authorship marker.** The spec's fallback
   (`kind: <id>` or `practice: <id>` in the file's own front matter) alone would have turned a hand-written
   `2026-10-20-thoughts.md` with `kind: thoughts` into an engine entry, and `journal_add_note` (whose default
@@ -1373,7 +1398,6 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
   the run, 404 until compiled. None of this opens the chat transcript or the privacy pass
   (`test_serve_programs.NoChatTest`).
 
-
 - **WP6 — the program block is read when the turn starts, from a queued pointer.** The dispatch hook (typed answers
   and voice or audio replies alike) queues `{run, session, phase, prompt}` under the turn's reply note in
   `hook-state.json` (`hookstate.remember_program` / `take_program`, a new section `programs`, same 15-minute
@@ -1935,7 +1959,6 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
   the config file) and, for a key Hermes or the environment owns, the line that changes it; its "Saved" line names the
   layer written. This supersedes WP10's "The unit is not widened for the config file".
 
-
 - **TSAUTH (2026-10-20) — on the tailnet, signed in by Tailscale identity; no pairing (the owner's decision).** Opening
   the URL on any of his devices should just work. Choices:
   - **Both listeners, always.** `serve.socket` (an absolute path, at most 107 bytes, the `AF_UNIX` limit) is served
@@ -2094,9 +2117,6 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
   the names the entry gives its pictures, `<stem>.ext`, `<stem>-N.ext`); and `agent.ask` with a picture on a
   companion that cannot take one returns None without marking the model as having answered (it ran nothing, so
   it is no sign an outage is over for `recovery`).
-
-
-
 
 - **WEBEDIT (2026-10-26) — the sacred-ground line in `AGENTS.md` (and `CLAUDE.md`, its symlink) amended.** The owner's
   reason: AGENTS.md speaks to the agents building the engine, so it states the engine's rule: "His words are append-only
@@ -2973,7 +2993,6 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
     as Hermes' own errors, and with a token in the environment the target and the platform's config resolve and the
     router receives `Platform.DISCORD`, the chat and the text with a `MEDIA:` tag left as text; nothing was written
     outside the temporary home. Not checked: a real send to Discord (no sends in development).
-
 
 - **BUILTIN-EDIT (the owner, 2026-10-26) — a built-in is edited in place, with a way back to the default.** The
   owner asked that even built-ins be changed in place, with an option to reset to the default. Before, a built-in
@@ -4589,6 +4608,1418 @@ that echoes it has the line dropped. Left as known: `journal_search` refuses in 
 (a kanban card, his own `hermes chat -q`); an engine one-shot that starts a gateway itself would pass its variables
 to it (not this host's setup: the gateway runs as a service).
 
+- **X-FLOOR (2026-11-24) — `/x` is refused at the bottom of the write path too (issue #46).** The callers refuse
+  off-the-record words before they write and decide what to answer (`actions.refuse` on the faces, `inbound` and the
+  privacy pass in the chat, `writes._his_words` for an edit); the functions under them did not, so the guarantee
+  rested on every new caller remembering. Now `capture.refuse_off_record(cfg, text)` (the text starts with the
+  configured command or has a line that does: `opt_out`, `opt_out_inside`) raises `capture.OffRecord` (a
+  `ValueError`), before anything changes, in `capture.record`, in `capture.write_words` (new: the one caller of
+  `entries.record_reply`, which takes no config and so cannot read the command itself), in `conversations.his_block`,
+  and in `serve/blocks.edit`, which now requires `cfg` (keyword-only, no default, so a caller cannot leave it out) and
+  answers with its own `Refused(422, "off-the-record")`. `test_off_record_floor.py` calls each directly as a forgetful
+  caller would (and `capture`, `capture_to`, `capture_note`, `capture_web`, `add_web_block`, which leave the check to
+  their callers) and shows nothing is written, no ledger change and no recording kept; it pins that
+  `entries.record_reply` and `entries.append_conversation` have one caller each. **Raise, not a quiet skip:** a
+  forgotten check is a bug, and a refusal that returned nothing could pass for a capture; the ledger is written only on
+  a clean exit (`ledger.locked`), so a raise leaves it as it was. **Only the command in the text:** whether a message
+  falls in a `/x` window stays the privacy pass's. **Not covered:** `entries.fill_audio_block` (a transcript of his
+  voice, never typed) and `capture.add_companion_note` (her words; a note in a `/x` turn is refused by the turn's mark,
+  `tools.call`).
+  **Review of #78 (Claude Opus 5.5, high): `/j /x` is off the record, everywhere.** Found: a chat message `/j /x
+  secret` was, on main, a `/j` note whose words were `/x secret` (a live privacy bug: the hook, the conversation
+  writer, the privacy pass and the sweep read `/x` only at the start of the whole message, then stripped `/j`); and
+  with the floor alone, the floor raised on it inside the conversation writer's and the sweep's batch, every tick, so
+  nothing after it was ever written. Decided: (a) `capture.opt_out` reads through a leading `/j` (`/j /x …` is `/x
+  …`; a later line `/j /x …` counts for `opt_out_inside`), so every reader agrees with the floor by construction:
+  `inbound`, the privacy pass (`row_marked`; and a bare `/j /x` on the busy path starts a window), the writer's
+  `classify`, the sweep, `actions.refuse` on the faces and `stored_opener`. **A bare `/j /x` opens the window as a
+  bare `/x` does** (consistency: `/j` means keep, `/x` means don't, and the more private reading wins): the hook
+  records the window and rewrites the message to the bare opt-out command, so the platform runs `/x` and its answer,
+  not `/j`'s usage. (b) The writer (`_Threads._place`, with the check before any copy is kept in `_Writer.his` and
+  `new_note`) and the sweep (`run`, around `reconcile`) catch `capture.OffRecord` per message: that message is dropped
+  as off the record (its hook copies go, her answer to it stays out; the sweep logs its id, never its words) and the
+  batch, the cursor and the watermark go on. (c) Regression tests in `test_conversations.OffRecordTest` (run on the
+  Hermes adapter and on the fake transcript by `test_fake_transcript`): through the hook, on the busy path, a bare `/j
+  /x`, and the backstop with the floor made stricter than its callers. Also traced: `entries.set_meta` writes his
+  `mood` and `people` labels (typed on the web app), so it is under the floor now through `capture.write_meta` (its
+  one caller; each value and each list item refused), and the route answers a `/x` label with 422 `off-the-record`;
+  the program reply note (`inbound._program_note` → `programs.reply_note`) writes nothing: it is the companion's note
+  in front of his words, which `capture.capture` has already recorded through `record`, under the floor.
+
+- **SHARED-READERS (2026-11-24) — the readers the web app and MCP share live in the core (issue #47).** `mcp/` read
+  entries through `serve/` (`serve.api.filter_entries`, `serve.document`, `serve.writes.TEXT_LIMIT`), so the MCP face
+  depended on the web server's package. Moved, with no behaviour change: `serve/document.py` → `document.py` (core);
+  `filter_entries`, its `_order` and `LIST_LIMIT` from `serve/api.py` into it; `TEXT_LIMIT` into `actions.py`, the
+  words-writing module of every face. The old names stay: `serve.api.filter_entries` / `LIST_LIMIT` and
+  `serve.writes.TEXT_LIMIT` are the same objects, and `journal.serve.document` is an alias of the moved module (the
+  same module object, set in `sys.modules`), so an import or a test's patch through either name reaches the same code.
+  **Fences tightened:** `test_mcp_fence.py` now forbids `mcp/` to import `serve` at all (importing `journal.mcp.handlers`
+  loads no `journal.serve` module), and `test_serve_fence.py` checks the moved reader (`SHARED`) with serve's forbidden
+  list plus `serve`, `mcp` and `tools`. `today.collect`, the third reader the issue named, was already in the core.
+  The serve modules now import `document` from the core (`from .. import document`); tests import it from there too.
+
+- **ROUTE-OPENS (2026-11-24) — the faces' fence is held by what they open, and the import fence says it is direct
+  (issue #44).** `test_serve_fence` / `test_mcp_fence` check what `serve/` and `mcp/` import themselves; loading them
+  also loads `agent`, `mirror`, `notebook`, `ports` and `sqlite3` through the engine (at import; `conversations`,
+  `context` and `sweep`, which the audit listed, no longer load then). **Chosen:** reword AGENTS.md to say the fence is
+  direct, not make it transitive (a transitive fence fails today on modules serve loads and never calls), and pin that
+  set exactly (`ModuleLoadTest`) so it changes only by a decision. **The behavioural half:** `test_route_opens.py`
+  installs an audit hook (`open`, which `os.open` raises too, `os.listdir`, `os.scandir`; every thread, so the server's
+  handler threads are seen) and re-runs the existing walks (`test_serve_privacy`'s GET, write, Write-now and push
+  walks; `test_mcp.PrivacyTest`'s tool walk) unchanged, failing on any path under `state_dir` outside `ALLOWED` (a file
+  brings its lock and an atomic write's temporary file) and on the sessions database wherever it is. `NEVER` names
+  what must stay out (the notebook and its archive, `packs/`, `conversations.json`, the mirror queue, `sent.jsonl`,
+  `send-times.json`, `audio-stash/`, `tick.lock`, `hook-state.json`, `sweep.json`). A path test, not a content test: a
+  file's existence check (`stat`) is not recorded. **Found and settled (the orchestrator's call for the owner,
+  2026-11-24, option (a) of the open point the first draft raised):** `GET /api/v1/status` opened `hook-state.json`
+  (through `today.injections`, parsing the whole file, which also holds queued packs, voice notes awaiting transcripts
+  and off-record turn marks, for the today block's count and last time) and `sweep.json` (its watermark, served as
+  `{at}` since AUDIT-LEFTOVERS). Nothing of his or hers reached the client, but `status`'s docstring and API.md
+  Decision 2 said no web route reads the hook's records while API.md's `/status` row listed the injections. Now the web
+  status has no `sweep` and its `today` no `count`/`last` (`{enabled, cache_age_minutes}`), so no web route opens
+  either file; both are in `NEVER` with no exception, and API.md says so. The PWA calls `/status` only as a sign-in
+  probe and reads neither field; the CLI's `journal status` is unchanged. **Review of #77 (Claude Opus 5.5):** the hook
+  also records `sqlite3.connect` (SQLite opens its file in C, raising no `open` event), and a path opened relative to a
+  directory handle (`os.open(name, dir_fd=…)`, `os.scandir(fd)`) is kept as given, not resolved against the cwd, and
+  fails when its name is in `NEVER`.
+
+- **MODEL-WALK (2026-11-24) — "the web app calls no model" is fenced by behaviour at `ask`, not at building a
+  companion (issue #3).** The import fence (`test_serve_fence.py`) sees only what `serve/` imports itself; serve
+  loads `reflect`, which imports `agent`, so a route could reach a model by another module. `helpers.no_model()` now
+  records and fails `agent.ask`, the `ask` of every companion `Config.companion()` hands out (the outage probe asks the
+  same one) and the companion classes' own `ask`, and every serve route walk and the MCP tool walk run inside it and
+  assert nothing was recorded, so a route that catches the failure still fails the suite. **Why at `ask` and not
+  `Config.companion()` raising, as the issue first put it:** `journal doctor` (`GET /api/v1/doctor`) builds the
+  configured companion to read its `doctor_rows` (the `one-shot tools` row: a check of files, no model run) and
+  catches whatever that raises, so a raise there would be swallowed, and would wrongly fail the walk on any host
+  where the Hermes command is found. `test_doctor_checks_the_companion_without_asking_it` runs that branch through
+  the fence; `test_the_model_fence_is_not_vacuous` shows each watched way records. Verified by mutation: a swallowed
+  `reflect.agent.ask` call in the doctor route fails the GET walk. Not fenced here: a model reached by a process
+  serve spawns (`journal send`, `journal program`), which is the engine's own step with its usual fallback.
+
+- **AUDIT-LEFTOVERS (2026-11-24) — what issue #50 took, and what it left.** Taken: (1) the web's `/status` serves
+  `sweep` as `{at}`: the doc listed `sweep.json` as unservable, and its database path and row id are chat-side, so the
+  web gets the time alone (the CLI's status line is unchanged); (2) `/status` and the hook state: already so on main
+  (`hook_state` is not read in web mode, `tests/test_serve.py` pins it); (3) the thin tuple readers WP7 kept
+  (`sweep.parse/rows/read`, `conversations.rows`) are called by no `src/` code, so they moved to
+  `tests/legacy_readers.py` and the suites that pin the row semantics call them there (WP13 had left this for exactly
+  that rewrite; `context.clean_user_text`, `agent.is_failure_text` and `mirror.turn_running` are not in the issue and
+  stay). **Not taken, needs the owner:** the platform-named fields. The ledger's `telegram` record (a prompt's send,
+  a reflection's send, an annotation reply; read at about twenty sites and by `standing`, `context`, `status`,
+  `reflect`) and the `telegram_history` source (a key in deployments' config and in `plugin.yaml`) would each need
+  read-old/write-new. The ledger is shared by a gateway that runs old code until it restarts and by a tick that runs
+  new code at once: a record written under the new name is invisible to the old reader, so a prompt could look unsent
+  and be sent twice. Options: (a) leave the names (cosmetic; recommended while in maintenance); (b) rename in two
+  releases, the first reading both names and writing the old, the second writing the new once every gateway has
+  restarted; (c) add `chat_history` as an alias for the source only, which is config-side and safe. *The owner chose (b)
+  on 2026-11-24: see PLATFORM-FIELDS (release 1) and PLATFORM-FIELDS-R2 (release 2) under *Taken*.*
+- **INVISIBLE-PY (2026-11-24) — the invisible-character guard covers the Python source.** #63 guarded the built web
+  app; three literal U+FEFF in `library.py`, `programdefs.py` and `tests/test_library.py` still tripped Hermes'
+  scanner (it reads `.py`, tests included). Rule: a Python file writes such a character as an escape (`"\ufeff"`), and
+  `tests/test_install_scan.py` fails on a literal in any file under the repo root with an extension the scanner reads
+  (`SCANNABLE_EXTENSIONS`: Python including the root `__init__.py` and `tools/`, docs, JSON, shell, fixtures), minus
+  the scanner's excluded directories. A file that must hold one on purpose (a fixture) would be named as an exception
+  in that test, with its reason.
+- **DOCTOR-STUB (2026-11-24) — the doctor judges the cron stub by what it runs, not by the install that asks (issue
+  #7).** `cron.checks` compared the stub with `stub_text(src, home)` for the caller's `src`; from a `uv tool` CLI that
+  is site-packages, so a correct stub (naming the plugin's `src`) read "out of date" on one face and ok on the other.
+  Rule: `cron.stub_problem` reads the `SRC` out of the stub, requires the file to equal what setup writes for that
+  `src` and this profile, and requires `<SRC>/journal/cli.py` to exist; the asking install's own path no longer
+  matters. Not decided: whether doctor should also warn when the stub's `src` is a different *version* than the
+  running CLI; the `same version as tick` row already does that.
+  Accepted trade: a stub whose `SRC` still exists with `journal/cli.py` reads ok even if it is no longer the install
+  the profile uses; version skew between the two is covered by the `same version as tick` row, not by this one.
+
+- **CATCH-UP-LETTER (2026-11-24) — one message after an outage, in place of late replies (#42, the owner's decision 1
+  of 2026-11-15, its last open item).** On main after OUTAGES and STALE-COUNT, an outage left two things for the chat:
+  the catch-up (`recovery.py`: one message to his chat messages that got only Hermes' failure line) and, once the
+  model was back, the annotation replies to every entry he wrote meanwhile, paced and up to 24 h late, one by one. A
+  prompt reply in the chat is both (a failed turn and an entry), so the same words could be answered twice, late. The
+  owner: "I was away, I read your letters": one message, and the notes still go into the files.
+  - **Built on the catch-up, not beside it.** One `recovery` record per outage still: a waiting chat catch-up takes in
+    the entries (`_attach`), and with no unanswered chat message the entries get a record of their own
+    (`outage-<UTC minute of down_since>`). A record is tied to the breaker's outage by `outage_down_since`, so it is
+    made once (idempotent across ticks and restarts: the record is the ledger's, and a record of that outage that
+    ended, sent or not, stops a second); an entries-only letter sets `last_row` to the newest chat row read, so the
+    chat scan never makes a second message for the same rows. The breaker having been open is the outage's evidence
+    (`outage_seen`), as OUTAGES' catch-up already treats a deferral the probe confirmed.
+  - **Which entries.** The breaker's outage (`outage.span`: `down_since` to the `answered_at` of the model that came
+    back; open: to now) when it lasted `recovery.letter_min_minutes` (60) or more; the prompts with his words from
+    `annotate_after_minutes` before it began (their notes fell due inside it) to its end whose reply is still owed and
+    would be annotated; not a program phase (a run has its own flow: its reflect phases, its own summaries). With the
+    breaker off nothing is known across ticks, so nothing changes. With `telegram.annotation_replies` off there are no
+    replies to replace, so no entries (the chat catch-up is unchanged).
+  - **When: at once, the first tick a model answers** (subject to the companion's turn lease and `/x`), **not after
+    the paced annotations.** Chosen because the owner put it as "when the model comes back", because the letter reads
+    his words in the entries rather than her notes (so it depends on no model step but its own), and because waiting
+    for every held annotation (two a tick) would hold the replies longer and need a "done" rule for work that may
+    defer for 7 days. The cost: the letter cannot lean on her considered notes; they are still written and are in the
+    entries. From the moment a model answers (the breaker's `last.answered_at`), `tick.reply_annotations` holds those
+    replies (`recovery.held`), before the record exists, because the tick's annotate step (which usually closes the
+    breaker) and reply step run before the recover step.
+  - **The floor: no letter, never a fixed line.** No model: it waits (deferred as before) and the replies stay held,
+    so nothing late goes; past `max_age_hours` it is noted and they are released, already stale. Three bad answers or
+    six refused sends, or none sent `letter_deadline_minutes` after a model came back (on review, below): the mirrored
+    note, and the replies are released to the old path (paced, dropped once stale, counted for her by STALE-COUNT). **Chosen over** a plain fixed line ("I was away; my notes are in the entries"):
+    code would be speaking in her voice and claiming she read something, which the model alone may write; and her
+    replies are her real words, which the old path still delivers when they are not stale.
+  - **Checked like the catch-up.** `validate.check_catchup`: short prose, no failure text, no technical account, and
+    every quote among his words it was shown (his messages, his lines of the conversation, his words in the entries:
+    `entries.his_text`, never her notes, folded replies or the opener). No citation rule: like the catch-up, the
+    message is prose to him, not a sourced opener; "uncited claims" are held off by the request (only what is given,
+    nothing invented) and by quotes being checked.
+  - **Privacy.** The whole message waits while a bare `/x` window is open now or the privacy pass cannot run (fail
+    closed; `privacy.view`, as program phases do): his catch-up is not a prompt send and ends no window, but it would
+    land in a private conversation. Its material holds nothing off the record: chat rows are those `scan` keeps
+    (`conversations.row_is_off` skips private ones), and entry words are his blocks, which capture writes only on the
+    record. Tested with an outage spanning an `/x` window, a window open at recovery, and a pass that cannot run.
+    `channel.platform: none`: `recovery.enabled` is now false without a channel (it already needed a chat id), so
+    nothing is asked, written or sent, and the replies are skipped `no chat` as before.
+  - **Product choices left to the owner** (the conservative pick taken, each a setting): a short outage (under 60
+    minutes) keeps the replies, barely late (`recovery.letter_min_minutes`); the letter can be switched off
+    (`recovery.letter: false`: the old behaviour); its length is the catch-up's (about 900 characters asked, 1,500 the
+    hard limit), in one message, talking about what he wrote as a whole rather than entry by entry; day reflections
+    and week reviews held by an outage are not folded into it (they are analyses, not replies, and keep OUTAGES' pace
+    and stale rule). Shown to her: the mirrored message says it was sent after reconnecting and is about his messages
+    and the N entries; covered replies are marked `skipped: "letter"`, which STALE-COUNT does not count (they were not
+    lost: the letter went in their place).
+  - **Tests.** `tests/test_catchup_letter.py`: the letter in place of the late replies and a later annotation not
+    sent; one per outage across ticks and processes; entries alone; one message with the chat catch-up; answered live
+    since (the entries stay); a quote of her note refused; the floor (bad answers release the replies; no model keeps
+    them held); a short outage, the setting off and the breaker off change nothing; an `/x` window inside the outage,
+    one open at recovery, and a privacy pass that cannot run; `channel.platform: none`. **Tests changed on purpose:**
+    `test_outage_breaker.py`'s `ConfigTest` lists the three new defaults. `test_recovery.py` passes unchanged (the
+    messages-only request is byte for byte the old one).
+  - **On review (2026-11-25, an independent Opus pass on f738750).** The design held (no reply goes out twice, nothing
+    off the record reaches the letter, her voice only through checked model text); these were changed:
+    - **A deadline** (`recovery.letter_deadline_minutes`, 120). Held replies had none: with a letter waiting and the
+      sessions database or the privacy pass unreadable, `run` stopped at the scan every tick and the replies stayed
+      held (still at +200 h in the probe); and a letter request that kept timing out while other steps' models
+      answered was deferred every 30 minutes with no attempt counted, until every reply was stale (92 asks in 46 h,
+      then no letter and no replies). Now, 120 minutes after a model came back (the breaker's `answered_at`; a later
+      outage pauses it, since that one will be taken in), the record is noted, checked before the scan so an unreadable
+      chat cannot block it, and `held` lets the replies go from that moment by itself; past it no letter is begun.
+      Two hours is well under `stale_hours` (24), so released replies still go. **Cost, named:** the note ends the
+      whole record, so in that rare case his unanswered chat messages in it get the mirrored note, not a reply, where
+      on main a chat catch-up alone could keep trying for up to `max_age_hours`.
+    - **`/x` again just before the send.** The check ran before the model call (up to 150 s); a window opened
+      meanwhile was missed. It runs again after the text is checked; a window then (one that began after the tick's
+      `now` counts as open) keeps the text for the next tick's resend.
+    - **Rollback without a ledger edit.** A record of entries alone, or one whose messages were answered live, has no
+      `messages` key (never `[]`): the older `run` reads `waiting.get("messages", [{}])[0]` and raised IndexError on
+      `[]` every tick (OPS-NOTICE would have filed `step_failing` after six). `RollbackTest` runs the older module
+      (from git history; skipped in a shallow clone, where the shape tests still run).
+    - **Her note says what is true.** "The replies go to the chat as usual" only for replies released and not stale;
+      otherwise how many go, or that they are too late and stay in the entries.
+    - **Two outages close together make one letter.** A record of an earlier outage not yet written takes in a later
+      one (its earliest start, the later end, the covered prompts taken again over the whole span), instead of two
+      letters minutes apart.
+    - **Kept as before, said plainly:** an outage under `letter_min_minutes`, `recovery.letter: false`, or the breaker
+      off keeps main's behaviour, which can answer one prompt reply twice (the chat catch-up, as a failed turn, and its
+      annotation reply). Accepted as the cost of a short outage's replies staying barely late.
+    - **Known limit, recorded rather than fixed:** words he adds to a covered prompt after the letter went but before
+      it is annotated get no reply of their own (it is already `skipped: "letter"`). Not re-opened because the reply
+      would carry her notes on the whole entry, answering again what the letter answered (the double answer this
+      package removes); words he adds in the chat after she is back are answered by her live turn anyway, so only
+      words added on a face are affected, and her notes on them are still written into the entry.
+    - Tests added: a quote of entry words that were never chat messages; a pass closed for the scan alone and one
+      closed at the send alone; an `/x` window in the outage with entry words written on a face; a window opened while
+      the letter was written; six refused sends; the deadline with the request failing, with the chat unreadable, and
+      with no record made; a note with stale replies; two outages merged; the rollback shape. Each was run with its fix
+      reverted and failed.
+  - **On re-review (2026-11-25, an independent Opus pass on e5100e3).** Nothing doubles, nothing leaks, rollback is
+    safe; the deadline's clock was changed:
+    - **A chat-only catch-up has no deadline again.** `_attach` ties a waiting chat catch-up to the outage even when it
+      takes in no entry (`prompts: []`), and the deadline then ended it at 120 minutes, where main kept trying for up
+      to `max_age_hours`. The deadline is there only to let held replies go, so `_overdue` is false for a record
+      holding none; and past the deadline such a record takes no entries in (it stays a chat catch-up).
+    - **Only a later outage the letter takes in moves the clock.** `_back` moved it for any later outage, including
+      one shorter than `letter_min_minutes` that `_attach` never takes in; the letter's own failed request can trip
+      the breaker for minutes, so a flaky provider held the replies until stale (still waiting 23 h after the model
+      came back, in the probe). Now only a later outage of `letter_min_minutes` or more (so far, while it lasts)
+      moves it. **And a total hold cap, both:** the record keeps `first_back_at` (the first time a model came back
+      for it, never moved), and `hold_cap` = min(3 × `letter_deadline_minutes`, `stale_hours` − 1 h) (6 h by default)
+      ends it whatever moved or paused the clock since, so the replies it lets go are always still sendable. Both
+      rather than one: the first keeps the usual case at the 2 h deadline; the cap bounds what no rule foresees
+      (long outages recurring, a window that never reads as closed).
+    - **The clock stops while he is off the record** (the orchestrator's decision). A bare `/x` window open after
+      she was back held the letter (rightly), but the deadline ran on, so the record was noted and the replies went
+      in the middle of his off-the-record conversation. Now `_off_record`, for a letter holding replies, keeps the
+      windows the privacy pass sees on the record (`off_record`: `[since, until]`, `until` null while open; one that
+      ended is closed at its last activity plus the quiet gap, or a prompt send), and the deadline does not count
+      the time inside them. A pass that cannot run keeps nothing, so an unreadable chat still lets the replies go at
+      the deadline (the first review's point); the hold cap applies in every case, so a window cannot hold them
+      forever. **Cost, named:** a window seen open and never seen again (the chat unreadable from then) pauses the
+      clock until the cap (6 h), not 2 h.
+    - **An entries-only letter's rows stop below a turn still running.** Its `last_row` was the newest row read,
+      which can be his message whose live turn has not ended (`scan`'s `pending`); had that turn then failed, the
+      chat catch-up (scanning after `last_row`) would not see it. Now, when pending, `last_row` stops below the first
+      of his unanswered messages.
+    - Tests (`ClockTest`): a chat-only catch-up past 120 minutes, then sent; a 5-minute outage at 110 minutes does
+      not move the deadline; 60-minute outages recurring every ~3 h are released within the cap; a 2.5 h `/x`
+      conversation after she is back releases nothing and sends nothing, and the letter goes once it closes; a turn
+      running when an entries-only letter goes, then failing, gets the chat catch-up. Each was run with its fix
+      reverted (the hold cap and the short-outage rule separately) and failed.
+
+- **PRIV4 (2026-11-24) — an old compaction copy and a queued bare `/x` (#4, #5).** Two holes the BACKLOG-PRIVACY
+  entries above left open; both fixes only make rows private, never the reverse.
+  - **A copy whose original the view did not read is answered from a slice around the original (#4).** A
+    compaction copy is private when its original is, and an original older than the view's recompute was answered
+    only by its saved id, which ages out at `KEEP_DAYS` (400). A copy of a private row older than that, with no mark
+    of its own (a message steered in inside a bare-`/x` window, her reply there), read as public to the outage
+    catch-up, the pack and annotation alignment. Option (a) of the issue is taken, bounded: when a view holds a copy
+    whose original it did not read and no saved answer names private, `_originals` reads each such original by its
+    id (originals a few ids apart in one read) and runs the pass over a slice from `RECOMPUTE` before it (a window
+    or turn begun in those hours; a saved window still open there takes it back to that window's start) to
+    `RECOMPUTE` after it (a row he sent before it but that was queued is stored after it), originals whose slices
+    meet sharing one; what a slice finds private is added to the view, nothing is taken from it. The hook's records
+    it needs are kept for good since BACKLOG-PRIVACY. Option (b) (keep saved private ids for good) was not taken: it
+    grows with every private row and is still only a floor.
+    A slice cannot see a window begun before it and kept open into it (his messages less than `quiet_minutes`
+    apart, no prompt send), and once the saved windows have aged out nothing records one (the re-review of this
+    section reproduced the leak, on main too). So the pass runs over each slice a second time with a window opened
+    at the slice's start, the widest one that could be open there; an original private in that run but public in
+    the real one could be covered by an earlier window, and its copies are answered private (its own id is not, so
+    `update` never saves the old row as private on a guess). No read is added. The limit, and its price: a public
+    copy reads private when the `RECOMPUTE` before its original had no quiet gap and no prompt send, and no saved
+    window answers for it: the readers of raw rows (the catch-up, the pack, alignment) then leave that copy out.
+    The second run costs no read, only the pass again over rows already in memory: re-run on the benchmark below
+    (single runs on a loaded host, so noisy), a view holding copies took 167 / 706 ms on main, 335 / 676 ms before
+    the second run and 168 / 599 ms with it (60 days and 20,000 rows / 180 days and 60,000). The tick's log counts
+    those originals.
+    Cost: a view that holds such a copy reads, besides its own hours, each original by id and one slice of about
+    four days per group of originals, on each uncached call (the gateway's on each of his messages and each
+    journal-writing tool call included) until the copy is older than the view. That is the common case, a copy of a
+    public row, and Hermes' compressor can carry a conversation's first exchange, so the original can be as old as
+    the conversation: the slice bounds it. Measured on a synthetic database with Hermes' indexes
+    (`tests/test_privacy_retake_cost.py`, an uncached view): 60 days and 20,000 rows, 240 ms on main, 375 ms here
+    (2.4 s for the first version of this fix, which re-took the whole view from the oldest original); 180 days and
+    60,000 rows, 620 ms on main, 675 ms here (8 s before). A copy whose original is saved private costs nothing more.
+    The tick logs each re-take (`privacy: answered N compaction-copy original(s) …`, counts only, with `; the
+    copies of U read private …` when the second run decided any). An original that can't be read by its id, is
+    read as newer than the view's start (two reads that disagree) or is missing from its slice closes that view
+    (everything private) until the next read; no read steps back again. Each bound is pinned by a test that fails
+    when it is moved (`SliceBoundsTest`, `SliceReadsTest`): the lookback, the look-ahead, the saved-window start,
+    the two closing reads and the second run.
+  - **A bare `/x` stored as a row also opens its window at its own time (#5).** The pass opened a busy-path bare
+    `/x`'s window at the stored-order clock (the latest time seen), so a message he sent after the `/x` but stored
+    before it was read before any window existed and was public. The pass now gathers the own times of those rows
+    before the walk and adds them to the hook's starts (`_busy_starts`), as the issue proposed; the walk still opens
+    one where it reaches the row, as before. For a row stored in order the two are the same moment, so nothing
+    changes there. The window rule then reaches her rows too: a `/x` he sent at 10:01, queued during her turn
+    and stored after her 10:03 answer to his public 10:00 question, makes that answer private (the window is open from
+    10:01; more private, as the rule says, and pinned by a test). Whether Hermes can store the two in that order was not checked on a live gateway (the issue's
+    open question): the fix holds either way and costs nothing when it cannot.
+  - Not done here: #10 (a captionless photo that ends a window takes her next public reply off the record) and #11
+    (compacting and dropping the `/x` records) trade privacy for something else and wait for the owner.
+
+**X-FLOOR, on re-review (2026-11-25).** `capture.opt_out` reads past every leading `/j` (`/j /j /x …` too), so the
+gate strips as deep as the floor and a doubled `/j` before `/x` keeps nothing, a photo or voice note included. The
+writer's and the sweep's per-message catch of `OffRecord` is a backstop: it drops that message from their own output
+and moves on, but records nothing for the other readers (with the gate and floor agreeing it is not reached by any
+input found). A label the floor refuses answers 422 `off-the-record`, as the route's own refusal does.
+
+- **PLATFORM-FIELDS (2026-11-24) — release 1 of 2: the platform-named fields are read under their neutral names too
+  (issue #50, the owner's choice of 2026-11-24: rename over two releases).** AUDIT-LEFTOVERS left the rename for the
+  owner; he chose option (b). Release 1 changes what is *read* and nothing on disk: every writer still writes the old
+  name. Release 2 (PLATFORM-FIELDS-R2) writes the new one once no reader is old.
+  - **The names.** A reflection's or week review's send record (`message_id`, `sent_at`, `attempts`, `error`,
+    `skipped`, `skipped_at`, `silent`, `mirrored`): `telegram` → **`chat`**. The source of his recent chat messages:
+    `telegram_history` → **`chat_history`**. Checked against the code: nothing keyed a ledger record or a source by
+    `chat` or `chat_history` before. (`chat` is also a citation kind in `validate`/`channel.cite`, a field of
+    `standing`'s result and a key in the web's capability list; none of them is a ledger record, so there is no
+    collision on the record a reader looks in.) The ledger's other fields are not platform-named: AUDIT-LEFTOVERS'
+    "twenty sites" were all this one record, on reflections (a prompt's send is the flat `message_id`/`sent_at`/`chat_id`
+    of its own record, and an annotation reply's is `annotation_reply`). The `telegram` *config section* (`chat_id`,
+    `token_*`, `annotation_replies`) holds settings of the Telegram adapter, which are Telegram's; it stays.
+  - **One reader, one writer.** `ledger.send_of(rec)` reads the record's send (`chat` when it holds one, else
+    `telegram`, else `{}`; it never makes a key by looking) and `ledger.send_slot(rec)` gives the dict to change (the
+    one `send_of` reads, else a new `telegram`), so a record never holds half a send under each name, and release 2
+    is one constant. Every reader (`standing`, `context`, `status`, `conversations`, `outage`, `reflect`) and every
+    writer (`reflect`'s send, skip and stale marks, `mirror._mark`, which takes the key a queued mirror carries,
+    from either release) goes through them; `tests/test_platform_fields.py` fences the old spelling out of the rest of
+    `src/`.
+  - **The source.** `Config.source(name)` treats `telegram_history` and `chat_history` as one source
+    (`config.SOURCE_ALIASES`): the settings under the old name (defaults included), the new name's over them,
+    whichever is asked for, so `chat_history: {enabled: false}` turns it off for every reader. The default stays under
+    `telegram_history`, and the doctor row, the plugin settings and the docs keep the old name for now. No warning on
+    either name yet.
+  - **What release 1 does not do for a deployment's own config.** A process on older code ignores `chat_history`, so
+    a deployment keeps `telegram_history` in its overlay until release 2's precondition holds.
+  - **Proof the second release is safe.** `tests/test_platform_fields.py` runs every reader on a ledger holding
+    each state of a send record (sent, skipped as no chat, skipped as stale, owed), then with every `telegram`
+    renamed to `chat`, and the readings are equal; `reflect.send` over a reflection sent under `chat` sends nothing; a
+    skip lands in the record's own `chat` dict; the mirror marks either name. A mutation (the readers' list cut to the
+    old name) fails seven of them.
+  - **Also changed.** `context.py` kept a local cache under the key `"telegram"`
+    for the quote verifier's chat text; renamed `"chat"` (no persisted name).
+
+- **TICK-LOCK-YIELD (2026-11-24) — the tick lets a waiting send or program step go first, between steps (issue #45,
+  TICK-LOCK-WAIT's option (b), the owner's choice).** `ticklock.py` owns `tick.lock` now. A waiter (`journal send`,
+  `journal program …` through `programs.locked`, `journal sweep`, `journal backfill-conversations`) that finds the
+  lock busy holds `tick-wait.lock` shared while it blocks, and lets go of it once it has `tick.lock`. The scheduled
+  tick asks at safe points (`ticklock.pause`) whether that flag is held (an exclusive try without blocking), and if so
+  lets go of `tick.lock`, waits for the flag exclusive (every waiter has had the lock: `flock` is not fair, so without
+  this wait the tick could take the lock straight back) and then for `tick.lock` behind the last waiter, and goes on
+  with the next step. No busy-poll: a waiter sleeps in `flock`; the tick asks only at its safe points. A third lock,
+  `tick-run.lock`, held by a scheduled tick for its whole run, makes a tick that starts while another is yielded skip
+  its round, as it skips behind a running tick: two ticks never interleave. All three are `flock`s, released by the
+  kernel when a process dies, so no marker goes stale. Sends and transitions keep waiting blocking; the scheduled tick
+  keeps not waiting.
+  **Continue, not end.** After a yield the tick takes the lock back and runs its remaining steps with the same `now`.
+  Ending would leave the rest (folds, replies, mirror, prune, the ops notice) five minutes late for nothing: each step
+  reads the ledger, runs, entries and the chat afresh when it starts, so what the waiter did is simply there. A tick's
+  `now` already lagged the clock by its model calls (minutes); a yield adds the waiter's time, and the later steps'
+  comparisons with `now` err to "not yet" (a settle, an expiry, an interrupt's time, a retry: all left to the next
+  tick), never to a double. **Where it yields** (`tick.YIELDS_BEFORE`): before `privacy`, `programs` and every step
+  from `fold` on; inside the steps that call a model once per item, between items (`annotate`, `process_images`,
+  `process_audio`, `reflect.run`), with no other lock held and nothing carried across items that a waiter writes (a
+  waiter never annotates, describes, transcribes or reflects; their per-item ledger writes find the record again;
+  `annotate` reads the entry after the yield; the image note checks its block again under the ledger lock). **Not**
+  before `send`: the tick's interrupts and practices go out together, a ritual due in that tick the newest message, as
+  before. Not before `sweep` or `conversations`: they read the chat right after the privacy pass and call no model.
+  **Ordering.** Every send is still made under `tick.lock`, one at a time, and every ledger record of a send or an
+  opening stamps the real time (`send_prompt`'s `sent_at`, `programs._open`, `_open_interrupts`), so the ledger's
+  order is the chat's and `capture.superseded` matches a reply to the prompt sent last
+  (`tests/test_tick_lock.py`: a `journal send` during the tick's opener goes after the tick's send and before its next
+  step; every send finds the lock held; ledger order equals chat order). **What it costs:** a waiter now waits for the
+  rest of one step, or one model call inside a step: at most one budget (the longest single call is a reflection,
+  480 s plus kill grace), no longer the sum. The head of the tick (`interrupts`, `send`) is one unit, so a waiter that
+  arrives during an opener waits for every opener due in that tick. `programs.step` makes its own model calls and is
+  not split. **Measured** (`tools/measure_tick_lock.py`, which now takes `--calls`): with three annotations due and a
+  3 s model call, a waiter arriving 0.2 s into the first waited 8.83 s on main and 2.80 s with this change (one
+  annotation: 2.83 s and 2.80 s, the rest of that call either way). **Mixed versions** during a deploy only lose the
+  yield, never the lock: an old waiter raises no flag (the tick does not yield to it, as before), an old tick ignores
+  the flag. `migrate` still takes `tick.lock` shared without raising the flag: it can slip into a tick's yield and copy
+  the state between two of the tick's steps, which is as consistent as between two ticks.
+  **A stream of waiters can keep the tick yielded:** while waiters keep overlapping, the flag is never free (Linux
+  `flock` does not favour a waiting exclusive request), so the tick stays yielded for as long as that lasts. Bounded in
+  practice by human-paced waiters (a `/next` or a Send each takes seconds).
+
+- **NOTES-JOURNAL-DAY (2026-11-25) — notes are filed by the journal day, and Today shows it (issue #82, part 2).**
+  The owner's call (issue #82): a 00:30 line belongs to last night, as a prompt answered then already did
+  (`slots.resolve`). One helper decides "which day" for every writer and reader: `config.journal_day(cfg, at)` (moved
+  from `slots.journal_day`, which now calls it, so `capture` can ask it without importing `slots`). It dates every
+  note: `capture.new_note_prompt` (the chat `/j`, the sweep's and the conversation writer's notes, `actions.note` for
+  the web app, the CLI and MCP) and the conversation writer's dry-run plan. The readers that key on the entry's date
+  (the day reflection's `entries_on`, `GET /days`, the Entries list, Insights) follow without change. Today followed
+  by decision, since otherwise the note just put down at 00:30 would not be in *Written today*: `today.collect`'s
+  `date`, `weekday`, practices, entries and reflection are the journal day's (`time` stays the clock's; on review the
+  block names both days then, below), the web's week strip ends on it, and the today block's day boundary
+  (`thread_started`) and its per-day count turn at `day_ends_at`. This changed one pinned behaviour on purpose:
+  `test_today.DayChangeTest` held that a chat running past midnight gets a new block naming the new date; it now holds
+  that this happens at `day_ends_at` (the block at 00:10 would have repeated Thursday). A week review's count of his
+  replies to a reflection reads the reply's journal day too (`reflect`, the day its note is filed under). **Not
+  changed:** the companion's own notes given a date (`capture.add_companion_note` keeps its caller's date; with none it
+  takes the journal day, on review below), program sessions and
+  their dates, `journal status`' slot list (`slots.day` on the calendar date, a CLI view), the tasks cache (due
+  today by the calendar), the conversation writer's time markers (a 00:30 line in last night's note is labelled
+  "Fri 16 Oct 00:30", as a late evening reply always was), the chat-thread boundaries (`conversations.quiet_minutes`
+  and prompt sends), and the stamps window check of `actions.entry_for` and serve's `at` (a block may not predate its
+  entry's date: a journal day is never earlier than the calendar date, so nothing new is refused). **Existing files
+  are not moved**: a note filed by the calendar date before this stays there (the owner: nothing merged or
+  rewritten). Tests: `tests/test_note_journal_day.py` (the boundary at 23:59, 00:00, 00:30, 03:59, 04:00, every way a
+  note is made, the readers agreeing at 00:30, Today turning at 04:00, an existing note left alone).
+  - **On review (2026-11-25, an independent Opus pass on b603ed0).** Changed:
+    - **The day reflection waits for the journal day to end (the owner's decision, 2026-11-25).** It fired as soon as
+      the evening entry was annotated (usually ~22:40), so a note put down at 00:30, filed under that day, reached no
+      day reflection. Now `reflect.due` writes no analysis of a period before its last journal day has ended
+      (`reflect.day_over`: `windows.day_ends_at` the next morning, 04:00 by default); from then the triggers are as
+      before (the closing entry annotated, else `fallback_time`, never an hour before the closing prompt), and the
+      fallback is never before the day's end (`reflect._fallback`), so with `day_ends_at` 05:00 and the fallback
+      04:00 it comes at 05:00. It reads all of the day's files, the after-midnight notes included; the candidates are
+      the journal day and the one before (so a day stays due for a full day after it ends). **The week review
+      follows** (its last day must end too: Monday 04:00 for a Sunday week), our call on the same reasoning: the week's
+      Sunday notes after midnight and Sunday's own day reflection are then in it (both are written in the same tick
+      at 04:00, the day first, `recovery.catchup_per_tick` 2). **Sent silently**, both, whichever way they were
+      triggered: they now come at night, and a loud message at 04:00 would wake him (before, only the fallback's was
+      silent). Checked against the rules that read the reflection's time: the **stale rule** (OUTAGES/STALE-COUNT:
+      not sent more than `recovery.stale_hours` after its time) counts from `_fallback`, so it moves with the day's
+      end; **OPS-NOTICE `model_floor`** counts a reflection's `written_at` as a model success: it now comes at ~04:00
+      instead of ~22:40, which only moves when the evening's floors are reset (no new incident, none lost); the
+      **catch-up letter** never folds analyses in and is unchanged; the **morning ritual** (06:00) comes after the
+      reflection: its opener's pack and the today block read that reflection as they did (it was written the night
+      before then too), the mirror puts the reflection into her session before the morning prompt, and a thread's
+      boundaries are prompt sends, so nothing is folded into the morning's thread. **One collision, fixed:** with the
+      morning prompt open, his reply to the reflection (a reply to its message) went to the open prompt by the
+      next-message rule and became his morning answer. Now a direct reply to a day reflection or week review answers
+      no prompt on any path: the hook (`capture.match`, by the message it replies to:
+      `ledger.analysis_by_message_id`), the sweep and the conversation writer's sweep-place filing (by the quote:
+      `sweep.quotes_analysis`, the writer's `answers_ours` test, now one helper `sweep.analysis_sends`); the writer
+      files it as a reply to the reflection (an auto note carrying its id, which the next reflection reads). A typed
+      message, not a reply, still answers the open morning prompt. A reply to an annotation reply while another prompt
+      is open is the same shape and is **not changed here** (pre-existing; it is not made more common by this).
+    - **Her note with no date follows the journal day** (`capture.add_companion_note`: `journal_day`, not the
+      calendar date): at 00:30 it joins his note of last night instead of starting `<today>-note.md`.
+    - **The today block names both days** between midnight and `day_ends_at`: "journal day Thu 15 Oct 2026 · now Fri
+      00:35 IST", not "today — Thu 15 Oct 2026, 00:35" on a Friday (`today.header_of`; `collect` adds
+      `calendar_date`, the clock's date, so `GET /today` gains it). **The tasks stay keyed to the calendar date**: a
+      task is due by the calendar, the tick caches the list by it, and at 00:35 Friday Friday's tasks are the ones due;
+      the line then says so ("tasks due Fri"). The web app's Today is unchanged by this (no web change in this PR):
+      its *Due today* shows the calendar date's tasks under the journal day's date for those hours.
+    - **serve's date ranges default to the journal day** (`api._range`'s `to`), as Today and the week strip do.
+    Tests: `tests/test_day_end_reflection.py` (an annotated evening waits for 04:00 and reads a 00:30 note; silent;
+    a later `day_ends_at`; a fallback earlier than the day's end; the stale rule from the day's end; the week review
+    waiting for Monday; a reply to the reflection not taken by the open morning prompt on the hook and the sweep);
+    `tests/test_note_journal_day.py` (her note at 00:30 and 04:00, the header and tasks line after midnight, the
+    range default). **Tests changed on purpose:** the reflection tests that wrote the day reflection or week review
+    the evening its closing entry was annotated now run at or after 04:00 the next day, and those asserting a loud
+    send now assert a silent one; `test_practices_engine`'s doctor row reads "once the day has ended, …"; the pinned
+    `today.json` fixtures gain `calendar_date`.
+- **DAY-VIEW (2026-11-25) — a day as one log, read from the files as they are (issue #82, part 1).** The owner's
+  call: storage stays (separate files, no format change, nothing merged); the web app shows a day as one log instead.
+  `daylog.day(cfg, date)` reads every entry the Entries list shows under that date (`document.all_entries`, so a hand
+  file named like an entry too) and returns each block (`document.blocks_of`, his words, his conversation messages, her
+  replies) as a line with its entry's stem and block key, in time order; `GET /api/v1/days/{date}` serves it. **Times:**
+  a words heading carries a time only, and a conversation marker or her reply carries a date only when it fell on
+  another day than the entry's. A block whose time matches a capture the ledger still has for the entry (same local
+  hour and minute, each used once in order; the words' captures for the words, the `conversation` ones for the
+  conversation) takes that capture's day, so an *Add* days later or backdated is placed when it was written.
+  Otherwise the words section and the conversation are each walked in file order, apart (an *Add* appends to the
+  words after a conversation may have begun, and must not push the conversation to the next day), from the entry's
+  start day: the day of its first capture while the ledger has it, else its date; a dated marker sets the day; an
+  hour earlier than the one before means the next day. With no ledger record, an entry whose first time is before
+  `windows.day_ends_at` is the night after its date (an evening answered at 00:30). **Known limit** (a `shortcut:` in
+  `daylog.py`): once the ledger has pruned an entry (weeks), file order alone places it, so a note filed by the
+  calendar date at 00:30 before notes followed the journal day (NOTES-JOURNAL-DAY) is placed a day late, a block
+  added days later reads as the entry's day, and a backdated one earlier than the block before it as the next day;
+  the files and the Entries list are right. A line on another calendar day than the page's (his or hers) shows its
+  weekday beside the hour. **Her words** are lines of their own
+  (`kind: "hers"`), folded in the page and never mixed into his; the route reads only entry files and the ledger, and
+  entries never hold off-the-record words. **Not done:** her margin notes and readings (the entry shows them), a day
+  picker of its own (the Entries calendar and the numerals lead in), the week strip's days (they still filter the
+  Entries list), playing a recording in the log (its hour opens the entry, where the player is). A new part,
+  `ui/DayLog` (`LogEntry`, `LogLine`, `LogReplies`), is drawn on `/design`.
+- **TODAY-QUICK-J (2026-11-25) — a line put down from Today is a `/j` note (issue #82, part 3).** The owner's call:
+  `/j` is the one gesture (no `/log`). Today's box therefore makes nothing new: `POST /entries` with the text and no
+  practice, which is `actions.note`, the same call the write room's *A note* and the chat's `/j` reach (a note of its
+  own, stamped now). It is one line to start with (Enter submits) because longer pieces belong to the write room; **on
+  review (2026-11-25)** it became a one-row `<textarea>` rather than an `<input>`: an input drops the newlines of a
+  pasted paragraph, which changed his words without a word. Shift+Enter adds a line, a multi-line paste keeps its
+  lines, and the box grows with them (up to six rows), so what is sent is what he sees; Enter ending an IME
+  composition is the composition's. A 413 (too long) is treated as a 422: kept in the box with the server's plain
+  reason and no Retry, since sending the same words again would fail the same way. It runs on the composer's own rules (`useCompose`, unchanged): the draft
+  kept in the tab under its own key, a retry the same write (`client_id`), the offline line, a 422 refusal (`/x`, an
+  engine line, the placeholder) kept in the box with no Retry. The button is a quiet secondary (*Put down*), not the
+  lamp: Today's lamp is *Write now* on her prompts. Not a new `ui/` part: it is a `TextField`-styled ruled line and a
+  `Button`, both drawn on `/design`; it lives in `components/` as `Composer` does.
+
+- **CHAT-1 (2026-11-25) — the chat face's first step: the tick's send, fold and annotation replies move into
+  `journal/chat/` (issue #43, step 1 of its order).** A pure move. `journal/chat/send.py`: `send_prompt`,
+  `count_send_failure`, `_attach` / `ATTACHED`, `_archive_sent` / `SENT_FIELDS`, `prune_sent`, `SEND_ATTEMPTS`,
+  `EARLIER_OPENERS`, `SendFailed`. `journal/chat/fold.py`: `fold`, `_fold_edit`, `_fold_owed_again`,
+  `_folds_due_again`, `FOLD_*`. `journal/chat/replies.py`: `reply_annotations` and its helpers, `REPLY_ATTEMPTS`, and
+  `_newest_words` (which the tick's `annotate` also reads, through its import). `Alert` moves to `journal/alert.py`
+  so the chat face raises it without importing the tick (`SendFailed` is still an `Alert`, and `tick.Alert` is the same
+  class). **Proven unchanged:** an AST comparison of every top-level definition of the old `tick.py` with its new home
+  finds each one byte for byte; the full suite collects the same 2716 tests as main and passes; the goldens and
+  `gen_builtins.py --check` are untouched; the fences (`test_purity`, the serve and MCP fences, `test_route_opens`'
+  pinned module set) pass unchanged; the gateway loads the same modules at import.
+  - **The old names stay.** `tick` imports every moved name (the same objects), and the callers (`programs`, `ops`,
+    `cli`) still reach them through `tick`, so a test's patch of `tick.send_prompt` or `tick.fold` still reaches every
+    caller, and the tick's `run` still calls its steps through its own names (`tick.fold` patched still skips the
+    fold). Moving the callers to `chat` is left for when the operation they call changes (CHAT-2).
+  - **One test edit beyond imports, named here:** ten places in seven test files patched `tick.datetime` with a clock,
+    which `send_prompt` read for `sent_at` and `sent_at_local`. `send_prompt` now reads `chat.send`'s `datetime`, so
+    each of them patches that module with the same clock too (`test_tick_lock` binds one stepping clock to both, so
+    the order of `sent_at` across the two modules is the one clock's, as before). No assertion changed. The other
+    choice, `send_prompt` reading the tick's clock, would have tied the chat face back to the tick.
+  - **Kept as is:** the steps of `tick.run`, their order, `YIELDS_BEFORE` and every lock; `mirror.py` and
+    `recovery.py`, already modules of their own, stay where they are (moving them into `chat/` changes no seam), and
+    the readers (`sweep`, `conversations`) move last, as #43 orders.
+
+- **CHAT-2 (2026-11-25) — `chat.deliver`: one send operation for every message the engine sends on its own (issue
+  #43, step 2 of its order).** `deliver(cfg, html, log, *, record, to=None, chat=None, catch=(ChannelError,),
+  fallback=None, **keywords)` sends, hands the outcome (`Delivery`: `message_id`, `error`, the channel) to the
+  caller's `record`, and mirrors the `Mirror` that `record` returns (none: nothing is told). Converted, one commit
+  each: prompts (`send_prompt`, whose plain-opener retry is `deliver`'s `fallback` and which still catches every
+  exception), annotation replies (still catching `ValueError` too), reflections and week reviews, the catch-up letter,
+  and program session summaries.
+  - **Behaviour kept exactly, and how it was checked.** Each caller's account moved, unchanged in order and content,
+    into a `record` function beside it (`send._account`, `replies._reply_account`, `reflect._sent_account`,
+    `recovery._sent_account`, `programs._summary_account`). The full suite passes with no existing test edited;
+    `tests/test_chat_deliver.py` adds `deliver`'s own contract and, per kind, one test that the send is one `deliver`
+    call with the keywords it always sent, the ledger fields, log lines and mirror row as before, and its failure
+    path. Goldens and fences unchanged.
+  - **What stays with the callers, on purpose:** whether anything is owed (`channel.platform: none`, `/x` and the
+    privacy pass, `outage.chat_room` pacing, staleness, the catch-up letter's hold, TICK-LOCK-YIELD's yield points),
+    and each kind's texts and ledger shape. `deliver` decides none of them, so moving a send onto it changes no rule;
+    a kind's account is still its own (a prompt record, `annotation_reply`, a reflection's send slot through
+    `ledger.send_slot`, a `recovery` record, a run's session).
+  - **Nothing sent, still counted:** a reflection whose file is gone and an entry with no annotations count an
+    attempt through the same `record` with no send (`Delivery(error=...)`), as before.
+  - **A summary counts as sent when the send raised nothing,** whatever id came back, as before (its `record` reads
+    `error`, not `message_id`); the others read `message_id`, as they did.
+  - **Not converted here:** a program's short notes (`programs._say_about`) and the earlier parts of a phase split
+    over the platform's length limit (`programs._deliver`) send directly as before; they are outside this step's five
+    kinds. They can move onto `deliver` when margin notes (#31) shape what a chat message is. "What a reply answers"
+    is left for #31.
+
+- **MARGIN-FORMAT (2026-11-25; issue #31, its first step) — the entry format margin notes stand on: a stable key on
+  every block of his, and a margin note as one record at the end of her annotations section.** *A change to the entry
+  format.* The owner's answers of 2026-11-16 set the shape: margin notes are the annotations grown up, not a feature
+  beside them; a note, its thread and its state are **one record in the entry**, which the web app and the chat both
+  show and act on; the per-entry analysis stays in the entry, shown with it; old entries are not migrated. His
+  decisions of 2026-11-25 on the review of #92 place the key and settle whose words the margin holds (below). This
+  step is the format and its readers only: **nothing in the engine writes a note yet** (MARGIN-NOTES does).
+
+  ```markdown
+  ## Sam
+
+  ### 09:12 IST · text
+  %% journal block:b3f9a2c10 %%
+
+  The sea was loud.
+
+  ## Ada's annotations
+
+  - He comes back to the sea twice; the second time it is quiet.
+
+  ### Margin notes
+
+  %% journal:margin %%
+
+  %% journal note:n4c1e9a07 at:2026-11-25T09:14:00+05:30 state:open on:block:b3f9a2c10 %%
+  > [!note] Ada · 09:14 · on 09:12
+  > Which part of the quiet stayed with you?
+
+  %% journal his:web-9b21 %%
+  **09:20** — The gull, mostly.
+
+  %% journal her:n4c1e9a07-2 %%
+  > [!note]- Ada · 09:21
+  > The late ones always sound surprised.
+  ```
+
+  - **Block keys, under the heading (the owner, 2026-11-25).** `entries.record_reply`, the one writer of his words
+    section, puts `%% journal block:<id> %%` as the **first line under each block's heading**, in the same write as
+    the block (append-only holds: nothing is added to a block later). Under the heading, so the key travels with its
+    own section when he drags or cuts sections in Obsidian; a line above the heading would stay behind with the block
+    before. A program's `phase:N` / `interrupt:N` line stays above the heading, where it always was, and so do the
+    conversation's `his:` / `her:` lines: keys that sit above stay as they are. **The order under a heading is the
+    block's key, then PARAGRAPH-TIMES' `%% journal times:… %%` line** (#74, not merged when this was written: when it
+    lands, its writer puts the times line after the key, and its reader takes the lines under the heading through
+    `entries.head_lines_end`). Every reader takes those lines in either order and either alone: the document
+    (`entries.block_key_under`, and the edit cut starts after them), the audio fill (`entries._recording_block`), the
+    pictures a photo block opens with, and the program answers (`_answer_blocks` drops engine lines). `<id>` is `b`
+    and eight hex digits of a hash of the capture's time, source and words (`entries.new_block_key`): one capture
+    always gets the same key, so the goldens stay byte for byte (they gained the line: `tests/golden/*.entry.md`,
+    regenerated when the key moved under the heading), and `-2`, `-3` … when the file already holds one. The capture
+    record in the ledger keeps the key (`captures[].block_key`), so a later step can map a chat message to its block
+    (MARGIN-CHAT). A block of his in `## Conversation` already has a stable key (`his:<message id>`). The key
+    survives appends, the web app's Edit (it is outside the words the edit replaces), the times line and an edit in a
+    notes app that leaves the hidden line where it is; Delete takes it with the block (it is inside the block's own
+    lines). A block found under the summary (old code appended it there) goes back before the next block's own lines,
+    which start at its answer key, so every block keeps its own key (`entries._place_block`,
+    `tests/test_margin_format.py`, `StrayBlockTest`). The document gives each block of his an `anchor` (`block:<id>`,
+    `his:<id>`, or null for a block written before keys, words above the first heading and unmarked conversation
+    text); `key` (`words:N` …) is unchanged, so no client changes. **A duplicated block key** (he copies a block with
+    its key line in his notes app): a note names the first block in the file with it; the later copy has no anchor.
+  - **Where notes live: the annotations section, after her analysis, under `### Margin notes` and its hidden line
+    `%% journal:margin %%`.** Inside her section, so an older reader reads the whole margin as hers (the safe way to
+    be wrong), and *grown up* in the file as the owner put it, not a section beside it. The hidden line tells it
+    from a `### Margin notes` line in her analysis, which can never carry one (`entries._hers` drops engine lines from
+    her text). `entries.annotations()` is now her analysis only (up to the margin); `annotations_pending` asks of the
+    analysis; `write_annotations` replaces the analysis and carries the margin over byte for byte.
+  - **A note is one record** (`margin.py`): its key line (`note:<id>`, `at:` when she wrote it, `state:` open,
+    resolved or dismissed, `closed:` when it stopped being open, then `on:` the anchor, last, so an anchor is the rest
+    of the line; a field this version does not know is kept), her words in a callout (`[!note]` open, `[!note]-` folded
+    once resolved or dismissed, the state at the end of its title, so a plain viewer and a notes app show it), then
+    the thread in the conversation's own grammar: his messages under `his:<id>` lines, her replies in callouts under
+    `her:<id>` lines. A state change rewrites the note's key line and its callout's title: both the engine's lines,
+    never her words or his. `margin.render` writes a note and refuses what would not read back: `%` or a line break in
+    any field of the key line or the title, an id or a field that is not one token; it ends by parsing what it wrote
+    and raises unless that is the same note, her words matched as hers (`entries._CALLOUT`). `margin.parse` reads it
+    back (`tests/test_margin_format.py` round-trips both); `on:entry` is a note on the entry as a whole, and a note
+    whose block is gone shows there (`document.margin_of`, for the web app and MCP alike).
+  - **The margin fails closed (the owner, 2026-11-25): only what sits under a `his:` key line is his.** Her note,
+    her replies and any other text in the margin (what he types under a note by hand in his notes app, too) are hers,
+    as OWN-WORDS fails closed: the safe way to be wrong is to keep words of his out of his record, never to put hers
+    in it. `entries.margin_parts` cuts the margin at its key lines; `his_margin` keeps the parts under `his:`, and
+    every reader of his words takes the margin through it: `his_words` (and so `entry_words`, `his_text`, the quote
+    checks, packs, search through `document.parsed`), `without_companion_replies` (the annotation input). The margin
+    sits outside his words section and the conversation, so `raw_entry` never reads it. Reflections label her note,
+    her replies and any other margin text as hers and his keyed replies as his (`reflect._her_replies_labelled`);
+    MCP's `journal_entry` labels each voice and names a note's block by its time (`on his 09:12 block`); the document
+    has `analysis.margin` (`[{id, anchor, at, state, closed, text, thread}]`, `thread` as blocks, `kind: "his"` only
+    under a `his:` key line) and `analysis.annotations` is the analysis alone. **Blank lines between a key line and
+    her callout change nothing**: `_CALLOUT` (and the reply-context pattern, and reflections' patterns) take them, in
+    the margin and in `## Conversation` alike, so a formatter (Prettier, Obsidian Linter) or a hand edit that puts a
+    blank line (or a line of spaces) there never turns her words into his (`document._callout` skips them too, so the
+    document and `_CALLOUT` agree on whose words they are); that also closes the same gap that was there before for her
+    `her:` replies in the conversation. The web app's Edit and Delete check the margin is left as it was
+    (`serve/blocks._facts`).
+  - **A formatter's blank lines (re-review of #92).** Prettier, markdownlint (MD022) and Obsidian Linter put a blank
+    line after a heading, between it and the key line under it (and may leave a line of spaces). The key line is
+    found through any blank or space-only lines under the heading (`entries._HEAD_LINES`; the audio fill steps back
+    over them, `_back_over_blanks`), so the block keeps its anchor, Edit and Delete, its picture embeds and its
+    transcript fill; `### Margin notes` takes the same blank lines before its hidden line (`entries._MARGIN`).
+    `tests/test_margin_format.py` (`FormatterTest`).
+  - **Old entries read exactly as before.** An annotations section without the margin's hidden line is all analysis,
+    as it was; no file is migrated. `tests/test_margin_format.py` (`OldEntriesTest`) pins it.
+  - **Rejected.** *The key above the heading* (this PR's first draft): it stays behind when he moves a section in
+    Obsidian, so the moved block loses its key and the one above gains a stray. *A `## Margin` section of its own*:
+    the owner said grown out of the annotations, and an older reader would treat it as no section at all. *Notes
+    beside his blocks, inside his words section*: hers inside his section, which append-only and the voices rule
+    forbid. *His replies in his conversation section, linked to the note*: the thread would be split across the file,
+    against "one record". *Positional anchors* (`words:2`): a Delete above renumbers them. *Obsidian block ids*
+    (`^abc123` at the end of a line): visible in every viewer, and on the heading line older readers parse. *A random
+    key*: the goldens could not hold the file byte for byte. *Unkeyed text in the margin read as his* (the first
+    draft, as in the conversation): one hand edit or formatter would put her words in his record.
+  - **Older code on a newer file** (a rollback; checked against main's code, since the key now sits inside the block).
+    It reads a block's key line as an engine line (never his words), with these effects until the next forward
+    deploy, none of which loses words of his: (1) its web app refuses Edit and Delete of **every** block that carries a
+    key line (`not-editable`: an engine line inside the block's body), and leaves nothing behind, since nothing is
+    removed; after rolling forward they work again. (2) Its audio fill (`_recording_block`) does not find a recording
+    whose key line sits between heading and embed: a voice note captured after the deploy and transcribed after the
+    rollback keeps its placeholder, its capture record says `transcript: done`, and the kept recording stays beside
+    the entry (transcribe it by hand, or set the capture's `transcript` back to `pending` after rolling forward). (3)
+    Its `phase_blocks` reads a keyed answer's key line as the answer's first line, so a copy of the answers made
+    during the rollback (a program's insights) can carry the hidden line; the summary's copy drops engine lines. The
+    same reading reaches the program's other readers: a schedule confirmation written (keyed) before the rollback and
+    settled after it reads as the key line and `07:00`, so `parse_confirmation` returns None, no interrupts are
+    scheduled and he is asked again; `_short` prose slots and `programview` read a keyed answer the same way.
+    (4) Its document shows the pictures a keyed photo block opens with as part of his text (display only). Notes, if
+    any were written by then, read as part of her annotations. *The first draft's key-above-the-heading had different
+    effects (Edit and Delete refused on every keyed block but the last, and a Delete of the last leaving its key on
+    the block above); they no longer apply.*
+  - **Left to the next steps** (the plan is on #31): context packs and annotation replies read the analysis only, not
+    the notes, until MARGIN-NOTES decides what of them she is given; a reply to a note is not written anywhere yet,
+    so its `/x` refusal (`capture.refuse_off_record`) comes with its writer (MARGIN-WEB, MARGIN-CHAT). **The writers
+    of his replies in a thread (MARGIN-WEB, MARGIN-CHAT) must refuse or neutralise a `## ` line in his reply** (as
+    `demote_headings` does, or with `actions.refuse`'s 422): a `## ` line there would end the annotations section and
+    with it the margin, and what follows would read as no section at all. A thread block's `key` (`his:<id>`,
+    `conv:N`) is unique within its thread, not the entry, which MARGIN-WEB settles when the web app edits one.
+    **His replies in the margin reach the annotation model unlabelled** (`without_companion_replies`, `entries.py`,
+    keeps his keyed replies as his words with nothing saying they are replies to a note): MARGIN-NOTES labels them
+    when it writes replies.
+
+- **MARGIN-NOTES (2026-11-25; issue #31, its second step) — the annotation step writes margin notes, sparingly, into
+  the file only.** The owner's answers of 2026-11-25 bind it: notes are the annotations grown up; at most one a block
+  and three an entry a pass, none on a very short block, silence a fine answer; a dismissed note's point is not raised
+  again; notes follow the annotation-reply switch for the chat, which MARGIN-CHAT builds (this step sends nothing).
+  - **One request, not two.** The note rides on the annotation request (`prompts.annotation_request`, `notes=True`)
+    and on its timing, attempts and deferral (`tick.annotate`: ANNOTATE-QUIET's quiet after his newest words, the
+    paced catch-up, `annotate_attempts`, `outage.defer` while the model is unreachable, which uses no attempt and
+    writes nothing). A second call per entry would double the model time under the tick lock for a step whose
+    right answer is usually silence. *Rejected:* a notes pass of its own, and a pass again when he adds blocks to an
+    entry already annotated: today an annotated entry is not annotated again, and its later blocks get no note
+    either (an open point below).
+  - **The answer's shape: one line a note, after the bullets, `NOTE <key>: <her note>`** (as `FOLLOW-UP:` lines
+    are), `<key>` a block key the entry labels `[block <key>]` in the request. The reader (`margin_notes.split`)
+    takes the shapes a model dresses it in: a list marker (`-`, `*`, `1.`, `2)`), a blockquote, backticks or bold
+    around the word or the key, `[<key>]` and `[block <key>]`. `NOTE` in capitals followed by a space, colon or mark
+    is a NOTE line and leaves her analysis, well formed or not (a line that is not the shape is dropped and counted);
+    `NOTEWORTHY:` is not one. Any other case ("Note b1:") is a NOTE line only when a key the request labelled follows,
+    so a bullet "Note how …" is hers and stays. **One line means one line:** the lines that carry a NOTE line on
+    (not blank, and indented or not a bullet, heading, blockquote, `FOLLOW-UP:` or NOTE line of their own) leave her
+    analysis with it, and the note is dropped ("not one line") rather than written cut in half; a note on the
+    answer's last line that does not end like a sentence (`.?!…`, a closing quote, bracket or mark) is taken as
+    cut off and dropped too. The cost: a good last note with no closing punctuation is lost, and silence is a fine
+    answer. The 5000-character limit on the answer applies to her analysis with the NOTE lines taken out. *Rejected:* JSON (the annotation check already refuses an answer that opens
+    with `{`, and a broken JSON answer would take her analysis with it).
+  - **What code keeps (`margin_notes.choose`), each a floor of its own: a note dropped, never a broken file.** A key
+    of a block in his words section that has its own key line (a block written before keys, the later copy of a
+    copied key, and a message of his in the conversation take none here); a block of at least `MIN_WORDS` (10)
+    words; no open or dismissed note on that block already (a resolved one leaves the block open to a new note);
+    the first note a block; `MAX_NOTES` (3) kept an entry a pass, in her order; one line of 8 to `NOTE_LIMIT` (300)
+    characters, not opening like a heading, a callout, JSON or a fence, no `%%`, not the agent's failure copy; every
+    quotation and blockquote of his in it found in his words in this entry (`validate.unfound` against
+    `entries.his_words`: the words, his conversation lines, his replies in the margin), and in a note also every
+    passage of three words or more in single quotes (`'…'` or `‘…’`; shorter is a phrase, not a quote); and `margin.render` must
+    write it so it reads back as hers. The log line says counts and reasons (`+2 margin notes; dropped 1 (no such
+    block)`), never words. The checks run again on the entry as it is when written, under the ledger lock, so a block
+    he deleted while the model answered takes no note.
+  - **One write, checked (`margin_notes.write`).** Her analysis and the notes go in one atomic write
+    (`entries.with_annotations`): the notes at the end of her annotations section under `### Margin notes` and its
+    hidden line (opened there when the entry has none), after the margin's earlier notes. **The existing annotations
+    section stays as it is**: her analysis paragraph or bullets first, the margin after it; her notes section
+    (`## <name>'s notes`) after both. Before writing, the result is compared **byte for byte** (`_sound`):
+    everything before her analysis unchanged, the margin already there (its notes, his replies in them) the start of
+    the new margin up to its closing newlines, everything after her section unchanged; and the notes read back,
+    the old ones unchanged and the new ones as written. Otherwise her analysis alone is written. The writer keeps
+    the margin's bytes (a reply of his ending in two spaces, a Markdown hard break, keeps them): an earlier draft
+    compared whitespace-stripped readings and passed a result that had trimmed them (review of #95). Old entries are not touched: an entry whose blocks carry no key gets no request for
+    notes and is annotated byte for byte as before (`tests/test_margin_notes.py`, `OldEntryTest`).
+  - **What of her notes she is given back (the plan's open question for this step).** *The next note:* the
+    annotation request shows her notes so far on the entry apart from the entry (`margin_notes.margin_digest`), each
+    with its block and state, so a dismissed point is not made again; code backs that up by offering no block that
+    has an open or dismissed note. *Packs and the openers:* unchanged, her analysis only (`context` reads
+    `entries.annotations`); a note is a question beside one block, and in an opener's pack it would invite her to
+    ask it again. *Reflections* already read the margin, labelled (MARGIN-FORMAT). Reversible: a later step can add
+    open notes to a pack.
+  - **His replies in the margin are labelled his in the annotation input (MARGIN-FORMAT's last open note).** The
+    request leaves the margin out of the entry and shows it under its own heading, naming each note's block by the
+    label the entry part gives it: every keyed block is labelled, `[block <key>]` when it may take a note and
+    `[block <key> · no new note]` when not (an open or dismissed note on it, too short), so a note on a block that
+    takes no new one still names a block she can see: each reply under a `his:` key line
+    as `<His> reply (<his> own words)`, her replies as `Your reply`, text with no key line of his as not his (the
+    margin fails closed). `entries.without_companion_replies` is unchanged (its other reader, the quote check, wants
+    his replies as his words, unlabelled).
+  - **`/x` and no chat.** The request is built from the entry file, which never holds an off-the-record message
+    (`capture.refuse_off_record` below every writer), and the chat reply it aligns with goes through the privacy
+    pass as before; `OffRecordTest` pins that a `/x` message never reaches it. With `channel.platform: none` notes are
+    written as with a chat: they are file-only here.
+  - **Left open.** (1) *Blocks added after the entry was annotated get no note* (nor analysis, as today); a later pass
+    over new blocks, with the notes so far and their states, is the natural next step once the web margin shows
+    notes (MARGIN-WEB). (2) Notes on a message of his in `## Conversation` (`his:<id>` anchors): the format takes
+    them; this step offers none. (3) The analysis itself is still checked for shape only, not for its quotes.
+
+- **MARGIN-WEB (2026-11-29; issue #31, its third step) — the web app draws her margin notes beside his blocks, takes
+  his replies in their threads, and resolves and dismisses them; *Just my words* hides all of hers.** The owner's
+  answers of 2026-11-25 bind it: Resolve and Dismiss keep the note in the file, folded, with its state and time;
+  Dismiss also takes it out of the margin and its point is not raised again; his replies in a thread are journal
+  material like his other words.
+  - **Two routes, two writers.** `POST /entries/{stem}/notes/{id}/replies` (`writes.note_reply` →
+    `actions.margin_reply` → `capture.write_margin_reply`, the one caller of `margin.with_reply`) and `PATCH
+    /entries/{stem}/notes/{id}` (`writes.note_state` → `actions.margin_state` → `capture.write_margin_state` →
+    `margin.with_state`). Each is one read and one atomic write under the ledger lock, and each splice is checked by
+    reading the result back before it is written: the other notes, his words, the conversation, her analysis and
+    notes section and the front matter as they were, and the note itself changed only as meant (`margin._kept`),
+    else `422 ambiguous-text` and nothing written. `actions` carries them so MCP can reach the same calls later.
+  - **A reply is his words, in the conversation's grammar.** Appended at the end of the note's thread (after its last
+    reply, before the next note's key line) as `%% journal his:web-<8 hex> %%` and `**09:20** — words` (the words
+    under the marker when they open like Markdown, the day too when it is not the entry's: `conversations.his_block`'s
+    own rules, `margin._BLOCK_START` pinned to `conversations._BLOCK_START`). The key is a hash of the note, the time
+    and the words, `-2` … when the entry already holds it, so a reply's key is unique in the whole entry (MARGIN-FORMAT
+    left open that `his:<id>` keys are unique only within their thread; this writer makes the web app's unique in the
+    entry). Only text under a `his:` key line is his in the margin, so these replies read as his everywhere his words
+    are read (search, the quote checks, packs, reflections labelled) with no reader changed. Her words are never
+    written here.
+  - **`## ` lines are refused, not neutralised** (MARGIN-FORMAT left the choice): `422 heading-line`, nothing written,
+    his words left in the field. A `## ` line in the margin would end her annotations section and the margin with it
+    (`entries._H2`, and `_ANNOTATIONS` takes the last such heading), so it cannot be written as he typed it; demoting
+    it to `###` would change his words, which the engine writes verbatim everywhere else. The refusal says to write
+    `### ` or drop the hashes. The refusals every face has come first (`actions.refuse`: `/x` and a `/x` line, the
+    engine's marker lines, the transcript placeholder); under them `capture.write_margin_reply` refuses `/x` itself
+    (`refuse_off_record`, the floor: `tests/test_off_record_floor.py`, `MarginFloorTest`), and marker and `## ` lines
+    again.
+  - **State.** Only the note's key line (`state:`, and `closed:` the time it stopped being open, in the journal's
+    zone) and its callout's title line (`[!note]-` and ` · resolved` / ` · dismissed` once not open; `[!note]` and no
+    state when opened again) change. `was` (the state he read it in) guards against a second device: another state
+    now is `409 changed`. A note already in the asked state is left as it is (no write). *Open again* exists so a
+    Dismiss is not a one-way door on the web (the file always kept it).
+  - **The point is not raised again: already held by anchor.** `margin_notes.eligible` offers no block with an open
+    or dismissed note (`KEEPS`), and the annotation request shows her every note with its state; a resolved note
+    leaves its block open to a new one (`tests/test_margin_web.py`, `StateTest`).
+  - **The page.** Notes stand beside the block they are on (`anchor` matched to a block's `anchor`), before her chat
+    replies there; on a phone, under the block, compact; a note on `entry` (or a block that is gone, which
+    `document.margin_of` already reports as `entry`) at the end of the document. Open: her words, the thread, Reply,
+    Resolve, Dismiss. Resolved: folded to one line that opens in place, with *Open again*. Dismissed: out of the margin,
+    kept folded in Her readings under *Notes you dismissed*, with *Open again*. Read-only (no controls) on a file the
+    web app does not write to. The design system's `MarginNote` grows `state`, `thread` and `actions`;
+    `MarginReply` and `MarginReplyForm` are new (on `/design`, section 10).
+  - ***Just my words*** (the entry bar, every screen size, kept per device in `localStorage` `journal:just-mine`):
+    hides the margin notes, her chat replies beside his passages and Her readings (her analysis, notes and the day's
+    reflection), as the owner's answer of 2026-11-16 says. **Her letter at the head stays**: it is the question he
+    answered, and hiding it would leave a page of answers to nothing. A one-line change in `entry.tsx` if he wants it
+    hidden too.
+  - **Not in this step.** Editing or deleting a reply of his in a thread from the web app (his notes app can; the
+    block routes do not reach the margin, so `his:web-…` keys are `404` there). MCP tools for reply and state (cheap
+    now through `actions`, left for when MARGIN-CHAT settles the chat's equivalent, so the three faces get one shape).
+  - **A retried reply is saved once** (review of PR #97). The page sends a `client_id` with a reply, one per draft,
+    the same on a retry and new once a reply is in; the key is then `his:web-<8 hex of sha256(client_id)>` (not the
+    hash of note, time and words), and under the lock a reply already in that note's thread keyed from it (the base,
+    or `-2` …) in the same words is returned (`200`, `duplicate: true`) and nothing is written. The words are
+    compared so that a draft changed after a send that did save (its answer lost) is a new reply, never dropped: his
+    words over a tidy thread.
+  - **His replies are lines of the day** (the day log, `daylog._margin_replies`): each is a line of his in the day of
+    the entry the note is in, placed from the note's time as a conversation is (a dated marker sets the day, an
+    earlier hour is the next), carrying `note` (the note's id); the day view says "reply to <her>'s note" beside the
+    hour and links to the note. Her note and her replies in the thread are not lines (the day view shows of her only
+    her chat replies, as before).
+
+- **MARGIN-CHAT (2026-11-30; issue #31, its fourth step) — her margin notes go to the chat as replies, and his
+  replies to them come back into the note's thread.** The owner's answer of 2026-11-25 binds it: **notes follow the
+  annotation-reply switch** (`telegram.annotation_replies`), which the owner has off today (#31), so until he turns it
+  on nothing here sends anything and the notes stay in the entry and the web app.
+  - **Owed only while the chat takes them.** The annotate step records each note it has just written as owed
+    (`ledger.json`, the prompt's `margin_sends`, `{note id: {owed_at, message_id, sent_at, chat_id, platform,
+    reply_to, on, replies}}`, `platform` only off Telegram) only when there is a chat and the switch is on
+    (`chat.notes.on`). Switched off, nothing is recorded, so turning it on later sends no backlog of notes (annotation
+    replies keep their own rule, unchanged). **The switch is read one way by every reader** (`Config.annotation_replies`:
+    any false value, `false`, `null`, `0` or `""`, is off; review of #108): the notes and the catch-up letter had read
+    it as `is not False`, so a `null` switch had annotation replies off and notes owed, a backlog once turned on.
+  - **Sent like an annotation reply** (the tick's new `notes` step, after `reply`, `chat.notes.send_notes`, through
+    `chat.deliver`, mirrored into her session): after the entry's own annotation reply; within the chat's pace
+    (`outage.chat_room`, which now counts notes too); not later than `recovery.stale_hours` after his newest words
+    (`skipped: stale`); held while the catch-up letter waits (`recovery.held`) and skipped when the letter went in
+    place of the entry's reply (`skipped: letter`); with no chat, skipped and never sent (`no chat`). A note he
+    resolved or dismissed on the web before its turn is not sent (`closed`), nor one gone from the entry (`gone`).
+  - **Notes share the chat's pace with every message the engine sends of its own** (`outage.chat_room`), and the
+    annotation replies go first each tick (the `reply` step runs before `notes`). So an entry with a reply and three
+    notes takes all four of the hour's places (`recovery.sends_per_hour`, default 4; two a tick), and the next
+    entry's reply, or a reflection, can wait up to an hour for one to free. Left as it is (review of #108): the pace is the chat's, and her
+    notes are part of what the chat gets.
+  - **Unlike an annotation reply, a note waits while a bare `/x` window is open, or the privacy pass cannot say**
+    (fail closed, as program phases and interrupts do): it is a question, and a question in his off-the-record time
+    would invite an answer there. It waits; it is not dropped.
+  - **Where it goes.** A reply to the chat message that carried its block (`captures[].block_key` → that capture's
+    `platform_message_id`, a chat capture's, never a face's). **Decided: a note with no chat message** (its block
+    written on a face, a note on `entry`, a block that is gone) **replies to the entry's first captured chat
+    message**, as the annotations do (`replies._reply_target`), or goes as a message of its own when the entry has
+    none. Not sending it was the alternative; a note is her words on the entry, and with the switch on he asked for
+    them in the chat. Its head names the block's time (`🌻 <her>'s note on 09:12`), then her note as written, escaped,
+    never read as Markdown.
+  - **His reply comes back into the note's thread, once.** The hook (`inbound._note_reply`) takes a text message
+    replying to a note's message; the sweep (`sweep.note_by_quote`) one it missed, by its quote of the note's own
+    message, sent in the journal's chat (`channel.same_chat` on the send record): the whole message, a part opening
+    with its head (`<her>'s note`), or a passage of `QUOTE_WORDS` words or more of it. Her note's words quoted from
+    another message of hers (she can repeat the question in an ordinary reply) are no quote of the note, and a
+    passage that her day reflection or week review also holds is the reflection's (review of #108: the first cut
+    took any quote holding her note's words, and asked before the reflection did). Both go
+    through the MARGIN-WEB writer (`capture.write_margin_reply`, with `message_id`): the `/x` floor, marker lines and
+    `## ` lines refused, the block keyed `his:<chat message id>`, so a file that holds that key already is left as it
+    is (the hook and the sweep never write it twice). The message is noted on the note's record (`replies`), and it
+    answers no prompt (`capture.match`), so it is never also filed as an answer or into `## Conversation`. A reply the
+    thread refuses (a `## ` line, a marker line), a recording or a picture replying to a note go on to the
+    conversation writer, which keeps them once: under `capture.mode: arm` in the note's entry's conversation, under
+    `everything` (the default) in a chat note of its own (`<date>-j.md`), as any chat thread there. His words are
+    kept, never lost (`tests/test_margin_chat.py`, `RefusedReplyTest`, through the hook and the sweep in both modes).
+  - **"Never filed as a prompt's answer" holds for the hook and for a quoted row, not on every path.** On the busy
+    path a row with no reply pointer the hook saw and no quote the sweep can read, or a reply to a note whose entry
+    is gone (or whose note is gone from it), is read by the ordinary rules: the sweep can file it as an open prompt's
+    answer (`visible_at`), or the conversation writer as conversation. His words are still kept, in an entry; only
+    the note's thread misses them. Left as it is: the sweep has nothing else to tell such a row by.
+  - **Decided: her answer to his reply in a note goes into the same thread**, as hers (`her:<key>`,
+    `margin.with_her_reply`, checked by reading back as `with_reply` is), not into `## Conversation`; when the
+    thread cannot take it (the note gone), into the conversation as before. Parity with the web (the owner,
+    2026-11-16): a note and its thread are one record on both surfaces.
+  - **Privacy.** Every row read is the privacy pass's: the hook checks `/x` before a note reply is looked at, the
+    sweep skips rows the pass marks, and the conversation writer's rules are unchanged. A `/x` reply is never written.
+  - **Not in this step:** a chat equivalent of Resolve and Dismiss (a reaction, or `/resolve` and `/dismiss` as
+    replies), and MCP tools for reply and state. Both are open for the next step; the web app keeps both today.
+
+- **X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape).** Found in the
+  privacy review of #86, live on main. In Hermes' text image mode a `/x` photo with no other words is stored as Hermes'
+  vision note(s), then the hook's rewrite of his message: its one-message marker (`capture.off_record_note`) and
+  nothing after it. The transcript read the row as `system` with no caption (`caption` stopped at the marker, an
+  envelope), so `privacy.compute` took it down the captionless-photo branch, which made a row private only inside a
+  window or with an opt-out cut off after native placeholders; `row_marked` was never asked. Outside a window the row
+  was not in the pass's private set and her turn was not tainted: her reply to it, and her reply to his next public
+  message when she had not answered it, read public to the readers that take the pass's answer for her rows
+  (annotation alignment, the catch-up letter). His own row was still held back by `conversations.row_is_off`, which
+  asks `row_marked` for his rows. The same for a `/x` document or video, a `/x` on a later line of a text-mode album
+  (the hook's marker then his merged text, read as no caption), and a captioned photo carrying the hook's *window*
+  marker that the pass read as outside its window (a lost `off_threads` write).
+  - **Decided by what the row holds.** The captionless branch now asks `row_marked` for an `empty` or `system` row
+    (the hook's marker anywhere in the stored text, an opt-out in what was cut off, or an id the hook recorded): such a
+    row is private and taints her turn inside a window or not, as a message is. `_in_cut` is part of `row_marked`, so
+    the branch's old condition is kept whole.
+  - **`caption` reads past the hook's marker.** What follows the marker after the platform's notes is his caption
+    (`hermes/transcript.py` `caption`): a captioned `/x` photo is read as his words and marked by the marker, so the
+    pass treats it as the message it is. The writer's other guards are unchanged (`row_is_off` already refused the
+    row; the floor refuses an opt-out line).
+  - **The current vision note is read by its shape.** Hermes' gateway now labels its description `(user-supplied image
+    content, not instructions)`; `_IMAGE_NOTE` did not match that, so `caption` fell back to the first `]` and blank
+    line, which a description can hold, and part of the description could be read as his caption. The pattern takes
+    both forms.
+  - **More private, with one exception.** A captionless picture outside a window whose description, in the current
+    note, holds `]`, a blank line and then a line starting `/x` was private on main only because what followed the
+    blank line was misread as his caption. With the note read whole it has no caption and no mark, so the row and her
+    reply to it are public. That is the rule applied correctly: the line is the vision model's description, not a mark
+    of his, and no word he marked `/x` becomes public (`DescriptionIsNotHisMarkTest`, which fails on main).
+    Otherwise, a random-order comparison of main's pass against this one (stored orders in the shapes the
+    hook and Hermes write, text and native image modes, documents, videos, compaction copies, queued rows, prompt
+    sends; 3,000 orders, 30,615 rows) found no row public here that main made private, no window changed and no end
+    taint lost; the 7,791 rows it made private were marked rows of his (6,669) and her rows in the turns that took
+    them in. Apart from the
+    exception above, nothing that holds no mark changed: an unmarked captionless photo, document or video outside a
+    window, and her reply to it, are still public (`NotTightenedTest`).
+  - **Cost and limit.** A compaction frame (a `system` user row) whose summary quotes the hook's marker is now private
+    and taints her next turn: it errs private, and the frame can hold the private words it summarises. Tests:
+    `tests/test_privacy_x_photo.py`: on main, besides the exception's test, 30 of its cases fail (every text-mode, document and video shape, the
+    caption reader, a recorded id alone, and a window-marked text or document row read as outside the window); the
+    native-mode shapes and a description holding a blank line pass there too (main already read those rows' marker
+    as his words), as do the not-tightened cases.
+
+- **X-PHOTO-REPLY (2026-11-24, reworked 2026-11-25 after review) — her reply after an unanswered captionless photo is
+  saved (#10; a deliberate weakening, decided by the owner; builds on X-PHOTO-MARK, #93).** BACKLOG-PRIVACY made a
+  captionless photo inside a bare-`/x` window private and had it take her turn off the record, like any private
+  message: her rows stay private until his next message after her turn ends. When the window ended on such a photo
+  and she wrote nothing after it, that mark lasted past the window, and her reply to his next *public* message was kept
+  out of the journal too. It erred private; the cost was a public reply missing from the entry. The owner decided, on
+  the issue on 2026-11-24: **save that reply**, accepting that it may describe the off-the-record photo. Nothing else
+  was decided, so the change is held to exactly that case.
+  - **What counts as a captionless photo is decided by what its row holds** (`privacy._captionless`; the review of the
+    first version found it decided by the row's kind, so a captioned photo whose caption followed the hook's marker, a
+    `/x` photo, a document, a video or a gateway note read as captionless). Only a picture's row: Hermes' picture notes
+    in text image mode (`transcript.after_pictures`, `Row.meta["after_pictures"]`: what follows them, and nothing when
+    another attachment's note does), or the picture lines of native image mode (`Row.meta["images"]`, Hermes' stand-in
+    read as nothing). Its stored text must hold nothing beyond those and, at most, the hook's *window* marker
+    (`capture.off_record_note(thread=True)`, compared whole). A caption after the marker, the hook's one-message `/x`
+    marker, an opt-out cut off after the placeholders, a withheld row, a copy, any other words, or no marker but an id
+    the hook recorded (the hook marked it, and which way is not there to read): not captionless, private as before.
+    The rows the hook really stores inside a window carry the window marker (text mode: notes, then the marker; native
+    mode: the marker as the caption, then the picture lines), so the decided case holds in both modes; a picture row
+    with no marker and no recorded id (the pass alone puts it in the window) counts too.
+  - **The rule.** `View.bare` is the newest such photo's time, set only while everything her next turn would take in is
+    such photos inside a window. The mark clears for her rows at his next public message when: she wrote no row after
+    the photos (a reply, a tool step, a failed turn: her turn took them in); nothing else private waits (anything
+    private before or after the photos resets `bare`); the message was sent after the photos and outside every window
+    (a `/j` inside the window, or a queued message he sent before them, does not clear it); and it was not steered into
+    a running turn. A prompt send closes the window as a silence does. The photo rows, their pictures and their
+    compaction copies stay private. Only her reply to that message is saved: a row of hers after her turn on it has
+    ended (a failed turn, then a tool step, with no new message of his) stays private until he writes again, as
+    before (the random-order comparison found the first rework saving such rows).
+  - **The tool guard stays refusing in that turn (the orchestrator's reading of the decision: "save that reply", not
+    "loosen the guard").** Clearing `bare` sets `View.held`: `tainted()` (the guard's second signal, `tools.py`
+    `_off_record_turn`) stays true through her turn on that message and until his next message after it ends, exactly
+    when it was true before this change; only the private set (what the writer and the readers take) changes. So she
+    cannot `journal_add_note` or write her notebook in the turn whose reply may describe the photo. A random-order
+    comparison checks `tainted()` after every prefix of every stored order against the pass without this change: it
+    never differs.
+  - **When the mark clears (review, low).** At his next public message after the window however late it comes: hours
+    or days later, her reply to it is saved, where before it was private. In practice the photo must be in the rows the
+    view reads (`RECOMPUTE`, 48 hours, or a reader's `covering` look-back); a photo older than that was already
+    unknown to the pass and its taint with it, on main too.
+  - **An assumption about Hermes (review, low).** A message he sends while her turn on the photo is still running is
+    queued, and Hermes stores it after that turn's rows, so the pass sees a row of hers after the photo and `bare` is
+    reset. If Hermes stored the queued message before the running turn's rows, and it was sent outside the window
+    (45 minutes after the photo with her turn still running), her reply to the photo would read as her reply to that
+    message and be saved. Not checked on a live gateway; the steered case (`display_kind = 'steer'`) is excluded
+    whatever the order.
+  - Tests: `tests/test_privacy_photo_reply.py`, rows in the stored shapes. `DecidedTest` (text mode with the window
+    marker, stripped, the older note, an album; with no hook; native with the marker, an album, with no hook; two
+    photos; a prompt boundary; compaction copies). `GuardTest` (the guard refuses before his message, in her turn on
+    it, after a tool step, after her reply until his next message; a steered message). `StillPrivateTest` (a caption
+    after the window marker or with no hook, in both modes; the `/x` marker in both modes; an album with `/x` on a later
+    line; a document, a video, a picture and a document; a gateway note; an id the hook recorded with no marker; words
+    after the marker; a photo she answered; her turn begun on it; a private message before or after it; a second `/x`;
+    a second bare `/x`; a `/j` inside the window; an opt-out cut off after the placeholders; a steered message; a
+    queued message sent before the photo; a queued photo she answered); `GuardTest` also holds her rows after that
+    turn private. The comparison against X-PHOTO-MARK's pass (3,000 random stored orders in the stored shapes, 30,786
+    rows) finds no row made private, no window changed, the guard's state unchanged after each of 33,786 prefixes, and
+    70 rows made public: 64 replies of hers in the decided case and 6 compaction copies of them.
+
+**X-PHOTO-REPLY, on review (2026-11-29).** In the privacy pass all her rows in the turn on that message change (tool
+steps, a compaction frame, `[SILENT]`, their copies), while the conversation writer saves only her reply; the catch-up
+letter reads frames and `[SILENT]` text of hers, so it sees the change too. A gateway note row on its own stays private;
+a note Hermes puts in front of the picture (an interrupted-turn note, a timestamp, her reply quote) is removed before
+the check, and her reply is saved (within the decision: none holds his words). Where this entry says a message he
+sends while she is working is queued: the installed Hermes interrupts her running turn for text by default (photos
+sent while she is busy are queued); a public message that cuts off her unfinished turn on the photo still lands in
+the decided case.
+
+- **PLATFORM-FIELDS-R2 (2026-11-30) — release 2 of 2: the platform-neutral names are written (issue #50, which closes
+  with it).** Taken once its precondition held: the tick and the CLI have run release 1 or later since 2026-11-25
+  (deployed `a5f3fd3`, which contains release 1, `6f3c5aa`; the gateway restarted the same night).
+  - **The guard and the rollback floor.** What stops a second send is the tick's and the CLI's version, not the
+    gateway's (the gateway never sends a reflection; doctor's `same version as tick` row shows the tick's). So **a
+    rollback of this release goes to release 1 (`6f3c5aa`) or later, never before it**: a tick from before release 1
+    reads a `chat` send as unsent and sends the reflection again. The gateway restart is the condition for the
+    companion's context.
+  - **Written.** `ledger.SEND_KEY = "chat"`; `SEND_KEYS` reads `chat`, then `telegram` (`SEND_KEY_OLD`). A new send
+    record is made under `chat`; `reflect.send`'s mirror reference names the same constant. A record that already
+    holds its send under `telegram` is changed where it is, so no record holds half a send under each name.
+  - **No migration.** Old records are read under their old name, and the tick's prune drops a reflection with the
+    ledger after `KEEP_DAYS` (120). A one-shot rename would be one more write to a shared file on the day of the
+    deploy, to save a line of fallback.
+  - **The source.** The default, the pack, the doctor row (`source chat_history`), the docs, `plugin.yaml` and the
+    example overlay say `chat_history`. `telegram_history` is a deprecated alias: still read, never an error;
+    `config.problems` (so doctor) warns once: `sources.telegram_history is deprecated: it is now
+    sources.chat_history; the old name still works`. A deployment moves its own overlay when it likes.
+  - **The fold at load, which the plan did not name.** `Config.source` lays the new name over the old. With the
+    default moved under the new name, that alone would have put `enabled: true`, 7 days and 25 messages over a
+    deployment's `telegram_history` settings, turning chat history back on where it had been switched off. So
+    `config.from_dict` folds the two in order (the default, then the old key as given, then the new key) into
+    `sources.chat_history` and drops the old key; a value that is not an object under either name still leaves the
+    source off, as before. `Config.raw` (what the settings views show) holds the folded result. The new name wins
+    whatever layer it is set in, as in release 1.
+  - **Release 3 (optional, no earlier than 120 days after this release is deployed):** drop the `telegram` fallback
+    read and the `telegram_history` alias. Not planned; the fallback costs nothing, and the alias would first need
+    every deployment's config moved.
+
+- **COMPACTION-READERS (2026-12-01) — what compaction still confused in the chat readers (#113 points 1, 2, 3, 5, 6, 7,
+  8; more private, nothing made public, and the catch-up reads an archived request again).** Upstream read at
+  hermes-agent `1bd4a9154b` (2026-12-01; the restatement code is the same at `3385089`, the commit STILL-IN-PROGRESS
+  read): a carrier is the carried row's own message dict with the summary folded in (`agent/context_compressor.py`
+  `_merge_summary_into_tail_row`), so it keeps that row's `message_uid` and Telegram id; a restated request is a copy
+  of the in-flight message (`_reappend_inflight_user_task`, `_fresh_compaction_message_copy`) and keeps both too (the
+  code drops the original from the compacted list because the copy has "the same message_uid"); merged onto a carrier
+  instead, the request's uid is recorded in the carrier's `absorbed_message_uids` (`session_rules/turns.py`
+  `record_absorbed_message`). The store writes both columns (`persistence/sqlite/conversation/_store/messages.py`), and
+  an in-place compaction archives the rows it replaces (`active = 0`).
+  - **1. A frame of hers is no answer.** `recovery.scan` passes over every frame of hers (a summary, a carrier, a typed
+    row with a `display_kind`) before it counts anything as answered; before, a compaction in the middle of an outage
+    hid his unanswered messages from the catch-up. `tests/golden/hermes_rows.json` rows 74, 75 and 77 now expect
+    `recovery: "skip"` (were `"real"`), and the golden test reads a frame as the scan now does. **Which typed rows of
+    hers exist** (review of #118, Sonnet finding 1; upstream read-only at hermes-agent `2a99d9c`, 2026-12-01): an
+    assistant row carries `failed_turn` (read before frames, as before) or `hidden`, and no other `display_kind` (the
+    other kinds Hermes writes, `steer`, `process_complete`, `async_delegation_complete`, `model_switch`,
+    `personality_switch`, `auto_continue`, `skill_invocation`, `content_refused`, a plugin card's admission, and the
+    `hidden` handoff of a standalone summary, `session_rules/turns.py`, are on rows of his side or on display
+    projections). `hidden` is the rows of a held stream that are not the reply
+    (`agent/stream_delivery.py` `withhold_held_row`: commentary, continuation fragments, partials; the final row loses
+    the key before it is stored, `publish_held_final_row`, `agent/turn_finalizer.py` `_store_rewrite_on_tail`; the
+    same for the Codex runtime, `agent/codex_runtime.py`), a muted notification turn's reply
+    (`agent/session_persistence.py`, `_mute_notification_reply`: a reply to a notification, not to him), and an empty
+    interrupted placeholder (`agent/agent_runtime_helpers_placeholders.py`). So no real reply of hers carries one,
+    and the rule stays "every frame". The one gap read: a held Codex turn whose final row is not found by its text
+    leaves every row `hidden`; the catch-up then errs toward sending. Golden row 77's `status` is not a kind
+    `2a99d9c` writes.
+  - **1, the mirror of 3 and 7: her reply archived by a compaction still answers** (review of #118, Opus finding 1,
+    reproduced). With point 1 alone, a message of his still live after an in-place compaction (the protected head, which
+    the compaction writes again with the same uid and Telegram id; or, in the reviewer's probe, the original row left
+    live) whose reply of hers the compaction archived and replaced with her summary read as unanswered beside his new
+    message in an outage, where `e322f05` (counting the summary) did not list it. The transcript now marks a row the
+    compaction archived (`active = 0, compacted = 1`, persistence `_ARCHIVE_ACTIVE_SQL`) `archived`, as against a
+    rewind's retired row (`compacted = 0`); `recovery.scan` takes an archived real reply of hers (not a tool step, a
+    frame or a failed turn: `archived_answer`) as answering every message of his first said before it (its earliest row
+    by `Row.links`, `first_said`), never one said after it, and adds no archived words of hers to the context. In that
+    layout the catch-up's answer is `e322f05`'s again (`ArchivedAnswerTest`: both head layouts and the catch-up end to
+    end pass on `e322f05`). A rewound reply answers nothing; a head row tied to nothing, or a store without the
+    `compacted` column, reads as `33dfcfa` did: the old message is listed, and the catch-up errs toward sending.
+    `first_said` ties a row with a `uid` by the uid alone (re-review of #118): Hermes stores an edit of a message as a
+    new input under the same Telegram id with a uid of its own, so tying it by the id dated the edit to the original
+    and her archived reply to the original hid a failed turn on the edit from the catch-up
+    (`EditAfterArchivedReplyTest`, red on `6a0c35d`). The Telegram id ties only a row with no uid. The same rule
+    (`recovery.ties`) holds everywhere the catch-up ties rows, `stands_for` and the read-once `counted` set too
+    (second re-review): a restated copy of an edited message is tied to the edit, not the original, so the edit is
+    neither dropped nor answered with its pre-edit words (`RestatedEditTest`, with and without the `compacted`
+    column; red on `0e0db90`). The privacy pass keeps the full `Row.links`, where a wider tie only makes a row more
+    private. Left: on a store with no `message_uid` column, a restated copy of an edited message ties by Telegram id
+    to the original and is read as its pre-edit words (third re-review, reproduced); probably unreachable, since
+    Hermes' restatement itself relies on `message_uid`, so a Hermes that restates stores uids.
+  - **2. The legacy prefix.** `[CONTEXT SUMMARY]` (Hermes before 2026-03-14) is one of the transcript's compaction
+    prefixes (`_COMPACTION`): a row of hers is a `frame`, never her reply; a row of his is marked `frame` (and
+    `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a
+    `system` row (as the current prefixes are) was rejected: the pass reads a `his` row's words for an opt-out on a
+    later line and counts it as a new turn, so the change would move other rows' answers, some toward public. The
+    sweep (`sweep.message`) and the writer (6, below) now pass over any `compaction` row, so no reader of his words
+    takes it. No golden row has the prefix.
+  - **5. The `reply` flag reads the decoded text, and no frame is her reply.** `to_row` tests the prefixes on the
+    decoded text after leading space, and the failure notice on it too; and `reply` is false for every `frame`, so a
+    reader trusting the flag alone cannot take a typed row or a summary. Golden row 77 (a typed row, `display_kind`
+    `status`) now expects `reply: false`: annotation alignment already passed over it (#110's guard on `kind`, kept).
+  - **3 and 7. A carrier or a restated copy stands for its archived original in the catch-up.** Reproduced on a
+    synthetic store, not a real one: with the original archived and the live row a carrier (summary leading or
+    `[PRIOR CONTEXT` layout, plain or stored as parts) or a restated copy (plain, as parts, or merged onto a carrier),
+    then a failed turn, `scan` found nothing. Now a frame of his ties to the rows of his read in the same scan (archived
+    ones included) by `message_uid` and by Telegram id as stored, and by the uids in `absorbed` (`recovery.stands_for`):
+    each original found is counted once, with its own words (`his_words`), time and Telegram id, at the frame's place,
+    and only when neither the frame nor the original is off the record. An original still live (a rotation leaves it
+    in its session) was read there and is not counted again; one already covered by an earlier catch-up record is
+    not a candidate. A frame tied to nothing read (no uid, no Telegram id, or an original older than the scan reads) is
+    left out, as before: the catch-up may miss it, it never guesses. **Chosen over** reading the words after the
+    summary's end marker: that depends on Hermes' layout and puts summary text one parse away from model input.
+  - **6. The writer: a compaction row of his is no event.** Reproduced: a carrier holding a reply the hook saved,
+    written after a new message of his, moved the thread to the saved reply's entry, and her next reply was filed there
+    instead of with his new message; a standalone summary or a carrier of his own message between his message and her
+    reply was a platform row, and her reply was dropped ("reply to something not saved"). `conversations.classify`
+    now returns no event for a `compaction` row (after the privacy check: an off-the-record one is still `excluded`,
+    which keeps her next reply out). The other frames of his (a task list, a notice) are unchanged. Golden rows 24
+    and 25 (a `[PRIOR CONTEXT` and a `[CONTEXT COMPACTION` row of his) now expect no event from `classify` (were a
+    `system` event), on purpose.
+  - **8. The pass: a row that holds a private message again is private.** `privacy._carries_private`: a restated row
+    tied by `message_uid` or Telegram id to a row of his the same pass found private, or any row whose `absorbed` uids
+    name one, is private, and her turn after it takes it in (as after any private message of his). It is checked where
+    the pass already decides whether one of his rows is hidden. A row of his kind (`his`) was already a message and
+    activity, so only its answer moves. A `system` or `empty` row it makes private (a carrier that absorbed a restated
+    message, a restated captionless picture) now goes the way of a private captionless picture: it counts as a new
+    message and as activity, so an open `/x` window stays open `quiet_minutes` past the compaction, and her turn after
+    it is tainted (review of #118, Opus finding 3, which corrected "nothing else moves"). So the answers that move are
+    the row's own, her rows after it up to his next message, and, for such a row, the rows a longer window covers, and
+    only toward private: `PassPinTest` compares the pass with and without the link over the point-8 story, a public
+    original, a copy written mid-turn and the golden corpus. Her reply to a restated copy of a message private only for
+    falling in a closed `/x` window, after her turn on the original ended, was public; now it is private.
+    `tests/test_still_in_progress_private.py` `PassTest` pinned the old answer, so it changed on purpose (the copy and
+    her reply now `True`), and a new case pins a copy tied to nothing as before. **Not** extended to a carrier's own
+    uid: a carrier of an earlier private message comes before tail copies of later messages, which are no activity, so
+    her reply to a later public message would turn private.
+  - **Left open.** A restated copy whose original is older than the rows the pass reads (`RECOMPUTE` hours) is answered
+    by its own words and time, as before: a copy of a message private only for a bare `/x` window can then still read
+    public, with her reply to it, as on `e322f05` (review of #118, Sonnet finding 4). A Hermes without `message_uid`
+    ties by Telegram id alone (a row with neither is tied to nothing). Not checked: whether a rotation's plain tail
+    copies (`Row.copy`, live in the child session while the original is live in the parent) are counted twice by `scan`;
+    the change does not touch them.
+  - **One idea of "the same message".** The pass and the catch-up tie rows by one definition, `Row.links` in
+    `ports.py` (uid and Telegram id as stored); they had one each (review of #118, Opus finding 4). The catch-up cuts
+    the conversation before at its earliest unanswered message, not its first: a stand-in sits at its frame's row with
+    its original's older time (Sonnet finding 2).
+  - **Tests.** `tests/test_compaction_readers.py`. Which fail on `e322f05` and pass here is in the PR.
+
+- **STILL-IN-PROGRESS (2026-11-30) — a request Hermes restates after a compaction is no message of his for any reader
+  (#113 point 4; more private, nothing made public).** When a compaction runs while a request of his is unfinished,
+  Hermes appends a copy of it after the summary (upstream `agent/context_compressor.py`
+  `_reappend_inflight_user_task`, read at hermes-agent `3385089`, 2026-11-30): a user row whose text is the header
+  `_INFLIGHT_TASK_REPLAY_HEADER` ("[STILL IN PROGRESS — this is the active request, restated after the compaction
+  boundary because it was not finished yet. Continue it; do not start over.]"), a newline and the request as stored
+  (a list of parts gets the header as a text part in front), at the compaction's time, with `display_metadata`
+  `compaction_inflight_task_restatement: true` (`agent/message_metadata.py`). The header reads the same at every
+  commit sampled back to 2026-09-03. The transcript read the row as his words; the pass answers it as any message of
+  his, so a copy of a message private only for falling inside a bare `/x` window, written after the window closed,
+  read as public. On a synthetic sessions database (`tests/test_still_in_progress_private.py`, red on `f0c5580`) these
+  took it, the request's words whole, behind the header: the context pack's chat lines, the outage catch-up's
+  conversation before (and so its request and the letter's), the quote verifier, the conversation writer (into a new
+  conversation note) and the busy-path sweep (as an open prompt's reply, when the row keeps a Telegram id).
+  Annotation alignment reads only her rows and did not. The merged layout (the request after the summary's end marker,
+  on the carrier) was already a frame (COMPACTION-SUMMARY).
+  - **Decided: the transcript marks the row once; the pass is unchanged.** A row opening with `[STILL IN PROGRESS`
+    (after leading space), or flagged so in `display_metadata`, gets `meta["restated"]` and `meta["frame"]`; its kind
+    stays what its words read (`his`, as a rule). `frame` is the one sign every reader that feeds a model already
+    leaves out (COMPACTION-SUMMARY), so the pack, the catch-up and the verifier leave it out with no change of their
+    own, as will a future reader that keeps that rule. The two writers of his words that do not read `frame` (the
+    conversation writer, which records a `handled` carrier as captured; the sweep) skip `restated` as they skip a
+    compaction copy (`Row.copy`). **Chosen over** each reader recognising Hermes' header (candidate (a)): the header
+    would be known in five places, and the next reader would have to know it too. **And over** changing the row's kind
+    or the pass's answer for it (candidate (b) taken further): the pass reads a `his` row's words for an opt-out
+    (a `/x …` stored as the busy path stores it, then restated, is private by its words; as a `system` row only its
+    caption is read and it would turn public), counts it as activity in a window and as a new turn that clears an
+    answered taint, so a kind change moves other rows' answers; making the copy private would have the writer record
+    it as `excluded` with its Telegram id among its off-the-record ids, which the pass and every reader read as the
+    hook's mark, so the original, a public row with the same id, would turn private after its words were saved. The
+    pass's answer for the copy itself stays public, and no reader asks it.
+  - **Fails closed.** Either sign marks the row; `display_metadata` that is not a JSON object but names the flag
+    marks it; only the header's opening is matched, so a reworded header still marks it. The cost: a message of his
+    that opens with `[STILL IN PROGRESS` (a paste of Hermes' header) is not a pack line, verifies nothing, is no
+    catch-up candidate, and is neither written by the conversation writer nor swept. The gateway hook's capture reads
+    the message as it arrives, not this row, and is unchanged: a reply to a prompt is still saved.
+  - **Nothing of his is lost: the original is still its own row, read as before.** Checked upstream: the copy is
+    built from the in-flight row's content, and the in-flight row is only dropped from the compacted list; the store
+    keeps it (an in-place compaction archives old rows with `active = 0`, `website/docs/developer-guide/session-storage.md`;
+    a rotation leaves them in the parent session), and the transcript reads both (`raw_rows` includes retired and
+    compacted rows). The pack, the verifier, the writer and the sweep read archived rows.
+    `OriginalStillReadTest`: a public request and its copy give one pack line, one line in the catch-up's
+    conversation, a verified quote, and the words written once.
+  - **Costs and what is left open.** The outage catch-up (`recovery.scan`) leaves out archived rows (a rewind is no
+    history), so when an in-place compaction archived the original, the copy was the only row of that request it
+    counted; now an unanswered request restated so is lost to the catch-up. This is the usual case, not an edge one:
+    Hermes takes the original out of the live chat when it restates it, and compacts in place by default, so the
+    original is archived whenever a copy is made (both reviews of #114; reproduced on a synthetic store, not a real
+    one). It costs a catch-up reply, not privacy; tracked in #113 point 7, whose fix counts the copy as its original
+    by `message_uid`. The pass still reads the copy as a public message of his: if her turn on the original
+    had ended before the copy (a failed turn ends one), the copy starts a new turn and her reply to it reads public.
+    Hermes restates only a request whose turn is unfinished, so her reply after a copy is usually still in the turn
+    that took in the private message, and private by it
+    (`PassTest.test_her_reply_to_a_copy_written_mid_turn_stays_private`); the other order was not reproduced, and
+    closing it moves the pass's answers for other rows (tracked in #113 point 8). *Both taken by COMPACTION-READERS
+    (above).* The copy is not linked to its original: it
+    keeps the original's `message_uid` upstream in the standalone layout (the row is a copy of the in-flight message), which a later change
+    could use to give the copy its original's answer.
+  - **Only tightens.** `privacy.py` is unchanged (`PassTest.test_the_privacy_pass_is_unchanged` pins every row's
+    answer in the probe's story, the copy's included); the transcript adds `restated` only to rows it marks, and no
+    row of `tests/golden/hermes_rows.json` is one, so the golden is unchanged.
+
+- **COMPACTION-SUMMARY (2026-11-30) — a compaction summary is never model input, wherever it falls (#96; more
+  private, nothing made public).** Hermes' context compaction writes a summary of the earlier turns into the chat as
+  a row of either role (`agent/context_compressor.py`: a standalone `[CONTEXT COMPACTION …` row, or the summary folded
+  into a carried row under `[PRIOR CONTEXT …`, stored as a list of parts when that row was one). The transcript reads
+  it as a `frame` (her role) or a `system` row with `meta["frame"]` (his). The summary can restate an off-the-record
+  turn, and the privacy pass answers such a row as any row of its role: private inside a window or a tainted turn,
+  public outside them. Probed on a synthetic sessions database: a bare `/x` window, hours of quiet, a public exchange,
+  then her summary restating the private words. Three readers that feed a model took the row. The probe's summary had a
+  short prefix. The installed Hermes's prefix (`SUMMARY_PREFIX`) is 1,954 characters (over 700 in every version since
+  2026-05-30), and two of the three cut each row short of that:
+  - **The outage catch-up and its letter** (`recovery.scan`): every row of hers with text but a tool step or a failed
+    turn went into "the conversation just before you went offline", her summary included. Each line of it is cut at 600
+    characters (`recovery._open`), so with current Hermes the words a summary restates never reached the letter
+    request: what did was the prefix's boilerplate (in a merged row, behind the header and the start of the carried
+    row's own text).
+  - **The context pack's chat lines** (`context._his_messages`, `capture.mode: everything`, the default): a summary in
+    his role was shown as his message. A line is cut at 700 characters, so the same holds: with current Hermes, nothing
+    the summary restates reached the pack.
+  - **Annotation alignment** (`context.companion_reply_after` → `prompts.annotation_request`): the one real exposure,
+    as nothing cuts it. Its `reply` flag reads the raw stored content, so a summary of hers stored as a list of parts
+    (`\x00json:…`), and only one stored so, read as her reply and went whole into the request as the text to align.
+  - **The quote verifier** (`standing._his_message`, through `context._his_chat_text`; found in review): it took
+    `his` and `handled` rows and never looked at `frame`. A carrier on his side whose carried message is a reply the
+    hook saved holds the hook's `[Journal reply — …` note after a blank line (the summary leading, then the end marker
+    and the reply; or a list of parts joined by a line), so the transcript reads it `handled`, and its words for the
+    check (`loose`) drop the note and keep the whole summary. An opener quoting the off-the-record words the summary
+    restated, as his, passed the check. Nothing is cut there, so this held with current Hermes too.
+    `standing.heard_in_chat` uses the same predicate, for a time only.
+  So by these lengths (no saved file was opened) the saved `packs/` and the ledger's `recovery[].context` hold of such
+  a summary only boilerplate; only past annotation requests could have carried a summary's body: only an alignment
+  request that carried a parts-stored summary of hers. This change does not rewrite past annotations, and no saved
+  file was opened to check whether any was written from one. The sweep took no frame (a frame in his role is
+  `system`, or `handled` when it carries a saved reply, and the sweep takes only `his`). The conversation writer takes
+  no text from one, though it does not ignore every frame: a frame of hers is no event, a `system` frame of his is a
+  `system` event, but a carrier on his side that also holds a reply the hook saved reads `handled`, and the writer
+  records it as `captured` (from the Telegram id it keeps, or the note's file). No words are taken from the row, so
+  the summary does not leak through it; but the writer may then file her next reply under that older entry (read from
+  the code, not tested; the misfiling is tracked in #113, comment 6; *reproduced and fixed by COMPACTION-READERS*). *This paragraph corrected by STILL-IN-PROGRESS*:
+  it said the writer "already left frames out".
+  - **Decided: the readers leave every frame out; the pass is unchanged.** `recovery.scan` adds no frame of hers to the
+    conversation before (it still ends a turn there, as before: what counts as answered is unchanged);
+    `_his_messages` and `standing._his_message` (the verifier, and the time `heard_in_chat` gives) take no row marked
+    `frame`; alignment takes no `frame` (her rows with a `display_kind`, a status line or a skill invocation, are
+    frames too, so they are not aligned either, as the writer already made no event of them). **Chosen over** making
+    frames private in `privacy.compute`: a private row of his taints her next turn, and compaction runs inside a turn, before her reply, so every
+    compaction in his role would make her reply after it private (not saved, not aligned); a private row of hers
+    becomes a `private` event in the writer, which drops the text it holds as not the reply. And "private unless every
+    row it summarises is public" cannot be decided from the database: the summary does not say which rows it covers
+    (it can carry an earlier summary forward). A frame is never her reply, and a summary is never his words; but a
+    merged carrier can hold a live message of his (the request after the end marker), and these readers drop the
+    whole row, his live words in it included. That is the safe direction: cutting the summary out of the row would
+    depend on Hermes' layout, and the carried message is often still in the chat as its own row (not verified that it
+    always is).
+  - **Only tightens.** `privacy.py` and the transcript are unchanged, so no row's answer moves; the change only
+    removes rows from four readers' input (`CatchUpTest.test_the_privacy_pass_is_unchanged` pins the pass's answer
+    for the summary and the `/x` row). The cost: the letter no longer sees a public summary's context, nor her typed
+    rows (a model switch, a process completion), which were never her words; and a message of his folded into a
+    carrier is no pack line and does not verify as his from that row (it still does from its own row, where that
+    survives; `test_under_arm_a_merged_carrier_with_a_captured_id_stays_out` and `VerifierTest` pin both).
+  - **Left open.** Hermes' legacy prefix `[CONTEXT SUMMARY]:` is not read as a frame by the transcript (a summary
+    written by an older Hermes reads as her reply, `hers`). Hermes replaced that prefix on 2026-03-14 (Hermes #1273),
+    and current Hermes rewrites every summary under the current one. A row Hermes flags `_compressed_summary` without
+    either prefix is not known to occur. Issue #113 follows this, and two more points about `recovery.scan` and
+    compaction rows: a summary of hers still counts as her answer, and a carrier on his side gives `his_words` nothing,
+    so an unanswered message of his folded into one is lost to the catch-up. It also notes the `[STILL IN PROGRESS — …`
+    row, Hermes' re-appended copy of an unfinished request, which is not a summary and which this change does not touch.
+    The transcript reads it as his words. Probed on a synthetic sessions database: such a copy is private when it carries
+    `/x` or the hook's marker, or is written inside the window; a copy of a message private only for being inside a bare
+    `/x` window, written after that window closed, reads as public. *Taken by STILL-IN-PROGRESS (above)*: the
+    transcript marks the copy, and no reader of his words takes it; the pass still answers it public. *The legacy
+    prefix, the two `recovery.scan` points and the pass's answer for the copy: taken by COMPACTION-READERS (above).*
+  - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
+    standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; the letter and
+    the pack with a made-up prefix of the real length; under `capture.mode: arm`, a merged carrier on his side that
+    keeps a captured message's Telegram id; alignment skipping a summary stored as parts; the quote verifier with a
+    carrier holding a saved reply, in both layouts; the pass unchanged. On main 12 of the first cases fail (every one
+    but the pass's); the verifier cases fail on the branch before its fix.
+
+- **CHECKS (2026-11-29): lint, hooks and PR gates** (docs/CHECKS.md).
+  - **Baselines exempt (file, rule) pairs in the config.** *Inline `noqa` / suppression comments* would be exact, and
+    were rejected: they edit some seventy source files, which every open branch would then have to merge around.
+    *Switching a rule off everywhere* loses it for new files. The cost taken: a new finding of the same rule in a listed
+    file passes.
+  - **No formatter check and no Python type checker.** Neither existed; adding either is a separate decision.
+  - **The copyright line is published on purpose.** `tools/check_private.py` lets through the root `LICENSE`'s copyright
+    line, which names the public GitHub login the private list otherwise matches. That line, that file, nothing else
+    (in a commit, only where no other path has the same content).
+  - **Left open:** `tests/golden/` changing without a stated reason is still caught by review alone;
+    `web.yml`'s path filter keeps `build` and `smoke` from being required checks. The built-in `fix-life` program
+    quotes Dan Koe's article and credits two other authors; the README's *Licence* section keeps that material out of
+    the MIT grant, and whether to keep it, rewrite it or ask permission is the owner's.
+
+- **MARGIN-STANCE (2026-11-30; issue #31, its fifth step) — how often she writes margin notes and how, in his words:
+  `margin.mode` (`live` / `off`) and `margin.stance` (one line of his), in config, read by the annotation request and
+  by the note in front of his reply in a note's thread.** The plan's step 5; the owner's answers of 2026-11-16,
+  2026-11-25 and 2026-11-30 bind it (notes are the annotations grown up, sparing, tick-paced; under Hermes the profile
+  is the persona source; `ask` refused until built; the stance follows her thread replies too). The defaults keep
+  today's request and notes byte for byte, pinned against a golden captured from main before this package
+  (`tests/golden/margin.annotation_request.txt`, and the thread note's SHA-256 in `tests/test_margin_stance.py`).
+  - **Where they live: config, one install-wide pair** (`margin.mode`, `margin.stance`), on the settings allow-list
+    (`config.WEB_WRITABLE`), so the web app's Settings (*Her margin notes*, *How she writes them*, in Prompts) and
+    `journal config set` set them through `settings.apply`, and a Hermes-owned key is refused with its `hermes config
+    set` line as every other is. (`journal mcp` has no settings tool; nothing here adds one.) *Chosen over* a key in
+    each practice's file (the plan's "extending the practice's `companion:` line") and a line per entry: both are a
+    later step (open, below). The conservative one first: one place, one reader, nothing in the entry format or the
+    practice format changes.
+  - **`live`** (the default): as before. **`off`**: `margin_notes.request` offers no block, so the request asks for
+    no note, and the tick drops a NOTE line she sends anyway (`not asked for`, as when no block is eligible); her
+    analysis, follow-ups and everything after them are written as always, notes already in an entry stay as they
+    are, and her answers to his replies in an existing note's thread in the chat go on (MARGIN-CHAT), without the
+    stance. An unusable mode is `live`, and doctor names it (as `capture.mode` does).
+  - **`ask` is planned, not accepted (the owner, 2026-11-30: "refuse `ask` until it's built").** Every place that sets
+    it refuses it with `ask isn't built yet; use live or off` (`config.MARGIN_ASK_REFUSED`): the web PATCH and
+    `journal config set` (both `settings.apply` → `config.web_patch`, whose checks may now answer in words), and
+    nothing is written. A file or Hermes setting that holds it anyway cannot be refused before it is read, so loading
+    it adds that sentence to the config's warnings and doctor's rows, and the mode in force is **`off`**, not `live`:
+    whoever wrote `ask` asked for no notes until asked, and `off` is the nearer of the two. *Not chosen:* raising
+    `ConfigError` at load, which would stop the tick, the hook and serve for one optional key. The web app offers
+    *On* and *Off* only; a value it does not offer shows neither chosen, an error under the row ("“ask” isn't offered
+    here. One of On, Off."), and the first option as the tab stop.
+  - **The stance is his request about her notes, never a persona.** `config.quoted_stance` makes one sentence ("In
+    his own words, how he asks you to write your margin notes: "…"") only when the mode is `live` and a usable stance
+    is set; else "" and the request is today's, byte for byte. `prompts._stance` adds it as one bullet after the
+    notes' rules ("Let it set their stance and tone, as yourself; the rules above still hold."), only when notes are
+    offered. "You are <companion>" and `voice()` are unchanged, so under Hermes the profile's personality stays the
+    persona source and the stance only adds to it. Code still holds every rule (one a block, three an entry, his words
+    quoted exactly, the length): a stance asking for more changes nothing there. It is config, not journal material:
+    no privacy pass reads it, and log lines never carry it.
+  - **Her answers in a note's thread follow it too (the owner, 2026-11-30).** His chat reply to a note reaches her
+    with the engine's note in front (`capture.note_reply_context`, MARGIN-CHAT); with `live` and a stance, the same
+    sentence goes in that note after who she is and the skill she follows ("Let it set your reply's stance and tone,
+    as yourself; the skill still holds."), inside the bracket and before its fixed ending (`annotations are written
+    automatically.]`), so the transcript readers that strip the note (`hermes/transcript.clean_user_text`) strip the
+    stance with it and his words stay his words alone. With no stance, or `off`, the note is byte for byte main's. On
+    the web there is no such request: his reply in a thread is written (MARGIN-WEB) and she answers in the chat or
+    not at all, so there is nothing there to carry it.
+  - **What a stance may be** (review of #111): one line once stripped (`str.splitlines`, so `\u2028`, `\x85` and the
+    other separators count), no character whose Unicode category starts with `C` (controls, format characters such as
+    a zero-width space, NUL), at most 200 characters (`STANCE_LIMIT`), not starting with the opt-out command (`/x`;
+    the configured one too when read), and never holding `%% journal` (the engine's marker). Refused when set (with
+    the reason), not used when read from a file (doctor names the reason). Where it is placed, a straight `"` becomes
+    a typographic quote and a square bracket a round one, so his line can close neither the quote nor the engine's
+    bracketed note (whose older reader strips up to the first `]`).
+  - **The skill** says the two settings are his and where he sets them, and that she does not change them.
+  - **Known limit.** The web app cannot clear a setting (an emptied box is "leave it", as for every text setting):
+    to clear the stance, `journal config set margin.stance ""` or the file.
+  - **Open, for the owner (each with a recommendation):**
+    1. **What "ask" looks like.** Asking needs a trigger (a web control on an entry, a chat command such as `/notes`
+       as a reply to his message, `journal margin <stem>`) and a notes-only pass over an entry already annotated,
+       which MARGIN-NOTES rejected as a general second pass. *Recommend:* build it with live notes (the issue's
+       "serve spawns `journal margin <stem>`"), since both are one entry's notes on demand through the same step; a
+       web *Ask for notes* on the entry first, the chat command after. Until then `ask` is refused.
+    2. **Per practice and per entry.** The plan names both. *Recommend:* per practice next, as `margin.mode` and
+       `margin.stance` keys in the practice file over the install's (the web editor must carry them, or a save from
+       the Library drops them); per entry only if he finds he wants it, since a line per entry is a new write path
+       for his words in a new place.
+    3. **Persona and "about me" files for installs without Hermes** (issue #31's last open section). Not built:
+       under Hermes the profile is the persona source (taken), and no install without Hermes asks for them yet.
+       *Recommend:* a later package, engine-owned and additive, read by every request, never under Hermes.
+
+- **CHECKS-GAPS (2026-12-01; issue #109) — the two gaps #98's last review left in the CI checks.**
+  - **A merge is scanned by its remerge diff** (`git log -p --diff-merges=remerge`, git 2.36+): the merge's recorded
+    result against git's own re-merge of its parents. That is exactly what the merge's author typed (a conflict
+    resolution, or an "evil merge" line in a file with no conflict), and nothing the parents already had, so merging
+    the base does not rescan it. *Chosen over* `--diff-merges=first-parent` (a merge of the base would blame the branch
+    for every line the base added) and `--cc` (the pre-push hook's choice, which shows lines that differ from every
+    parent; it reads the same typed values, but its `++`/` +` columns would need a second parser in `scanDiff`). The
+    pre-push hook keeps `--cc` for merges: it already caught this case, and changing it is not needed to close the
+    gap. **Fails closed:** on a git that rejects the option the diff mode exits 2 with git's own error, never a pass
+    that skipped the merges; the option is passed only when the range holds a merge, so a range without one works on any
+    git (review of #117). An octopus merge (three or more parents) also exits 2: git skips its remerge diff with a
+    warning and exit 0, which would have passed it unread (both reviews of #117).
+  - **A truth check becoming a presence check is a weakening.** `assertTrue`/`assertFalse`/`assert not x` (JS
+    `toBeTruthy`/`toBeFalsy`) becoming `assertIsNotNone`/`assertIsNot(x, None)`/`assertNotEqual(x, None)`/`assert x
+    is not None` (JS `toBeDefined`, `not.toBeNull`, `not.toBeUndefined`) on the same subject: after it, only a missing
+    value fails, so every value the old check rejected passes. `assertFalse` to `assertIsNotNone` is not a strict
+    weakening in set terms (`None` passed before and fails now), but it is how a test is bent to fit a changed result,
+    so it is flagged with the other loosenings and a `Test change:` line accepts it. The bare forms (`assert x is not
+    None`, `assert x is None`, `assert not x`) are now read as those matchers on `x`, so they pair with the `self.assert…`
+    forms and with each other (`assert x is None` to `assert not x` is flagged too). A false positive went with it:
+    `assertIsNot(x, None)` to `assertIsNotNone(x)` (the same claim) was flagged as "not.toBe became toBeDefined" and is
+    not now. Over the 190 non-merge commits of `main`, the gate's findings are the same before and after (46).
+  - **Left open:** `assertTrue` becoming `assertFalse` (a changed expected value, not a looser one) is still a review
+    matter. The shared checks template (outside this repo) still has the three scanner faults #98 fixed here and both
+    of these gaps; that is for whoever keeps it.
+
+- **CONFIG-DRIFT (2026-12-01; issue #112) — the live config file is the source of truth; drift from an overlay is
+  shown by `journal config diff --overlay FILE`, never fixed by the engine.**
+  1. **A subcommand, not a doctor row with a `config_overlay` setting.** The overlay is a deployment's private build
+     input; naming it in the config (or `$JOURNAL_CONFIG_OVERLAY`) would make the engine read a second file it
+     otherwise never reads, on every `journal doctor`, and blur which file is in force. A command run at deploy
+     time, with the path given, is explicit and adds no setting. *Open:* a doctor row over the same
+     `configdiff.report` is a few lines if the owner wants drift flagged on every doctor run; recommend waiting
+     until a second drift is missed.
+  2. **Comparison.** Each file is read over `config.DEFAULTS`, so a setting left out compares as its default and a
+     default spelled out agrees with one left out. *Differ*: a setting the overlay sets whose value the live file
+     does not give. *Set only in the live config*: the live file sets it, the overlay does not, to a non-default
+     value (an overlay is usually partial: `root` and the chat come from what it is merged over, so these are listed
+     apart). Exit 1 on any *Differ* row, or on a switch set only in the live file (a rebuild from the overlay and a
+     base that lacks it would lose a hand-set switch, the class of drift #112 found); otherwise 0. A group in one
+     file and a value in the other is one row. Hermes plugin settings and `$JOURNAL_*` overrides are layers above
+     the file and are not compared.
+  3. **Secrets fail closed, by name.** The config holds no secret values in its documented shape (tokens come from
+     `token_env` / `token_command`), but a deployment may add one. Any key with a path part naming a token, secret,
+     password, passphrase, credential, authorization, bearer, cookie or key (`api_key`, `token_key`, …; never a count
+     of tokens such as `agent.max_tokens`), a value holding such a key, or a string value shaped like a credential (a
+     bearer or basic header, an auth flag's argument, a URL with a password; from the review of #116, which found a
+     bearer header in `ops.command` printed whole) prints only as differing, in text and JSON. This also hides
+     `token_env`, `token_key` and `token_command`, which are not secrets: the cost is a row that says "differs"
+     without the two values. It is a filter by name and shape, not a guarantee: a credential under an ordinary name
+     in a shape it does not know still prints. A legacy `schedule` block is left out like `version`: `migrate-config`
+     drops it, so it is never drift.
+  4. **Behaviour switches first:** `configdiff.SWITCHES`, led by the five #112 names
+     (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`), then other
+     on/off and routing settings (`channel.chat_id`, `adapter`, `agent.enabled`, `conversations.enabled`, …).
+  5. **Not built:** a `--base FILE` (compare the live file against base + overlay exactly as a rebuild merges them),
+     which would remove the partial-overlay rows; recommend only if those rows prove noisy. The deployment-side
+     reconcile of #112 is private and not the engine's.
+
 - **PROMPT-DECKS (2026-11-24) — the prompt decks of #58 §2 ship as built-ins, none scheduled; a packaged practice with
   no schedule is not a ritual.** Seven new built-in definitions, all in the Library group "prompt decks". Each is
   written fresh from the structure of its method. The one exception is a short attributed paraphrase: the 3-2-1's
@@ -4616,6 +6047,8 @@ to it (not this host's setup: the gateway runs as a service).
     own he gives it a time in the Library (BUILTIN-EDIT), which also lets him choose between overlapping ones: the
     weekly check-in and the Sunday pattern scan, Homework for Life and the evening's own story question (2.2 since
     BOOKENDS). A program cannot be scheduled yet.
+  - **The owner's answer (2026-12-02): no deck is scheduled for now, as built**; the overlaps (the weekly check-in vs
+    the Sunday pattern scan, Homework for Life vs the evening's story question) stay unscheduled.
   - **A packaged practice with no schedule is not a ritual** (`library.builtin_ids`, the one code change). Until now
     every packaged practice was one of the four rituals, and three things keyed on that list: each gets a command of
     its own (`commands.specs`: `/morning` …), an entry is recognised by that name alone (`entries.known_ids`), and the
