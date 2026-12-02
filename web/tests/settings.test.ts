@@ -49,6 +49,19 @@ describe("the settings the web app writes", () => {
     expect(problem(field("windows.annotate_after_minutes"), "0")).toBeNull();   // that one takes 0
   });
 
+  it("offers her margin notes as a choice, and his stance as a line of text (MARGIN-STANCE)", () => {
+    const mode = field("margin.mode");
+    expect(mode.kind).toBe("choice");
+    expect(mode.options?.map((o) => o.value)).toEqual(["live", "off"]);   // ask: not offered until asking is built
+    expect(problem(mode, "off")).toBeNull();
+    expect(problem(mode, "loud")).toBe("One of On, Off.");
+    expect(buildPatch({}, { "margin.mode": "off", "margin.stance": " Just let me vent. " })).toEqual({
+      margin: { mode: "off", stance: "Just let me vent." },
+    });
+    expect(buildPatch({ margin: { mode: "off" } }, { "margin.mode": "off" })).toEqual({});
+    expect(problem(field("margin.stance"), "x".repeat(201))).toBe("At most 200 characters.");
+  });
+
   it("locks what Hermes or the environment owns, and says how to change it", () => {
     const f = field("windows.collapse_hours");
     expect(lockedWhy(f, { windows: "file" })).toBeNull();

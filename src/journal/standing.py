@@ -71,8 +71,12 @@ def _parse(iso) -> datetime | None:
 
 def _his_message(row) -> bool:
     """A row he sent: his words (a reply the hook already saved included), or a picture with a caption. Not a
-    platform notice, a delivery into the chat, the journal's mirror, or a compaction copy (read once)."""
-    if row.role != "user" or row.copy or row.meta.get("notice") or row.meta.get("delivery"):
+    platform notice, a delivery into the chat, the journal's mirror, a compaction copy (read once), or a platform
+    frame (``meta["frame"]``: a compaction summary in his role, wherever it falls, #96). A carrier frame whose carried
+    message is a reply the hook saved reads ``handled``, and its words would be the summary's: the whole row is left
+    out, the carried message with it (that message counts from its own row, where it survives)."""
+    if (row.role != "user" or row.copy or row.meta.get("notice") or row.meta.get("delivery")
+            or row.meta.get("frame")):
         return False
     return row.kind in ("his", "handled") or (row.kind == "system" and bool(row.meta.get("caption")))
 

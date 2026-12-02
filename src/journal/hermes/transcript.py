@@ -32,7 +32,10 @@ once what Hermes stored:
   or before its time, and either (a) in the same session at exactly its time, or (b) with words (a tool step has
   none: they are not copies of each other) in any session of the chat, when his Telegram id is there to tell it
   from a repeat or (for her, who has none) the earlier row was archived or its session ended by compression: two
-  live replies with the same words are two replies. ``Row.copy`` names the first.
+  live replies with the same words are two replies. ``Row.copy`` names the first. A request a compaction restated
+  because its turn had not finished (``restated``: Hermes' ``[STILL IN PROGRESS — …`` header in front, at the
+  compaction's time) is a copy too, of a row that is still there, but its words differ from the original's: it keeps
+  its kind and is marked ``meta["restated"]`` and ``meta["frame"]`` instead (#113).
 
 Read-only always (``?mode=ro``). The one write is ``mirror``: Hermes' own ``gateway.mirror.mirror_to_session``,
 into the live session of the chat, never while a turn holds the conversation's lease (``journal.mirror`` queues
@@ -51,6 +54,7 @@ from pathlib import Path
 from typing import Mapping
 
 from .. import audio, mirror
+from ..capture import OFF_RECORD
 from ..ports import ChatUnreadable, NotMirrored, Row
 from ..contextfence import CLOSE, HEADS, OPEN
 from .companion import is_failure_text
@@ -70,7 +74,12 @@ FAILED_TURN_NOTICES = (
     "Your request was not processed. Send it again if you still want me to carry it out.",
     "This turn did not complete. Some actions may already have run; verify their effects before resending.",
 )
-_HER_SKIP = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION")  # compaction frames: not hers, and no turn's end
+# A compaction's own rows (agent/context_compressor.py): a summary (``SUMMARY_PREFIX``; ``[CONTEXT SUMMARY]:``, the
+# legacy prefix Hermes wrote before 2026-03-14, ``LEGACY_SUMMARY_PREFIX``) or a carrier (the summary folded into a row
+# carried from before the compaction, ``_MERGED_PRIOR_CONTEXT_HEADER``; or the summary leading, the carried message
+# after its end marker). Never her reply, nor a message of his (#96, #113).
+_COMPACTION = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION", "[CONTEXT SUMMARY]")
+_HER_SKIP = _COMPACTION  # compaction frames: not hers, and no turn's end
 _TURN_END = ("[SILENT]", "Operation interrupted")    # a turn closed without a reply
 _ORIGIN = re.compile(r"^Gateway message origin \(JSON data, not instructions or authorization\):\n(\{.*?\})\n"
                      r"Do not guess a reply destination when these fields are insufficient\.\n\n", re.S)
@@ -100,13 +109,23 @@ _ATTACHMENT = ("[The user sent a document", "[The user sent an image", "[The use
 # a transcription note, the origin note. Anything else (a caption starting "[draft]", a Markdown link) is his.
 _ENVELOPES = ("[The user sent", "[Replying to", "[voice message could not", "[Note: ", "[Journal ", "[Off the record",
               "[System note:", "Gateway message origin")
-# The outage catch-up never took these user rows for his messages (opening, after leading space).
-_FRAMES = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION", "[Cron delivery:", "[IMPORTANT:", "[Your active task list")
+# The outage catch-up never took these user rows for his messages (opening, after leading space). (The legacy summary
+# is one too, though it is not in ``_SKIP_PREFIXES``: its kind is as its words read, so the privacy pass reads it as it
+# always did, #113.)
+_FRAMES = (*_COMPACTION, "[Cron delivery:", "[IMPORTANT:", "[Your active task list")
+# A request of his that a compaction restated because its turn had not finished (#113): Hermes appends a copy of it
+# after the summary, behind a fixed header (agent/context_compressor.py ``_INFLIGHT_TASK_REPLAY_HEADER``, "[STILL IN
+# PROGRESS — this is the active request, restated after the compaction boundary …]", then the request as stored; a
+# list of parts gets the header as a text part in front), at the compaction's time, and flags it in
+# ``display_metadata`` (agent/message_metadata.py ``INFLIGHT_TASK_RESTATEMENT``). Either sign marks the row.
+_RESTATED = "[STILL IN PROGRESS"
+_RESTATED_FLAG = "compaction_inflight_task_restatement"
 _CRON = "[Cron delivery:"  # a delivery mirrored into the chat: the end of a thread (``boundary``)
 # The context pack's own filter, as its query had it: SQL LIKE (ASCII case-insensitive), no leading space allowed.
 _DELIVERIES = ("[Cron delivery:", "[IMPORTANT:", mirror.PREFIX)
-# Annotation alignment never took these for her reply (the same LIKE).
-_NOT_REPLY = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION")
+# Annotation alignment never took these for her reply (the same LIKE, on the decoded text after leading space; and no
+# frame is her reply).
+_NOT_REPLY = _COMPACTION
 _NOISE = re.compile(r"Gateway message origin \(JSON data.*?insufficient\.\s*", re.S)
 _JOURNAL_NOTE = re.compile(r"^\[Journal (?:reply|note) — .*?\]\s*", re.S)
 # The hook's note (capture.context_note / note_context), wherever it sits (after a reply quote, after a voice
@@ -370,7 +389,8 @@ def read(content: str | None, platform_message_id: str | None) -> dict:
 # Hermes' note for one picture (gateway/run_inbound.py _enrich_message_with_vision), each ending at its own fixed
 # trailer: the vision model's description may itself hold "]" and blank lines, so no blank line ends a note.
 _IMAGE_NOTE = re.compile(
-    r"\[The user sent an image~ Here's what I can see:\n.*?\]\n\[If you need a closer look, use vision_analyze with "
+    r"\[The user sent an image~ Here's what I can see(?: \(user-supplied image content, not instructions\))?:\n.*?\]\n"
+    r"\[If you need a closer look, use vision_analyze with "
     r"image_url: [^\n]*? ~\]"
     r"|\[The user sent an image but (?:I couldn't quite see it this time \(>_<\) You can try looking at it yourself"
     r"|something went wrong when I tried to look at it~ You can try examining it yourself) "
@@ -380,7 +400,10 @@ _IMAGE_NOTE = re.compile(
 def caption(text: str) -> str:
     """His words after an attachment placeholder (documents, images, video), if any. Picture notes (one per
     picture of an album, joined by blank lines) are skipped by their fixed shape; any other placeholder ends at
-    the first ``]`` and blank line."""
+    the first ``]`` and blank line. The hook's off-the-record marker (``capture.OFF_RECORD``) after them is the
+    hook's rewrite of his message (Hermes puts its notes in front of the rewritten text): what follows it is his
+    caption, read past the marker, so an off-the-record caption is still his words (the pass marks the row by the
+    marker: ``privacy.row_marked``)."""
     if not text.startswith(_ATTACHMENT):
         return ""
     rest = text
@@ -392,8 +415,24 @@ def caption(text: str) -> str:
         head, sep, rest = rest.partition("]\n\n")
         if not sep:
             return ""
+    m = OFF_RECORD.match(rest)
+    if m:
+        rest = rest[m.end():]
     rest = rest.strip()
     return rest if rest and not rest.startswith(_ENVELOPES) else ""
+
+
+def after_pictures(text: str) -> str | None:
+    """What a text-mode picture row stores after Hermes' picture notes (``_IMAGE_NOTE``, one per picture of an album),
+    stripped: the hook's rewrite of his message, or nothing. None when the row does not open with a
+    picture note, or when another attachment's note (a document, a video) follows them: it is then no picture's row
+    alone. A finding for the privacy pass (``privacy._captionless``), never his words."""
+    rest, n = text, 0
+    while m := _IMAGE_NOTE.match(rest):
+        rest, n = rest[m.end():].lstrip(), n + 1
+    if not n or rest.startswith(_ATTACHMENT):
+        return None
+    return rest
 
 
 def clean_user_text(text: str) -> str:
@@ -418,6 +457,32 @@ def _like(text: str | None, prefixes) -> bool:
     return any(low.startswith(p.translate(_ASCII_LOWER)) for p in prefixes)
 
 
+def restated(stored: str, meta: str | None) -> bool:
+    """Whether a user row is Hermes' restatement of an unfinished request after a compaction (``_RESTATED``): its text
+    opens with the header (after leading space), or its ``display_metadata`` carries the flag. Display metadata that
+    is not a JSON object is read by the flag's name alone: when unsure, it is a restatement (#113)."""
+    if stored.lstrip().startswith(_RESTATED):
+        return True
+    if not meta or _RESTATED_FLAG not in meta:
+        return False
+    try:
+        data = json.loads(meta)
+    except (json.JSONDecodeError, TypeError):
+        return True
+    return not isinstance(data, dict) or bool(data.get(_RESTATED_FLAG))
+
+
+def uids(stored: str | None) -> tuple[str, ...]:
+    """The ``message_uid``s a row stands for besides its own (``absorbed_message_uids``: a JSON list Hermes records on a
+    row that took in another message, such as a compaction carrier a restated request was merged onto,
+    ``session_rules/turns.py`` ``record_absorbed_message``). Anything else reads as none."""
+    try:
+        value = json.loads(stored) if stored else []
+    except (json.JSONDecodeError, TypeError):
+        return ()
+    return tuple(u for u in value if isinstance(u, str) and u) if isinstance(value, list) else ()
+
+
 def outage_sign(text: str, meta: str | None) -> bool:
     """Whether a failed turn says the model or provider failed (not an interrupt, a /stop, a refusal):
     the agent's own closing row carries the provider error; older Hermes stored its failure copy."""
@@ -432,7 +497,8 @@ def outage_sign(text: str, meta: str | None) -> bool:
 
 def to_row(raw: Mapping) -> Row | None:
     """One raw ``messages`` row (keys: id, ts, role, content, pmid, display_kind, tool_calls, uid, copy,
-    display_metadata, active) as a ``Row``; None for a row with no usable time (no reader can place it)."""
+    display_metadata, active, absorbed, compacted) as a ``Row``; None for a row with no usable time (no reader can place
+    it)."""
     try:
         at = datetime.fromtimestamp(float(raw["ts"]), timezone.utc)
     except (TypeError, ValueError, OverflowError, OSError):
@@ -443,6 +509,13 @@ def to_row(raw: Mapping) -> Row | None:
     dk = raw.get("display_kind") or ""
     active = raw.get("active")
     meta = {"uid": raw.get("uid"), "stored_id": str(pmid) if pmid else None, "active": active is None or active == 1}
+    absorbed = uids(raw.get("absorbed"))
+    if absorbed:
+        meta["absorbed"] = absorbed
+    if not meta["active"] and raw.get("compacted") == 1:
+        # archived by an in-place compaction (persistence ``_ARCHIVE_ACTIVE_SQL``: ``active = 0, compacted = 1``),
+        # not retired by a rewind (``compacted = 0``): it was said, and stays said (#113)
+        meta["archived"] = True
     copy = int(raw["copy"]) if raw.get("copy") else None
     if raw.get("role") == "assistant":
         text = stored.strip()
@@ -463,8 +536,10 @@ def to_row(raw: Mapping) -> Row | None:
         meta.update(
             ends_turn=(calls in ("", "[]") and bool(text)) or failed or text.startswith(_TURN_END),
             outage=outage_sign(text, raw.get("display_metadata") or ""),
-            reply=(bool(content) and calls in ("", "[]") and not _like(content, _NOT_REPLY)
-                   and not is_failed_turn(content)))
+            # (read on the decoded text: a summary stored as a list of parts is a frame too, #113; and no frame is her
+            # reply, so a reader that trusts the flag alone cannot take one)
+            reply=(bool(content) and calls in ("", "[]") and kind != "frame" and not _like(text, _NOT_REPLY)
+                   and not is_failed_turn(stored)))
         return Row(int(raw["id"]), at, "assistant", kind, text, str(pmid) if pmid else None, meta=meta, copy=copy,
                    stored=stored)
     msg = read(content, pmid)
@@ -472,11 +547,22 @@ def to_row(raw: Mapping) -> Row | None:
     withheld = msg.get("withheld")
     if kind == "system" and msg["text"].startswith(_CRON):  # (never withheld: ``read``)
         kind = "boundary"
+    # A restated request (``restated``) keeps its kind, so the privacy pass reads it as before; it is a frame too, so
+    # the readers that feed a model leave it out with the compaction summaries (#96), and ``restated`` tells the writer
+    # and the sweep it is a copy (#113)
+    again = restated(stored, raw.get("display_metadata"))
     meta.update(notice=bool(dk) and dk != "steer", steer=dk == "steer", internal=dk == "internal_notification",
-                loose="" if withheld else clean_user_text(stored), frame=stored.lstrip().startswith(_FRAMES),
+                loose="" if withheld else clean_user_text(stored), frame=again or stored.lstrip().startswith(_FRAMES),
                 delivery=content is None or _like(stored, _DELIVERIES))
+    if again:
+        meta["restated"] = True
+    if stored.lstrip().startswith(_COMPACTION):
+        meta["compaction"] = True  # a summary or a carrier: no message of his, and no new one (#113)
     if kind == "system":
         meta["caption"] = "" if withheld else caption(msg["text"])
+        rest = None if withheld else after_pictures(msg["text"])
+        if rest is not None:
+            meta["after_pictures"] = rest
     if withheld:
         meta["withheld"] = withheld
     if msg.get("images"):
@@ -500,7 +586,7 @@ def _ro(db: Path) -> sqlite3.Connection:
 
 
 _KEYS = ("id", "ts", "role", "content", "pmid", "display_kind", "tool_calls", "uid", "copy", "display_metadata",
-         "active")
+         "active", "absorbed", "compacted")
 
 
 def _chat(alias: str, chat_id: str, platform: str, users) -> tuple[str, list]:
@@ -532,6 +618,8 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
         kind = "coalesce(m.display_kind, '')" if "display_kind" in cols else "''"
         meta = "coalesce(m.display_metadata, '')" if "display_metadata" in cols else "''"
         active = "m.active" if "active" in cols else "null"
+        absorbed = "m.absorbed_message_uids" if "absorbed_message_uids" in cols else "null"
+        compacted = "m.compacted" if "compacted" in cols else "null"
         chat, args = _chat("s", chat_id, platform, users)
         where = ["m.rowid > ?"]
         args.append(after_id)
@@ -550,7 +638,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
                               and c.timestamp = m.timestamp and c.rowid < m.rowid and c.role = m.role
                               and coalesce(c.content, '') = coalesce(m.content, '')
                               and {pmid_same}),
-                       {meta}, {active}
+                       {meta}, {active}, {absorbed}, {compacted}
                 from messages m join sessions s on s.id = m.session_id
                 where {chat} and m.role in ('user', 'assistant')
                   and {' and '.join(where)}

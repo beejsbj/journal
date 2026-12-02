@@ -78,7 +78,7 @@ class OldOriginalCopyTest(Base):
         """His own chat in the pack (capture mode ``everything``): the copy of his steered message is left out, his
         public message's copy is in."""
         self.cfg.capture = {"mode": "everything"}
-        self.cfg.sources["telegram_history"] = {"enabled": True, "days": 7, "limit": 25}
+        self.cfg.sources["chat_history"] = {"enabled": True, "days": 7, "limit": 25}
         at = self.long_ago()
         self.rotate(at)
         privacy._CACHE.clear()

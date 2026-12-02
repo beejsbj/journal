@@ -1,0 +1,5 @@
+# Values the privacy gate lets through (tools/privacy/privacy-scan.mjs). One line: <rule> <path-glob> [exact value].
+# Only values that are meant to be public. Never a real path, name, host or address.
+
+# The stand-in tailnet host the setup docs use (README's and DEPLOY.md's examples). It names no machine or network.
+host-name ** host.tailnet.ts.net

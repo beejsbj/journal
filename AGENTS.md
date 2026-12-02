@@ -48,7 +48,7 @@ the transcript placeholder live there, `actions.refuse`), which takes its slot f
 5. **After.** Later ticks move program runs (`programs.py`: a phase is opened, its ledger record written with no
    `message_id`, then delivered when there is a chat; only the delivery waits for a `/x` window), fold the sent message where the platform allows edits
    (header, the opener as sent when it fits and parses, a status line; elsewhere the prompt is closed as sent), transcribe audio and describe pictures (`tick.process_audio`, `tick.process_images`),
-   annotate and reply (`tick.annotate`, `chat.replies.reply_annotations`), write reflections (`reflect.py`), and catch up
+   annotate, with her margin notes, and reply (`tick.annotate`, `margin_notes.py`, `chat.replies.reply_annotations`), write reflections (`reflect.py`), and catch up
    after an outage (`recovery.py`, `outage.py`).
 
 `tick.py`'s docstring is the order of steps; README *Architecture* walks every module and step in full;
@@ -185,6 +185,9 @@ The concrete paths behind these placeholders, on the owner's host, are in `~/.co
 
   CI (`.github/workflows/test.yml`) runs the same suite, `gen_builtins.py --check` and the MCP tests on every push; a
   green CI run counts as the suite.
+- Lint, the git hooks, the PR gates (a `## Verification` section; `Test change: <why>` when a test is removed, skipped
+  or loosened) and the privacy gate are in [docs/CHECKS.md](docs/CHECKS.md). Install the hooks once per clone with
+  `python3 tools/install_hooks.py`. The lint baselines only shrink.
 - `DEPLOY.md` records every release's deploy needs, newest first: each package adds its section (side, restart or
   not, first checks, rollback), written generically; a deployment's own receipts (its paths, hosts and live checks)
   stay in its private notes. `docs/DECISIONS.md` takes what a package decided or left open.

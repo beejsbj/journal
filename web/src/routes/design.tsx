@@ -11,7 +11,7 @@ import { INKS, chooseInk, savedInk, type Ink } from "../ink";
 import { withTransition } from "../shell/transition";
 import { useTitle } from "../title";
 import {
-  AudioPlayer, BackLink, Button, ButtonLink, Calendar, Clock, DayLog, DefaultHint, Disclosure, LogEntry, LogLine, LogReplies, Empty, ErrorLine, HourLines, IconButton, Letter, MarginNote,
+  AudioPlayer, BackLink, Button, ButtonLink, Calendar, Clock, DayLog, DefaultHint, Disclosure, LogEntry, LogLine, LogReplies, Empty, ErrorLine, HourLines, IconButton, Letter, MarginNote, MarginReply, MarginReplyForm,
   Mark, Menu, ProgressStrip, Ribbon, Segmented, Sheet, Skeleton, Stepper, Switch, TextArea, TextButton, TextField, ThemeChoice,
   PageBack, Toast, TypedStepper, clockTime,
 } from "../ui";
@@ -66,6 +66,7 @@ export function DesignRoute() {
   useTitle("Design system");
   const [ink, setInk] = useState<Ink>(savedInk);
   const [sw, setSw] = useState(true);
+  const [noteReply, setNoteReply] = useState("");
   const [seg, setSeg] = useState<"list" | "rail" | "none">("list");
   const [hours, setHours] = useState(6);
   const [lat, setLat] = useState("51.5");
@@ -241,6 +242,11 @@ export function DesignRoute() {
               options={[{ value: "list", label: "Titles", icon: <I.SideList /> }, { value: "rail", label: "Dates and dots", icon: <I.SideDots /> }, { value: "none", label: "None", icon: <I.SideNone /> }]} />
           </div>
           <div class="ds-srow">
+            <div class="ds-lab"><b>Her margin notes</b><span class="hint">Disabled: shown, not changeable (set in Hermes).</span></div>
+            <Segmented label="Her margin notes" value="live" onChange={() => {}} disabled
+              options={[{ value: "live", label: "On" }, { value: "off", label: "Off" }]} />
+          </div>
+          <div class="ds-srow">
             <div class="ds-lab"><b>Page</b><span class="hint">This device only.</span></div>
             <ThemeChoice />
           </div>
@@ -316,6 +322,26 @@ export function DesignRoute() {
           <div class="ds-margin-hour"><time>23:12</time><span>typed</span></div>
           <p class="read">First words, about the lighthouse. It came on at dusk the way it always does, without asking anyone.</p>
           <MarginNote who="Ada" at="08:02">Certainty you admire in the light, and want for yourself. It comes back on Friday, at the point.</MarginNote>
+        </div>
+        <p class="ds-t-label">A margin note with its thread · his reply in his roman, hers in her ink; Reply, Resolve, Dismiss under it; resolved, it folds to one line</p>
+        <div class="ds-margin">
+          <div class="ds-margin-hour"><time>23:12</time><span>typed</span></div>
+          <p class="read">The lighthouse came on at dusk the way it always does, without asking anyone, and I stood there longer than I meant to.</p>
+          <div class="ds-margin-notes">
+            <MarginNote who="Ada" at="23:14"
+              thread={<>
+                <MarginReply voice="his" who="Sam" at="23:20">The not asking, mostly.</MarginReply>
+                <MarginReply voice="hers" who="Ada" at="23:21">You said that about the tide, too.</MarginReply>
+                <MarginReplyForm id="ds-note-reply" label="Reply to Ada's note, as Sam" value={noteReply} onInput={setNoteReply}
+                  onSubmit={() => setNoteReply("")} onCancel={() => setNoteReply("")} />
+              </>}
+              actions={<><TextButton>Resolve</TextButton><TextButton>Dismiss</TextButton></>}>
+              Which part of standing there stayed with you?
+            </MarginNote>
+            <MarginNote who="Ada" at="23:30" state="resolved" actions={<TextButton>Open again</TextButton>}>
+              The light keeps its own hours.
+            </MarginNote>
+          </div>
         </div>
         <p class="ds-t-label">A day as one log · the hour opens the line in its entry; her replies fold under it</p>
         <DayLog class="ds-daylog">

@@ -27,6 +27,7 @@ import math
 import os
 import re
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping
@@ -84,7 +85,7 @@ DEFAULTS: dict[str, Any] = {
     },
     "sources": {
         "weather": {"enabled": True},
-        "telegram_history": {"enabled": True, "days": 7, "limit": 25},
+        "chat_history": {"enabled": True, "days": 7, "limit": 25},
         "tududi": {"enabled": False, "command": None},
         "scrobbler": {"enabled": False, "command": "chat-scrobbler"},
         "listenbrainz": {"enabled": False, "user": ""},
@@ -133,6 +134,11 @@ DEFAULTS: dict[str, Any] = {
         "letter": True,            # the catch-up also covers his entries from the outage, in place of their replies
         "letter_min_minutes": 60,  # an outage shorter than this keeps the replies (barely late)
         "letter_deadline_minutes": 120,  # no letter this long after a model answered: none, the replies go as before
+    },
+    "margin": {                    # her margin notes (issue #31, MARGIN-STANCE): how often, and how, in his words
+        "mode": "live",            # live: the annotation pass may write notes (today's); off: none. (ask, none until
+                                   # he asks on an entry, is planned and refused until it is built)
+        "stance": "",              # one line of his on how she writes them ("just let me vent", "push back"); "" = none
     },
     "capture": {                   # what gets journaled (capture_mode): "everything" or "arm"
         "mode": "everything",      # everything: every chat thread; arm: prompt replies, /j notes, program answers
@@ -199,6 +205,9 @@ DEFAULTS: dict[str, Any] = {
 }
 ADAPTERS = ("auto", "hermes", "none")
 CAPTURE_MODES = ("everything", "arm")
+MARGIN_MODES = ("live", "off")
+MARGIN_ASK_REFUSED = "ask isn't built yet; use live or off"   # (MARGIN-STANCE: planned, not accepted)
+STANCE_LIMIT = 200  # characters in his stance line (the web app's text box takes as many)
 
 TOP_LEVEL_KEYS = tuple(DEFAULTS) + ("config_file",)
 
@@ -402,6 +411,7 @@ class Config:
     agent: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["agent"]))
     hermes: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["hermes"]))
     sources: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["sources"]))
+    old_source_names: tuple = ()  # deprecated source names the settings use (``SOURCE_ALIASES``): doctor warns
     guard: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["guard"]))
     prompts: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["prompts"]))
     audio: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["audio"]))
@@ -410,6 +420,7 @@ class Config:
     sweep: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["sweep"]))
     recovery: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["recovery"]))
     capture: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["capture"]))
+    margin: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["margin"]))
     conversations: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["conversations"]))
     today: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["today"]))
     pack: dict = field(default_factory=lambda: copy.deepcopy(DEFAULTS["pack"]))
@@ -443,6 +454,12 @@ class Config:
         nothing is sent, attempted, counted or alerted, and practices are done on the faces (OPEN-PROMPTS rule 6).
         Any other platform has one, even with no chat id (that one still fails and alerts, so it is noticed)."""
         return self.platform != NO_CHANNEL
+
+    @property
+    def annotation_replies(self) -> bool:
+        """The annotation-reply switch (``telegram.annotation_replies``, default on), read one way by every reader:
+        any false value (``false``, ``null``, ``0``, ``""``) is off. Margin notes follow it (MARGIN-CHAT)."""
+        return bool(self.telegram.get("annotation_replies", True))
 
     @property
     def under_hermes(self) -> bool:
@@ -531,15 +548,17 @@ class Config:
         group = _alias_group(name)
         out: dict = {}
         for key in group:
-            out.update(self.sources.get(key) or {})
+            got = self.sources.get(key)
+            if isinstance(got, dict):  # (a scalar such as `true` is no settings: ignored, and doctor names it)
+                out.update(got)
         return out
 
     def source_enabled(self, name: str) -> bool:
         return bool(self.source(name).get("enabled"))
 
 
-# PLATFORM-FIELDS release 1: the source of his recent chat messages is named for the chat, not for Telegram. Both names
-# are read (the new one over the old); the old stays the name written and shown, and the default sits under it.
+# PLATFORM-FIELDS: the source of his recent chat messages is named for the chat, not for Telegram: ``chat_history`` is
+# its name (the default, the docs, doctor). ``telegram_history`` is a deprecated alias: still read, with a warning.
 SOURCE_ALIASES = {"telegram_history": "chat_history"}  # old name -> new name
 
 
@@ -549,6 +568,32 @@ def _alias_group(name: str) -> tuple[str, ...]:
         if name in (old, new):
             return (old, new)
     return (name,)
+
+
+def _sources(given, merged) -> tuple[dict, tuple[str, ...]]:
+    """``merged`` sources with every deprecated name folded into its new one, and the old names the settings use. The
+    built-in default sits under the new name, so the order is made here: the default, what ``given`` says under the old
+    name, then under the new one. (Left to ``Config.source``, the default would go over an old-name setting and turn a
+    source he switched off back on.) A value that is not an object replaces what is under it, as in ``deep_merge``."""
+    if not isinstance(merged, Mapping):
+        return merged, ()  # (no object at all: left for ``from_dict``, which raises ConfigError for what it can't read)
+    out = dict(merged)
+    given = given if isinstance(given, Mapping) else {}
+    used = tuple(old for old in SOURCE_ALIASES if old in given)
+    for old in used:
+        new = SOURCE_ALIASES[old]
+        value = copy.deepcopy(DEFAULTS["sources"].get(new) or {})
+        for name in (old, new):
+            if name not in given:
+                continue
+            over = given[name]
+            if isinstance(over, Mapping):
+                value = deep_merge(value if isinstance(value, Mapping) else {}, over)
+            else:
+                value = over
+        out[new] = value
+        out.pop(old, None)
+    return out, used
 
 
 def _coords(value) -> tuple[float, float] | None:
@@ -562,6 +607,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
               environ: Mapping[str, str] | None = None) -> Config:
     """Build a Config from a (merged) settings mapping; raises ConfigError when unusable."""
     merged = deep_merge(DEFAULTS, data)
+    merged["sources"], old_sources = _sources(data.get("sources"), merged.get("sources"))
     root = merged.get("root")
     if not isinstance(root, str) or not root.strip():
         raise ConfigError("`root` (the journal directory) is not set")
@@ -625,6 +671,19 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
                         "everything is journaled")
         capture_cfg = {}
     capture_cfg = dict(capture_cfg)
+    margin_cfg = merged.get("margin")
+    if margin_cfg is None:
+        margin_cfg = {}
+    elif not isinstance(margin_cfg, Mapping):
+        warnings.append(f"margin must be an object like {{\"mode\": \"off\"}} (got {margin_cfg!r}); "
+                        "margin notes are written as before")
+        margin_cfg = {}
+    margin_cfg = dict(margin_cfg)
+    if isinstance(margin_cfg.get("mode"), bool):   # an unquoted ``off`` in YAML: the word, not live (MARGIN-STANCE)
+        margin_cfg["mode"] = _margin_mode_of(margin_cfg["mode"])
+        merged["margin"] = margin_cfg               # so `config get` and Settings show the word too
+    if _margin_mode_of(margin_cfg.get("mode"), ask=True) == "ask":
+        warnings.append(f"margin.mode: {MARGIN_ASK_REFUSED}; until you choose, she writes no margin notes")
     pack_cfg = merged.get("pack")
     if not isinstance(pack_cfg, Mapping):
         warnings.append(f"pack must be an object like {{\"max_chars\": 32000}} (got {pack_cfg!r}); defaults are used")
@@ -663,6 +722,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
             agent=dict(merged.get("agent") or {}),
             hermes=hermes,
             sources=dict(merged.get("sources") or {}),
+            old_source_names=old_sources,
             guard=dict(merged.get("guard") or {}),
             prompts=dict(merged.get("prompts") or {}),
             audio=dict(merged.get("audio") or {}),
@@ -671,6 +731,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
             sweep=dict(merged.get("sweep") or {}),
             recovery=dict(merged.get("recovery") or {}),
             capture=capture_cfg,
+            margin=margin_cfg,
             conversations=dict(merged.get("conversations") or {}),
             today=dict(today_cfg),
             pack=pack_cfg,
@@ -853,6 +914,18 @@ def problems(cfg: Config) -> list[str]:
     mode = cfg.capture.get("mode", "everything")
     if not _capture_mode_of(mode):
         out.append(f"capture.mode must be one of {', '.join(CAPTURE_MODES)} (got {mode!r}); everything is used")
+    out += margin_problems(cfg)
+    for old in cfg.old_source_names:
+        out.append(f"sources.{old} is deprecated: it is now sources.{SOURCE_ALIASES[old]}; the old name still works")
+    text_keys = {k for k, v in DEFAULTS["sources"].items() if not isinstance(v, dict)}  # (e.g. not_connected)
+    for name, value in (cfg.sources or {}).items():
+        if name in text_keys:
+            continue
+        if value is not None and not isinstance(value, (dict, bool)):
+            out.append(f"sources.{name} must be an object of settings (got {value!r}); it is ignored")
+        elif value is True:
+            out.append(f"sources.{name} must be an object of settings such as {{\"enabled\": true}} (got true); "
+                       "it is ignored")
     out += today_problems(cfg)
     out += pack_problems(cfg)
     out += serve_problems(cfg)
@@ -889,6 +962,87 @@ def capture_mode(cfg: "Config") -> str:
     follows them, and ordinary chat is not). An unusable value means ``everything``, today's behaviour, and doctor
     says so: a typo must not quietly stop his conversations being kept."""
     return _capture_mode_of(cfg.capture.get("mode", "everything")) or "everything"
+
+
+def _margin_mode_of(value, *, ask: bool = False) -> str | None:
+    """``value`` as a margin mode (case and spaces aside), else None. ``ask``: also name ``ask``, the planned mode
+    the config refuses (MARGIN-STANCE), so a reader can tell it from a typo. A YAML boolean is the word it was
+    written as: Hermes' config.yaml reads an unquoted ``off`` (or ``no``) as false, and ``on`` as true."""
+    if isinstance(value, bool):
+        return "live" if value else "off"
+    mode = value.strip().lower() if isinstance(value, str) else None
+    return mode if mode in MARGIN_MODES or (ask and mode == "ask") else None
+
+
+def margin_mode(cfg: "Config") -> str:
+    """How often she writes margin notes (MARGIN-STANCE): ``live`` (the default, today's: the annotation pass may
+    write a few) or ``off`` (none; her analysis is written as always). ``ask`` is planned and refused (a config
+    problem, ``MARGIN_ASK_REFUSED``); a file that holds it anyway gets ``off``, the nearer of the two to what it asked
+    (no notes until he asks), and doctor says so. Any other unusable value means ``live``, today's behaviour, and
+    doctor says so too."""
+    mode = _margin_mode_of(cfg.margin.get("mode", "live"), ask=True)
+    return "off" if mode == "ask" else mode or "live"
+
+
+def stance_problem(value, opt_out: str = DEFAULTS["conversations"]["opt_out_prefix"]) -> str | None:
+    """Why ``value`` can't be his stance line, or None. One line of text (no line break of any kind, no control or
+    format character), at most ``STANCE_LIMIT`` characters once stripped; never an off-the-record line (``opt_out``,
+    ``/x`` by default) nor one holding the engine's ``%% journal`` marker. ``None`` (unset) is fine."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        return "it must be text"
+    text = value.strip()
+    if len(text.splitlines()) > 1 or any(unicodedata.category(c).startswith("C") for c in text):
+        return "it must be one line, with no control characters"
+    if len(text) > STANCE_LIMIT:
+        return f"it must be at most {STANCE_LIMIT} characters"
+    if text.lower().startswith(opt_out.lower()):
+        return f"it can't start with {opt_out}: that marks words off the record"
+    if "%% journal" in text:
+        return "it can't hold `%% journal`, the engine's own marker"
+    return None
+
+
+def margin_stance(cfg: "Config") -> str:
+    """His line on how she writes margin notes, in his words (``margin.stance``), stripped, or "" for none. It is his
+    request about her notes, added to the annotation request beside its rules and to her answers in a note's thread;
+    it never names who she is (under Hermes the profile stays the persona source). An unusable value
+    (``stance_problem``) is not used, and doctor says so."""
+    value = cfg.margin.get("stance", "")
+    if stance_problem(value) or stance_problem(value, opt_out_prefix(cfg)):
+        return ""
+    return (value or "").strip()
+
+
+def quoted_stance(cfg: "Config") -> str:
+    """The sentence that carries his stance into a request of hers, or "" when it does not ride: notes ``off``, or no
+    stance (so the request is today's byte for byte). His words are quoted once, as his; a straight double quote in
+    them becomes a typographic one and a square bracket a round one, so his line can neither close the quote nor the
+    engine's bracketed note it may sit in (``capture.note_reply_context``)."""
+    stance = margin_stance(cfg) if margin_mode(cfg) == "live" else ""
+    if not stance:
+        return ""
+    words = re.sub(r'"(?=\S)', "\u201c", stance)
+    words = words.replace('"', "\u201d").replace("[", "(").replace("]", ")")
+    n = cfg.names
+    return f"In {n.possessive} own words, how {n.subject} {n.verb('ask')} you to write your margin notes: \"{words}\""
+
+
+def margin_problems(cfg: "Config") -> list[str]:
+    """What doctor says about ``margin``."""
+    out = []
+    mode = cfg.margin.get("mode", "live")
+    found = _margin_mode_of(mode, ask=True)
+    if found == "ask":
+        out.append(f"margin.mode: {MARGIN_ASK_REFUSED} (got 'ask'); off is used until you choose")
+    elif not found:
+        out.append(f"margin.mode must be one of {', '.join(MARGIN_MODES)} (got {mode!r}); live is used")
+    why = stance_problem(cfg.margin.get("stance", "")) or stance_problem(cfg.margin.get("stance", ""),
+                                                                          opt_out_prefix(cfg))
+    if why:
+        out.append(f"margin.stance: {why}; it is not used")
+    return out
 
 
 def _positive(value) -> float | None:
@@ -1318,6 +1472,9 @@ WEB_WRITABLE: dict[str, Any] = {
                 "annotate_after_minutes": lambda v: _number(v, whole=True, inclusive=True, maximum=10_080)},
     "reflections": {"day": _REFLECTION, "week": _REFLECTION},
     "conversations": {"quiet_minutes": lambda v: _number(v, maximum=1_440)},
+    "margin": {"mode": lambda v: (MARGIN_ASK_REFUSED if isinstance(v, str) and v.strip().lower() == "ask"
+                                  else isinstance(v, str) and v in MARGIN_MODES),
+               "stance": lambda v: isinstance(v, str) and (stance_problem(v) or True)},
     "programs": {"settle_minutes": lambda v: _number(v, maximum=1_440)},
     "today": {"enabled": _flag, "max_chars": lambda v: _number(v, minimum=200, whole=True, inclusive=True, maximum=20_000),
               "cache_minutes": lambda v: _number(v, maximum=1_440),
@@ -1360,9 +1517,10 @@ def web_patch(raw: Mapping) -> tuple[dict, list[str], list[str]]:
 
     def walk(schema, value, path: str):
         if callable(schema):
-            if schema(value):
+            ok = schema(value)   # True; False; or a string, what is wrong with it in words
+            if ok is True or (ok and not isinstance(ok, str)):
                 return value
-            problems.append(f"{path}: {value!r} is not an allowed value")
+            problems.append(f"{path}: {ok}" if isinstance(ok, str) else f"{path}: {value!r} is not an allowed value")
             return None
         if not isinstance(value, Mapping):
             problems.append(f"{path} must be an object")

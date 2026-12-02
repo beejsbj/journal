@@ -11,17 +11,19 @@ Rules:
    taking direct replies only. A phase the run has moved on from (answered, skipped, paused) takes only direct
    replies.
    An interrupt sent after a prompt takes that prompt out of this rule (it answers only to a direct reply).
-3. Anything else is ordinary conversation.
+3. Anything else is ordinary conversation. A direct reply to one of her margin notes sent to the chat answers no
+   prompt (MARGIN-CHAT): his words go into the note's thread (``write_margin_reply``, from ``inbound`` and the sweep).
 """
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import audio as jaudio
-from . import channel, entries, ledger, library
+from . import channel, entries, ledger, library, margin
 from .config import Config, journal_day
 
 
@@ -103,6 +105,10 @@ def match(data: dict, cfg: Config, chat_id: str, reply_to: str | None, now: date
             # a reply to her day reflection or week review answers no prompt, even one open now (the reflection
             # lands at the end of the journal day, before the morning prompt): the conversation writer files it as a
             # reply to that analysis (``conversations.analysis_answered``)
+            return None, ""
+        if ledger.note_by_message_id(data, reply_to, chat_id):
+            # a reply to her margin note answers no prompt: its words go into the note's thread (``inbound``, the
+            # sweep), and a recording or picture in reply to it goes to the conversation writer, as above
             return None, ""
     # (an open program phase keeps taking his typed messages beneath an interrupt: it is open on purpose and takes
     # every message, which an interrupt, answered only by replying to it, does not change; a prompt sent in another
@@ -231,6 +237,105 @@ def write_meta(cfg: Config, path: Path, changes: dict[str, str | None]) -> None:
                         pass
                 refuse_off_record(cfg, str(item))
     entries.set_meta(path, changes)
+
+
+def write_margin_reply(cfg: Config, path: Path, note_id: str, text: str, at: datetime, *, via: str = "web",
+                       client_id: str | None = None, message_id: str | None = None, pid: str | None = None,
+                       data: dict | None = None) -> dict:
+    """The one writer of his replies in a margin note's thread (MARGIN-WEB, MARGIN-CHAT): his words appended at the
+    end of note ``note_id``'s thread in the entry at ``path``, under a ``his:`` key line (the only text the margin
+    reads as his), in one write under the ledger lock. Nothing else in the file changes (``margin.with_reply`` reads
+    the result back and refuses otherwise). The floor, as under every writer of his words: ``refuse_off_record``
+    first; then the margin's own refusals (``margin.Unchanged``): an engine marker line, and a line starting ``## ``
+    (it would end her annotations section, and with it the margin; refused, not rewritten, since his words are written
+    as he wrote them). ``at``: when he wrote it. ``client_id``: the face's id for this draft, the same on a retry: the
+    reply's key is made from it, and a reply of these words already keyed from it in this thread is the one returned,
+    with ``duplicate: True``, and nothing is written (``margin.replied``). Returns ``{key, mtime}`` (``key`` the
+    thread block's, ``his:<via>-…``).
+
+    ``message_id`` (MARGIN-CHAT): his chat message replying to the note's message. The block is keyed by it
+    (``his:<message id>``, as the conversation keys his messages), so the hook and the sweep never write it twice: a
+    file that already holds that key line anywhere is left as it is (``duplicate: True``). The message is noted on
+    prompt ``pid``'s record of the note (``ledger.margin_sends``: ``replies``), in the same lock, so the conversation
+    writer files it (and her answer to it) with the note. ``data``: the ledger, when the caller holds its lock (the
+    sweep); otherwise it is taken here."""
+    refuse_off_record(cfg, text)
+    text = (text or "").strip("\n").rstrip()
+    if not text.strip():
+        raise margin.Unchanged("empty", "a reply needs words: nothing was saved")
+    if entries.ENGINE_MARK.search(text):
+        raise margin.Unchanged("reserved-line", "a line shaped like `%% journal … %%` is the engine's own marker: "
+                                                "nothing was saved")
+    if margin.HEADING_LINE.search(text):
+        raise margin.Unchanged("heading-line", "a line starting `## ` would end the annotations section in the file "
+                                               "(write it as `### `, or without the hashes): nothing was saved")
+    if message_id is not None and not CHAT_KEY.fullmatch(str(message_id)):
+        raise margin.Unchanged("ambiguous-text", "a chat message id that cannot key a block: nothing was saved")
+    with (contextlib.nullcontext(data) if data is not None else ledger.locked(cfg.ledger_path)) as held:
+        body = path.read_text(encoding="utf-8")
+        if message_id is not None:
+            key = str(message_id)
+            mark = entries.block_mark("his", key)
+            if re.search(rf"^{re.escape(mark)}[ \t]*$", body, re.M):   # written already (the hook, then the sweep)
+                if margin.in_thread(body, note_id, f"his:{key}"):
+                    _note_reply_filed(held, pid, note_id, key)
+                return {"key": f"his:{key}", "mtime": path.stat().st_mtime, "duplicate": True}
+        elif client_id:
+            again = margin.replied(body, note_id, text, client_id, via)
+            if again is not None:
+                return {"key": f"his:{again}", "mtime": path.stat().st_mtime, "duplicate": True}
+        local = at.astimezone(cfg.tz)
+        if message_id is None:
+            key = margin.reply_key(body, note_id, local, text, via, client_id)
+        new = margin.with_reply(body, note_id, margin.reply_block(key, local, text, path.stem[:10]), text)
+        entries.write_file(path, new)
+        if message_id is not None:
+            _note_reply_filed(held, pid, note_id, key)
+        return {"key": f"his:{key}", "mtime": path.stat().st_mtime}
+
+
+def in_root_path(cfg: Config, path: str | None) -> Path | None:
+    """The entry a recorded path names, read in the journal root (entries are flat there: a moved journal or a
+    copied ledger names the same file), when it is there; else None."""
+    if not path:
+        return None
+    found = Path(cfg.root) / Path(path).name
+    return found if found.is_file() else None
+
+
+# a chat message id that can key a block (``his:<id>``): one token, never ``%`` (it would end the key line)
+CHAT_KEY = re.compile(r"[^\s%]+")
+
+
+def _note_reply_filed(data: dict, pid: str | None, note_id: str, message_id: str) -> None:
+    """Note his chat message ``message_id`` on prompt ``pid``'s record of note ``note_id`` (``replies``)."""
+    q = ledger.find(data, pid) if pid else None
+    rec = ((q or {}).get("margin_sends") or {}).get(note_id)
+    if isinstance(rec, dict):
+        replies = rec.setdefault("replies", [])
+        if message_id not in [str(x) for x in replies]:
+            replies.append(message_id)
+
+
+def write_margin_state(cfg: Config, path: Path, note_id: str, state: str, now: datetime,
+                       was: str | None = None) -> dict:
+    """Resolve, Dismiss or open again note ``note_id`` of the entry at ``path``: only its key line and its callout's
+    title line change (``margin.with_state``), never her words or his, in one write under the ledger lock. ``was``:
+    the state he was looking at; a note in another state now is ``margin.Unchanged("changed")``, nothing written. A
+    note already in ``state`` is left as it is. Returns ``{state, closed, mtime}``."""
+    with ledger.locked(cfg.ledger_path):
+        body = path.read_text(encoding="utf-8")
+        note = next((n for n in margin.notes(body) if n.id == note_id), None)
+        if note is None:
+            raise margin.Unchanged("no-such-note", "no margin note of that name in this entry (reload the entry)")
+        if was is not None and note.state != was:
+            raise margin.Unchanged("changed", f"this note is {note.state} now; reload the entry")
+        if note.state != state:
+            closed = now.astimezone(cfg.tz).isoformat(timespec="seconds") if state != "open" else None
+            body = margin.with_state(body, note_id, state, closed)
+            entries.write_file(path, body)
+            note = next(n for n in margin.notes(body) if n.id == note_id)
+        return {"state": note.state, "closed": note.closed, "mtime": path.stat().st_mtime}
 
 
 def capture(cfg: Config, chat_id: str, reply_to: str | None, text: str, now: datetime,
@@ -655,6 +760,29 @@ def planned_info(cfg: Config, prompt: dict, data: dict | None = None) -> dict:
     """Where a reply to ``prompt`` is (or will be) written, before it is: what a voice note is told and kept beside
     while it waits for its transcript (``data``: the ledger the prompt was matched in; see ``entry_stem``)."""
     return {"prompt": prompt, "path": str(entries.entry_path(cfg.root, entry_stem(cfg, prompt, data)))}
+
+
+def note_reply_context(cfg: Config, info: dict) -> str:
+    """Prefix the agent sees on his chat reply to her margin note (MARGIN-CHAT): saved, and where. Shaped like the
+    reply note (``[Journal reply — …``, the path in brackets, the same ending), so the transcript reads the row as
+    handled and the conversation writer finds its entry.
+
+    His stance on her margin notes (``margin.stance``, MARGIN-STANCE) rides with it when notes are ``live`` and he has
+    set one: quoted, after who she is and the skill she follows, never in their place, and inside the bracket before
+    its fixed ending (``annotations are written automatically.]``), so the readers that strip the note
+    (``hermes/transcript.py``) strip it too; ``config.quoted_stance`` turns a bracket of his into a round one, so his
+    line cannot end the note early. With none, the note is the same byte for byte."""
+    from .config import quoted_stance
+    n = cfg.names
+    stance = quoted_stance(cfg)
+    stance = (f"{stance} Let it set your reply's stance and tone, as yourself; the skill still holds. "
+              if stance else "")
+    return (
+        f"[Journal reply — saved verbatim by the journal system as {n.user_possessive} reply to your margin note on "
+        f"an entry ({info['path']}); it is in that note's thread. Respond as {n.companion} following the "
+        f"journal:journal-system skill. {stance}Do not edit the journal file; your reply to this message is saved into "
+        f"the note's thread too, and annotations are written automatically.]\n\n"
+    )
 
 
 def context_note(cfg: Config, info: dict) -> str:

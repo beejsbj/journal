@@ -152,6 +152,22 @@ composer's own (`useCompose`). `/design` (linked from Settings) draws every part
   the list. A passage's tools stand in the left margin on hover or focus, and in a sheet on a long press. "Keep
   writing" over the composer leads into the write room (wide screens); on a phone the composer rests as one line above
   the tab bar until it is used (Composer's `rest`).
+- Margin notes (MARGIN-WEB, issue #31; DECISIONS.md): her margin notes (`analysis.margin`) stand in the right margin
+  beside the block they are on (before her chat replies there), under it on a narrow pane or a phone, compact; a note
+  on the entry as a whole, or on a block that is gone, stands at the end of the document ("· on the entry"). Open, a
+  note shows its thread (his replies in his roman, hers in her ink) and, on an entry the web app writes to, *Reply*
+  (in place, his words on a ruled line → `POST /entries/{stem}/notes/{id}/replies`; a refusal is said under the field
+  and his words stay), *Resolve* and *Dismiss* (→ `PATCH /entries/{stem}/notes/{id}` with the state it was read in).
+  Resolved, it is folded to one line ("Ada · 23:14 · resolved") that opens in place, with *Open again*. Dismissed, it
+  leaves the margin and is kept in Her readings under *Notes you dismissed*, folded, with *Open again*. Components:
+  `ui/MarginNote` (`state`, `thread`, `actions`), `MarginReply`, `MarginReplyForm`; the page's logic in
+  `components/MarginNotes.tsx`. Focus: the reply field takes it as it opens; Cancel hands it back to the note's
+  *Reply*; once a reply is in, it lands on that reply (on *Reply* if the page never shows it). A reply carries the
+  draft's `client_id`, the same on a retry. The day view lists his replies as his lines, "reply to <her>'s note" beside
+  the hour, which opens the note (`#note-<id>`).
+- *Just my words* (the entry bar's toggle, beside *Mood, people, star*, on every screen size; kept on the device,
+  `journal:just-mine`): the page draws none of hers beside his words (no margin notes, no chat replies) and no Her
+  readings. Her letter at the head stays: it is the question he answered.
 
 ### 1.4 Library
 

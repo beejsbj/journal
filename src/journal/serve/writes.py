@@ -11,6 +11,10 @@ What keeps these safe is what they call, not what they check:
   (``entries.set_meta``), ``PATCH``/``DELETE …/blocks/<key>`` replace or remove one block of his and nothing else
   (``blocks``; DECISIONS.md, 2026-10-20). Everything outside what he changed is carried over byte for byte. Her words
   are never editable here.
+* **A margin note's thread takes his replies; its state is his to change.** ``POST …/notes/<id>/replies`` appends a
+  reply of his under a ``his:`` key line through ``actions.margin_reply`` (the refusals below, and a ``## `` line);
+  ``PATCH …/notes/<id>`` resolves, dismisses or opens a note again, rewriting only its key line and title line. Her
+  words are never written here.
 * **``/x`` holds.** Text that starts with the opt-out command is never written: the request is refused with
   ``422 off-the-record`` and nothing is saved, so what he typed stays in the browser. A line shaped like the
   engine's own marker (``%% journal … %%``) is refused too: it could pass for her voice or a program's phase.
@@ -488,6 +492,85 @@ def block_delete(req: Request):
     return {"mtime": mtime}
 
 
+# ── a margin note: his reply in its thread, its state ───────────────────────
+
+NOTE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,63}$")
+CLIENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+MARGIN_REFUSED = {"empty": (400, "bad-request"), "no-such-note": (404, "not-found"), "changed": (409, "changed"),
+                  "not-an-entry": (404, "not-found"), "not-engine-entry": (409, "not-engine-entry"),
+                  "bad-state": (400, "bad-request")}   # the rest (off the record, a marker or `## ` line, …) are 422
+SAID["heading-line"] = ("a line starting `## ` would end the annotations section in the entry's file, and the note "
+                        "with it; write it as `### `, or without the hashes: nothing was saved")
+
+
+def _margin_refused(e: actions.Refused) -> HTTPError:
+    status, slug = MARGIN_REFUSED.get(e.code, (422, e.code))
+    return HTTPError(status, slug, SAID.get(e.code, str(e)))
+
+
+def _note_view(req: Request, path: Path, note_id: str) -> dict | None:
+    """The note as the document shows it now (``analysis.margin``), for the page to draw without reading again."""
+    doc = document.document(req.cfg, path, req.lib())
+    return next((n for n in doc["analysis"]["margin"] if n["id"] == note_id), None)
+
+
+@bounded
+def note_reply(req: Request):
+    """His reply in a margin note's thread (``POST …/notes/<id>/replies``): ``{text, client_id?}``. His words, so the refusals
+    every face has (``_his_words``: ``/x`` and a ``/x`` line, the engine's marker lines, the transcript placeholder),
+    and a line starting ``## `` (``422 heading-line``: it would end her section in the file); appended at the end of
+    the thread under a ``his:`` key line, and nothing else in the file changes (``actions.margin_reply``).
+    ``client_id``: the page's id for this draft, the same on a retry; a reply it already saved answers ``200`` with
+    that reply and ``duplicate: true``, and nothing is written again."""
+    body = req.json()
+    unknown = sorted(set(body) - {"text", "client_id"})
+    if unknown:
+        raise HTTPError(400, "bad-request", f"{', '.join(unknown)} cannot be sent here", keys=unknown)
+    note_id = req.params["id"]
+    if not NOTE_ID.match(note_id):
+        raise HTTPError(404, "not-found", "no margin note by that name")
+    client_id = body.get("client_id")
+    if client_id is not None and not (isinstance(client_id, str) and CLIENT_ID.match(client_id)):
+        raise HTTPError(400, "bad-request", "client_id is the page's id for this reply: up to 128 letters, digits, "
+                                            "`-` or `_`")
+    text = _his_words(req, _text(body))
+    if text is None or not text.strip():
+        raise HTTPError(400, "bad-request", "text is your reply")
+    path = _engine_entry(req)
+    try:
+        done = actions.margin_reply(req.cfg, path.stem, note_id, text, via=capture.WEB_VIA, now=req.now,
+                                    client_id=client_id)
+    except actions.Refused as e:
+        raise _margin_refused(e) from None
+    except capture.OffRecord as e:   # (the route refuses first; the floor's own refusal answers the same)
+        raise HTTPError(422, "off-the-record", str(e)) from None
+    if done.get("duplicate"):
+        return {"key": done["key"], "mtime": done["mtime"], "note": _note_view(req, path, note_id), "duplicate": True}
+    return Reply(201, {"key": done["key"], "mtime": done["mtime"], "note": _note_view(req, path, note_id)})
+
+
+@bounded
+def note_state(req: Request):
+    """Resolve, Dismiss or open again a margin note (``PATCH …/notes/<id>``): ``{state, was?}``, ``state`` one of
+    ``resolved``, ``dismissed``, ``open``; ``was`` the state he was looking at (another now is ``409 changed``). Only
+    the note's key line and its title line change, never her words or his (``actions.margin_state``)."""
+    body = req.json()
+    unknown = sorted(set(body) - {"state", "was"})
+    if unknown:
+        raise HTTPError(400, "bad-request", f"{', '.join(unknown)} cannot be sent here", keys=unknown)
+    note_id, state, was = req.params["id"], body.get("state"), body.get("was")
+    if not NOTE_ID.match(note_id):
+        raise HTTPError(404, "not-found", "no margin note by that name")
+    if not isinstance(state, str) or (was is not None and not isinstance(was, str)):
+        raise HTTPError(400, "bad-request", "state is resolved, dismissed or open; was, the state you read")
+    path = _engine_entry(req)
+    try:
+        done = actions.margin_state(req.cfg, path.stem, note_id, state, now=req.now, was=was)
+    except actions.Refused as e:
+        raise _margin_refused(e) from None
+    return {**done, "note": _note_view(req, path, note_id)}
+
+
 def _meta_values(body: dict) -> dict[str, str | None]:
     unknown = sorted(set(body) - {*entries.META_KEYS, "mtime"})
     if unknown:
@@ -898,6 +981,8 @@ ROUTES: list[tuple[str, str, Callable, str]] = [
     ("PATCH", r"/api/v1/entries/(?P<stem>[^/]+)/blocks/(?P<key>[^/]+)", block_edit, WRITE),
     ("DELETE", r"/api/v1/entries/(?P<stem>[^/]+)/blocks/(?P<key>[^/]+)", block_delete, WRITE),
     ("PATCH", r"/api/v1/entries/(?P<stem>[^/]+)/meta", meta_patch, WRITE),
+    ("POST", r"/api/v1/entries/(?P<stem>[^/]+)/notes/(?P<id>[^/]+)/replies", note_reply, WRITE),
+    ("PATCH", r"/api/v1/entries/(?P<stem>[^/]+)/notes/(?P<id>[^/]+)", note_state, WRITE),
     ("POST", r"/api/v1/uploads", upload_create, WRITE),
     ("PUT", r"/api/v1/library/(?P<id>[^/]+)", library_put, WRITE),
     ("POST", r"/api/v1/library/(?P<id>[^/]+)/fork", library_fork, WRITE),

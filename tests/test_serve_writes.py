@@ -76,6 +76,8 @@ class GateTest(WriteCase):
               ("PATCH", "/api/v1/entries/2026-10-14-evening/meta", {"starred": True}),
               ("PATCH", "/api/v1/entries/2026-10-14-evening/blocks/words:0", {"text": "x", "mtime": 1}),
               ("DELETE", "/api/v1/entries/2026-10-14-evening/blocks/words:0", {"mtime": 1}),
+              ("POST", "/api/v1/entries/2026-10-14-evening/notes/n00000000/replies", {"text": "x"}),
+              ("PATCH", "/api/v1/entries/2026-10-14-evening/notes/n00000000", {"state": "resolved"}),
               ("PUT", "/api/v1/library/gratitude", {"raw": "x", "mtime": 1}), ("POST", "/api/v1/library/evening/fork", None),
               ("DELETE", "/api/v1/library/gratitude", None), ("POST", "/api/v1/library/gratitude/send", None),
               ("POST", "/api/v1/runs", {"program": "x"}), ("POST", "/api/v1/runs/r1/next", None),

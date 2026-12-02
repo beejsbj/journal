@@ -106,7 +106,7 @@ def reply_annotations(cfg: Config, now: datetime, log: list[str]) -> None:
     if not cfg.has_channel:   # (also with replies switched off: turned on later, they must not send the backlog)
         _skip_annotation_replies(cfg, now, log)
         return
-    if not cfg.telegram.get("annotation_replies", True):
+    if not cfg.annotation_replies:
         return
     chat = None
     owed = [p for p in ledger.snapshot(cfg.ledger_path)["prompts"] if _reply_owed(p)]

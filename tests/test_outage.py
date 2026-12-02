@@ -159,7 +159,7 @@ class OpenerTest(unittest.TestCase):
                          "exit 1: rate_limit_error")
         self.assertEqual(r("exit 1: HTTP 502 Bad Gateway"), "exit 1: 502")
         self.assertEqual(r("exit 1: Error code: 401 - authentication_error"), "exit 1: 401 authentication_error")
-        self.assertEqual(r("could not run the agent: [Errno 2] No such file: '/home/x/hermes'"),
+        self.assertEqual(r("could not run the agent: [Errno 2] No such file: '/home/user/hermes'"),
                          "could not run the agent")
         self.assertEqual(r("agent reported a failure: ⚠ The AI model service isn't reachable right now"),
                          "agent reported a failure")
@@ -380,7 +380,7 @@ class ReflectOutageTest(ReflectBase):
         self.assertNotIn("deferred_since", rec)
         # written into its file, but not sent: two days past its time is stale for the chat (OUTAGES)
         self.assertEqual(self.bot.calls, [])
-        self.assertEqual(rec["telegram"]["skipped"], "stale")
+        self.assertEqual(rec["chat"]["skipped"], "stale")
         self.assertIn("2026-10-14-reflection: not sent: stale (54 h past its time; in its file)", log)
 
     def test_a_bad_answer_still_uses_an_attempt(self):

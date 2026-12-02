@@ -64,6 +64,7 @@ export const LogLineItem = obj({
   audio: opt(nullable(str)),
   images: opt(arr(str)),
   reply_to: opt(nullable(str)),
+  note: opt(str),   // his reply in her margin note `note`'s thread (MARGIN-WEB): the hour links to #note-{note}
 });
 export type LogLineItem = Infer<typeof LogLineItem>;
 export const DayLog = obj({
@@ -135,8 +136,24 @@ export const Block = obj({
   reply_to: nullable(str),
   meta: opt(obj({ duration: opt(num), file_name: opt(str) })),
   times: opt(arr(str)),   // when each paragraph (a line that is not blank) was begun, "HH:MM", one each; absent: the one time
+  anchor: nullable(str),   // what a margin note names this block by (block:<id>, his:<id>); null for a block from before keys
 });
 export type Block = Infer<typeof Block>;
+
+/** Her margin note (API.md §1, `analysis.margin`): on a block (`anchor`) or the entry as a whole (`entry`, also for a
+ *  block that is gone), its state, her words, and its thread (his replies `kind: "his"`, hers `kind: "hers"`). */
+export const NoteState = oneOf("open", "resolved", "dismissed");
+export type NoteState = Infer<typeof NoteState>;
+export const MarginItem = obj({
+  id: str,
+  anchor: str,
+  at: str,
+  state: NoteState,
+  closed: nullable(str),
+  text: str,
+  thread: arr(Block),
+});
+export type MarginItem = Infer<typeof MarginItem>;
 
 export const EntryDoc = obj({
   stem: str,
@@ -154,6 +171,7 @@ export const EntryDoc = obj({
   analysis: obj({
     annotations: nullable(str),
     notes: arr(obj({ at: nullable(str), text: str })),
+    margin: opt(arr(MarginItem)),   // absent from an older server: no notes in the margin
     reflection: nullable(str),
   }),
   flags: Flags,
@@ -376,6 +394,10 @@ export const BlockEdited = obj({ block: nullable(Block), mtime: num });
 export type BlockEdited = Infer<typeof BlockEdited>;
 export const BlockRemoved = obj({ mtime: num });
 export type BlockRemoved = Infer<typeof BlockRemoved>;
+export const NoteReplied = obj({ key: str, mtime: num, note: nullable(MarginItem), duplicate: opt(bool) });
+export type NoteReplied = Infer<typeof NoteReplied>;
+export const NoteChanged = obj({ state: NoteState, closed: nullable(str), mtime: num, note: nullable(MarginItem) });
+export type NoteChanged = Infer<typeof NoteChanged>;
 export const MetaWritten = obj({ meta: Meta, mtime: num });
 export type MetaWritten = Infer<typeof MetaWritten>;
 export const SettingsWritten = obj({ written: rec(str) });

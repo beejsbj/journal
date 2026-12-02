@@ -55,6 +55,342 @@ lines; Delete takes both). Code from before MARGIN-FORMAT refuses those blocks' 
 line of the engine's own"; change them in the notes app, where the times line can also be deleted by hand without
 harm).
 
+## CONFIG-DRIFT — `journal config diff --overlay FILE`: where the live config and an overlay disagree (2026-12-01; CLI only; no restart; no config change)
+
+**What changes.** Issue #112. A deployment that builds its live config file from a private overlay (the shape is
+`deploy/example-overlay.json`) and then changes the live file (by hand, `journal config set`, the web app's Settings)
+drifts from the overlay silently; a later rebuild would quietly undo the change (in the case found, turn
+`telegram.annotation_replies` back on). New: `journal config diff --overlay FILE` (also `hermes journal config diff
+…`) reads the live config file and the overlay, each over the defaults, and lists where they disagree, behaviour
+switches first (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`, …). It
+writes neither file and hides a secret's value (a key naming a token, key, password and the like, or a value that looks
+like a credential: a bearer header, an auth flag's argument, a URL with a password) behind "differs"; a name or shape it
+does not know prints. Exit 0 no drift a rebuild would cause (settings only the live file sets, other than switches, are
+listed but pass); 1 a setting the overlay sets differs, or a switch is set only in the live file; 2 a file
+that cannot be read. README *Configure* now says the live file is the source of truth and to change both, or
+rebuild, when a switch changes. DECISIONS.md, CONFIG-DRIFT.
+
+**Side and restart.** CLI only: `cli.py` (the `diff` action) and a new `configdiff.py`, imported only when the
+action runs. The import probe (CLAUDE.md *Gotchas*) shows neither module loaded by `import journal.hermes`, and nothing
+the gateway or the tick runs calls them: **no gateway restart**, nothing in the tick changes. The CLI has it once the
+`uv tool` install is at the merge sha; `hermes journal config diff` once the plugin pin moves. No state, no
+migration, no web build.
+
+**First checks.**
+- Checksum the live config file and the overlay, run `journal config diff --overlay <overlay>`, checksum again:
+  unchanged. Read the rows: every *Differ* row is a setting a rebuild from the overlay would change; reconcile each
+  in the overlay (or the live file) on purpose, then run it again for exit 0, or exit 0 apart from rows *Set only in
+  the live config* that the overlay's base carries.
+- `--json` prints no value for a row with `"secret": true`.
+
+**Rollback.** Nothing is written, so nothing to undo: reinstall the previous sha (`uv tool install --force` at it, and
+the plugin pin) if the command itself is unwanted.
+
+## COMPACTION-READERS — what compaction still confused in the chat readers (2026-12-01; tick and hook side; **gateway restart required**; no config or state change)
+
+**What changes.** Issue #113, points 1, 2, 3, 5, 6, 7 and 8. The outage catch-up no longer counts a compaction summary
+(or any frame) of hers as her answer, and reads a request of his whose only live row is a compaction carrier or a
+restated copy from its archived original (tied by `message_uid`, Telegram id, or `absorbed_message_uids`), once, and
+only when neither row is off the record; a reply of hers a compaction archived (`compacted = 1`, not a rewind) still
+answers the messages of his said before it. The transcript reads Hermes' legacy `[CONTEXT SUMMARY]` prefix as a frame,
+and her `reply` flag on the decoded text, false for every frame. The conversation writer takes no event from a
+compaction summary or carrier of his (her next reply stays with his message). The privacy pass answers a restated copy
+(or a carrier that absorbed one) private when its original is private, and her turn after it with it: more private,
+nothing made public. DECISIONS.md, COMPACTION-READERS.
+
+**Side and restart.** Tick side: `recovery.py`, `conversations.py`, `sweep.py`, `hermes/transcript.py`. Hook side:
+`privacy.py` and `ports.py` (`Row.links`, now shared by the pass and the catch-up), loaded by the gateway at import (the
+guard and the hook's end state ask the pass), and the transcript, which it loads lazily for the pass: **`hermes gateway
+restart`** in a window, so the gateway's pass gives the same answers as the tick's. Until the restart the gateway
+answers a restated copy as before (public when its window had closed), which is what it does today; the tick's pass (and
+so every reader the tick runs) is the new one from the next tick. Serve and MCP do not read the chat and do not change.
+Nothing is written in a new shape and no state changes; the sessions database is read as before, plus the
+`absorbed_message_uids` and `compacted` columns where they exist.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover`, `conversations`,
+  `sweep` or `annotate` steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back and restart the gateway; nothing on disk changed. A reply already written or
+a catch-up already sent stays.
+
+## CHECKS-GAPS — two gaps in the CI checks closed (2026-12-01; no deploy needed)
+
+**What changes.** Issue #109. Development and CI only (docs/CHECKS.md): `tools/privacy/privacy-scan.mjs` reads each
+merge commit of a PR by its remerge diff, so a value typed into a conflict resolution and removed later fails the
+`privacy-scan` job; `tools/pr-gates/lib.mjs` flags a truth check becoming a presence check (`assertFalse(x)` to
+`assertIsNotNone(x)`, and its siblings) in `test-integrity`. The scanner's diff mode now needs git 2.36 or later when the range
+holds a merge (CI's runner has 2.56); on an older git it fails with exit 2, git's own error and the version. A range with
+no merge never asks for it, so the pre-push hook, which calls diff mode for each non-merge commit, works on any git. An
+octopus merge fails the scan (exit 2). Nothing under `src/` changes.
+
+**Side and restart.** None: no module the tick, the gateway, serve or MCP loads has changed. Rollback: none needed.
+
+## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
+
+**What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;
+`off`, no new margin notes, her annotations as always and her answers in existing note threads too; `ask` is planned
+and refused where it is set, "ask isn't built yet; use live or off", and a file holding it gets `off` with a warning
+and a doctor row) and `margin.stance` (one line of his on how she writes the notes, quoted as his in the annotation
+request and in the note in front of his chat reply to one of her notes, only with `live`). With neither set, both
+requests are byte for byte what they were. The web app's Settings shows both under Prompts (*Her margin notes*: On ·
+Off; *How she writes them*). DECISIONS.md, MARGIN-STANCE.
+
+**Side and restart.** Tick side: `margin_notes.py`, `prompts.py` (the annotation request). Hook side:
+`capture.note_reply_context` (the note in front of his reply to a note), and `config.py` (the keys, doctor, the
+allow-list), loaded by the gateway, the tick and serve; the skill (`skills/journal-system`) gains a line:
+**`hermes gateway restart`** in a window. Serve side: the allow-list and the committed web build (`uv tool install
+--force` at the merge sha, `systemctl --user restart journal-serve`). No state changes, no migration. MARGIN-FORMAT,
+MARGIN-NOTES, MARGIN-WEB and MARGIN-CHAT first.
+
+**First checks.**
+- `journal doctor`: no new row with neither key set. `journal config get margin.mode` prints the stored value,
+  defaults included (nothing set: `live`); an unquoted YAML `off` in the Hermes layer prints `off`. A value it cannot
+  use prints as stored, and `journal doctor` names it and the mode that applies.
+- The next annotation after the deploy is written as before (a count in `last-tick.json`, never content). The
+  settings stay as they are in this deploy: choosing them is the owner's.
+- The web app's Settings shows *Her margin notes* and *How she writes them* under Prompts.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back, restart the gateway, and reinstall serve at the earlier sha. A `margin` key
+left in a config layer is ignored by older code, which writes notes as `live` does.
+
+## STILL-IN-PROGRESS — a request Hermes restates after a compaction is no message of his (2026-11-30; tick side; no restart; no config or state change)
+
+**What changes.** Issue #113, point 4. Hermes' copy of an unfinished request after a compaction (a user row opening
+`[STILL IN PROGRESS — …`, or flagged `compaction_inflight_task_restatement` in `display_metadata`) is marked by the
+transcript (`Row.meta["restated"]` and `["frame"]`), so it is no longer a context-pack chat line, a catch-up line or
+candidate, part of the quote verifier's `telegram:` corpus, written by the conversation writer, or swept as a prompt's
+reply. The original request is still its own row and is read as before. The privacy pass is unchanged. DECISIONS.md,
+STILL-IN-PROGRESS (and a corrected paragraph in COMPACTION-SUMMARY).
+
+**Side and restart.** Tick side. `hermes/transcript.py` is loaded in the gateway too (lazily, through
+`Config.transcript()`, when the hook or the tool guard asks the privacy pass), and `conversations.py` and `sweep.py`
+at import; but on the gateway the transcript's rows feed only the privacy pass, which reads neither new key (its
+`frame` test applies to a withheld `system` row, and a marked row keeps its kind), and `conversations.classify` and
+`sweep.message` run only from the tick (`journal tick`, `journal sweep`, `journal backfill`). So the next tick runs
+the new code and **no gateway restart** is needed (a restart in a window is harmless). Serve and MCP do not read the
+chat and do not change. Nothing is written in a new shape: the writer and the sweep only skip rows.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `sweep`, `conversations`,
+  `recover` or `annotate` steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back; nothing on disk changed.
+
+## COMPACTION-SUMMARY — a compaction summary is never model input (2026-11-30; tick side; no restart; no config or state change)
+
+**What changes.** Issue #96. A compaction summary Hermes writes into the chat (either role) is left out of the outage
+catch-up and its letter, the context pack's chat lines, annotation alignment and the quote verifier's `telegram:`
+corpus, wherever it falls: it can restate an off-the-record turn. The privacy pass is unchanged. DECISIONS.md,
+COMPACTION-SUMMARY.
+
+**Side and restart.** Tick side: `recovery.py` (loaded by the tick only), `context.py` and `standing.py`. The gateway
+imports both, but the changed functions (`_his_messages`, `companion_reply_after`, `recovery.scan`, and
+`standing._his_message`, through the verifier and `heard_in_chat`) run only from the tick (`context.build`,
+`make_verifier` and the annotate step in `tick.py`, `recovery.run`, and `today.refresh`, whose cached time the hook
+reads instead of the chat), never on a gateway path, so the next tick runs the new code and **no gateway restart** is
+needed (a restart in a window is harmless). Serve does not change. No state is written differently, except that the
+today cache's "heard" time no longer counts a compaction row of his.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover` or `annotate`
+  steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back; nothing on disk changed.
+
+## CHECKS — lint, git hooks, PR gates, a privacy gate and a licence (2026-11-29; no deploy needed)
+
+**What changes.** Development and CI only (docs/CHECKS.md): `ruff.toml`, `web/biome.jsonc`, `.githooks/`, new files
+under `tools/`, a `lint` job and two new workflows, `LICENSE`.
+`tools/check_private.py` lets the licence's copyright line through. Nothing under `src/` changes, the committed web
+build included.
+
+**Side and restart.** None: no module the tick, the gateway, serve or MCP loads has changed, and nothing needs
+installing. A plugin pin moved past this commit does carry the new files in its tree, so Hermes' install scanner reads
+them (`tests/test_install_scan.py` applies its critical patterns and passes). Rollback: none needed.
+
+## MARGIN-CHAT — margin notes in the chat, his replies back into the note (2026-11-30; tick and hook side; **gateway restart required**; no config change; new ledger field)
+
+**What changes.** Issue #31, its fourth step. With the annotation-reply switch on (`telegram.annotation_replies`),
+each margin note the tick writes goes to the chat once, as a reply to the message that carried its block, after the
+entry's annotation reply, paced and held like it; his reply to that message goes into the note's thread (his words,
+keyed `his:<message id>`), and her answer after it too. **With the switch off nothing is sent and nothing is owed**:
+an install that has it off sees no change in the chat. With `channel.platform: none`, nothing is owed or attempted.
+DECISIONS.md, MARGIN-CHAT.
+
+**Side and restart.** Tick side: `tick.py` (a new step, `notes`, after `reply`), `chat/notes.py` (new),
+`margin_notes.py`, `outage.py`, `ops.py` (the step name), `compose.py`, `recovery.py`, `status.py`, `prompts.py`,
+`chat/replies.py` (with `config.py`'s `Config.annotation_replies`: the switch read one way everywhere, so a `null`, `0`
+or `""` switch is off for the catch-up letter too, as it already was for annotation replies). Hook side: `inbound.py` (a reply to a note's
+message goes into its thread), `capture.py` (`match`, the writer), `conversations.py` (her answer into the thread,
+his filed reply not written twice), `sweep.py`, `ledger.py`, `margin.py`: the gateway loads all of them, so **`hermes
+gateway restart`** in a window. Until it restarts, the old hook would file his reply to a note as ordinary
+conversation; that only matters once the switch is on, so restart before turning it on. Serve does not change. State:
+the prompt's `margin_sends` in `ledger.json` (added only while the switch is on; older code ignores it). MARGIN-FORMAT,
+MARGIN-NOTES and MARGIN-WEB first.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `notes` step. With the
+  switch off, the ledger gains no `margin_sends` (a count, never content: `python3 -c "import json,sys;
+  d=json.load(open(sys.argv[1])); print(sum(1 for p in d['prompts'] if p.get('margin_sends')))" <state>/ledger.json`
+  prints 0).
+- The switch stays as it is in this deploy. Turning it on is the owner's call; when it is on, after the next note the
+  ledger's `margin_sends` record has a `message_id`, and the chat shows the note as a reply to the message of its block.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back and restart the gateway. `margin_sends` stays in the ledger and is ignored;
+replies already in a note's thread are MARGIN-FORMAT's `his:`/`her:` blocks, which older code reads as before.
+
+## PLATFORM-FIELDS-R2 — release 2 of 2: a reflection's send and the chat-history source are written under neutral names (2026-11-30; tick and hook side; **gateway restart required**; no migration; **rollback never before release 1**)
+
+**What changes.** Issue #50, closed by this. A new reflection or week-review send record is written under `chat`; one
+that already holds its send under `telegram` is still read and changed there, so nothing sent is sent again, and
+nothing on disk is migrated (the ledger's prune drops old records after 120 days). The source of his recent chat
+messages is `sources.chat_history` in the defaults, the docs, `plugin.yaml`, the example overlay and doctor's row.
+`sources.telegram_history` still works, switched-off included, and doctor warns that it is deprecated. DECISIONS.md,
+PLATFORM-FIELDS-R2.
+
+**Before deploying.** The tick and the CLI already run release 1 (`6f3c5aa`) or later, and the gateway has been
+restarted at or after it. If not, deploy release 1 first.
+
+**Side and restart.** Hook side: `ledger.py`, `reflect.py`, `mirror.py`, `config.py`, `context.py` and `sources.py`
+load in the gateway, so **`hermes gateway restart`**, in a window. The tick takes the new code from its next run.
+Move the plugin pin and the CLI to the same sha, and `systemctl --user restart journal-serve` after the CLI install
+(serve loads the config, and its doctor view names the source). A release-1 gateway reads `chat`, so the minutes
+between the pin move and the restart are safe.
+
+**First checks.**
+- `journal doctor`: `source chat_history`; `same version as tick` ok. With `telegram_history` still in the config,
+  one `config` warning says it is deprecated; its settings are unchanged.
+- The next day reflection: its ledger record holds the send under `chat` (look at the key names only), it was sent
+  once, and `journal status` shows it sent. Earlier reflections still read as sent.
+- The gateway's log has no `journal` hook exception after the restart.
+- Afterwards, rename `sources.telegram_history` to `sources.chat_history` in the deployment's own config or overlay
+  **in every layer that holds it** (the JSON config and the Hermes plugin settings): the new name wins whatever layer it
+  is set in, so renaming in one layer only can override a switch-off still under the old name in another.
+  (same value); the doctor warning goes.
+
+**Rollback.** To the previous sha, **which must be release 1 (`6f3c5aa`) or later, never before it**: a tick from
+before release 1 reads a `chat` send as unsent and **sends the reflection again**. Reinstall the plugin and the CLI at
+that sha, `hermes gateway restart`, and restart `journal-serve`. Nothing to undo in the ledger or the config: release
+1 reads `chat` and `chat_history`.
+
+## MARGIN-WEB — margin notes in the web app: reply, Resolve, Dismiss, *Just my words* (2026-11-29; serve side and the committed web build; **no gateway restart needed**; no config or state change)
+
+**What changes.** Issue #31, its third step. The entry page draws her margin notes beside the block they are on (under
+it on a phone), with their threads; on an entry the web app writes to he can reply in a note's thread, resolve it
+(folded to one line) or dismiss it (out of the margin, kept in Her readings, can be opened again). *Just my words* in
+the entry bar hides her notes, chat replies and readings, kept per device. The day view (`GET /days/{date}`) lists
+his replies in her notes' threads as his lines (`note` on the line). Two new routes: `POST
+/api/v1/entries/{stem}/notes/{id}/replies` and `PATCH /api/v1/entries/{stem}/notes/{id}` (API.md). His reply is
+written under a `his:` key line in the note's thread; a `## ` line in it is refused (`422 heading-line`). DECISIONS.md,
+MARGIN-WEB.
+
+**Side and restart.** Serve side: `serve/writes.py` (the routes) and the committed build in `serve/static/` (the
+`web.yml` artifact of the merge commit's run). Core: `margin.py` (the reply and state splices), `capture.py` (the two
+writers) and `actions.py` (the face calls); `daylog.py` (serve's day route only). Only serve calls them; the gateway's own paths are unchanged. The import
+check above lists one module more after this change, `journal.margin` (now imported by `capture`; pure, reads no
+state), and nothing else: the running gateway keeps working on its old modules and never calls the new functions, so
+**no gateway restart is needed**; the next window's restart picks the rest up. The tick does not change behaviour.
+Deploy: `uv tool install --force` at the merge sha, `systemctl --user restart journal-serve`, and move the plugin pin to
+the same sha (doctor's `same version as tick`). MARGIN-FORMAT and MARGIN-NOTES first (they write the notes this shows).
+
+**First checks.**
+- `journal doctor`: no new failure; `curl -s <serve>/healthz` answers the new `code`.
+- An entry with a margin note (one MARGIN-NOTES wrote): the note stands beside its block; a phone shows it under the
+  block. On a probe copy only (never a live entry): a reply lands under a `his:web-…` line at the end of that note's
+  thread and nothing else in the file changes (`diff` before and after); Resolve changes exactly two lines.
+- *Just my words* hides every note and Her readings; it is still on after a reload.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by reading pages.
+
+**Rollback.** `uv tool install --force` at the previous sha and restart `journal-serve`; move the plugin pin back.
+Replies and state changes already written stay in the files: they are the format MARGIN-FORMAT defined (a `his:` reply,
+a note's key line), so the older code reads them as before (a reply as his words in the margin, a folded note).
+
+## X-PHOTO-REPLY — her reply after an unanswered captionless photo is saved (2026-11-25; tick and hook side; **gateway restart required**; no config or state change; **after X-PHOTO-MARK**)
+
+**What changes.** The owner's decision on issue #10, a deliberate weakening recorded in DECISIONS.md (X-PHOTO-REPLY):
+when a photo with no caption, sent inside a bare-`/x` window, got no row of hers, her reply to his next public
+message after the window is saved (before, it was kept off the record with the photo). In the privacy pass all her
+rows in that turn change (her reply, tool steps, a compaction frame, `[SILENT]`, and their copies); the conversation
+writer saves only her reply. The readers of the private set that see the change (the conversation writer, the sweep, packs, the quote checker,
+annotation alignment, the catch-up letter). What counts as captionless is decided by what the row holds: a picture's
+row with nothing beyond Hermes' notes and the hook's window marker, in text or native image mode. A captioned photo,
+a `/x` photo, a document, a video, a gateway note row on its own, and anything else private waiting for her turn stay
+as private as before. A note Hermes puts in front of the picture (an interrupted-turn note, a timestamp, her own reply
+quote) is removed before the check, so with one of those her reply is still saved: none of them holds his words. The tool guard's answer does not change: it still refuses the journal's writes in her turn on that message.
+The photo, its picture and its copies stay private. Built on X-PHOTO-MARK (#93): deploy that first, or both together.
+**Side and restart.** `privacy.py` and `hermes/transcript.py` are loaded by the gateway at import, so the hook side
+(the guard's end state, the hook's own view) keeps the old answer until `hermes gateway restart`. Until then the
+guard's answer is the same as after it (only the private set changed), and the hook's own view keeps that reply
+private, which errs private. The tick runs it from its next run: its saved pass and the conversation writer save the
+reply from then on. Ride the next gateway window with the pin move. Nothing serve side.
+**First checks.**
+- After the restart, the gateway's log has no `journal` hook exception, and a reply to a prompt is captured as before.
+- The next tick's log has no `privacy pass could not run` line.
+**Rollback.** The plugin and the CLI at the previous sha, and a gateway restart. A reply saved meanwhile stays in its
+entry: rolling back does not remove it (the engine never removes words it has written).
+
+## X-PHOTO-MARK — a `/x` photo, document or video is private by its own mark (2026-11-25; hook and tick side; **gateway restart required**; no config or state change)
+
+**What changes.** Issue #93. A `/x` photo, document or video with no other words, sent outside any off-the-record
+window, is now private in the privacy pass and takes her turn off the record (before, in text image mode, only his
+own row was held back, and her reply to it, or to his next public message when she had not answered it, read public
+to annotation alignment and the catch-up letter). A caption after the hook's marker is read as his caption, and
+Hermes' current vision note is read by its shape. More private, with one exception: a captionless picture whose
+description (in the current note) holds `]`, a blank line and then a line starting `/x` was private before only
+because the rest of the description was misread as his caption. Read whole, such a row is public, as is her reply to
+it: that line is the vision model's, not a mark of his, so no word he marked `/x` becomes public.
+DECISIONS.md, X-PHOTO-MARK.
+**Side and restart.** `privacy.py` and `hermes/transcript.py` are loaded by the gateway at import (the hook's window
+check, the tool guard), so **the restart is required**: until it, the gateway's tool guard reads a `/x` photo outside a
+window as before (her turn on it is not refused journal writes by the guard; `tools.call`'s own check reads the same
+old pass). The tick runs the new pass from its next run, and saves its result, so the readers there (writer, sweep,
+alignment, catch-up) have it at once. Ride the next gateway window with the pin move. Serve: nothing to do (it reads
+no chat).
+**First checks.**
+- After the restart, the gateway's log has no `journal` hook exception, and a reply to a prompt is captured as before.
+- The next tick's log has no `privacy pass could not run`.
+- No live `/x` probe is needed; the behaviour is pinned by `tests/test_privacy_x_photo.py`.
+**Rollback.** `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the
+previous sha), `hermes gateway restart`. Nothing to undo in state: the saved pass is recomputed every tick, and rows
+it saved as private stay private (a floor).
+
+## MARGIN-NOTES — the annotation step writes margin notes into the entry (2026-11-25; tick side; **no gateway restart needed**; no config or state change)
+
+**What changes.** Issue #31, its second step. When an entry is annotated (the same timing, attempts and outage
+deferral as before), the request may also ask for a few margin notes, one line each, on blocks of his the entry
+labels; code keeps at most one a block and three an entry, only on keyed blocks of ten words or more without an open
+or dismissed note, and only notes whose quotes of his are his; it writes her analysis and the notes in one checked
+write, under `### Margin notes` at the end of her annotations section. Nothing is sent: the annotation reply still
+carries her analysis alone. Old entries (blocks without keys) are annotated exactly as before. The `annotated …` log
+line gains `(+N margin notes; dropped …)` with counts and reasons only. DECISIONS.md, MARGIN-NOTES.
+
+**Side and restart.** New module `margin_notes.py`, loaded by the tick (a fresh process: new code from the next tick
+once the plugin pin moves). Changed modules the gateway also loads: `prompts.py` (`annotation_request` gains two
+keyword arguments with defaults that give today's text) and `entries.py` (`write_annotations` now goes through the new
+`with_annotations`, same output). Both are called only by `tick.annotate`; the gateway never annotates, and the
+import check above lists the same modules before and after this change (`journal.margin_notes`, `journal.tick` and
+`journal.document` are not among them). So **no gateway restart is needed**; the next window's restart picks the
+rest up. Serve does not change (it already reads notes, MARGIN-FORMAT); `uv tool install --force` at the merge sha
+keeps the CLI on the same code. MARGIN-FORMAT must be deployed first (it is the format these notes are written in).
+
+**First checks.**
+- `journal doctor`: no new failure.
+- The next annotation's line in `last-tick.json`: `annotated <id>`, perhaps with `(+N margin notes…)`; no attempt
+  failure where there was none.
+- When a note was written: that entry has one `### Margin notes` heading, `%% journal:margin %%`, and per note a
+  `%% journal note:n… state:open on:block:b… %%` line naming a block key that is in the same file (check with `grep -c`
+  and the key, not by printing the entry); `GET /api/v1/entries/<stem>` lists it in `analysis.margin` with that
+  anchor. Vault checksum before and after: only annotated entries differ.
+
+**Rollback.** The plugin and the CLI at the previous sha. Notes written stay in their entries; older code (with
+MARGIN-FORMAT) reads them as it was built to. Before MARGIN-FORMAT, they read as part of her annotations.
+
 ## MARGIN-FORMAT — a stable key on every block of his, and the margin-note record in the entry format (2026-11-25; tick, hook and serve side; **gateway restart**; no config change)
 
 **What changes.** Issue #31, its first step: the entry format only. Every block of his the engine writes now carries

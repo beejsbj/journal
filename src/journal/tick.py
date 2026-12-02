@@ -9,7 +9,8 @@
 2. Fold prompts that were answered, or have been visible for ``collapse_hours`` (a failed fold is retried with a
    doubling wait for about a day, ``fold``).
 3. Write the companion's annotations for captured entries that don't have them yet.
-4. Reply to each annotated message in the chat with its annotations; write and send the day
+4. Reply to each annotated message in the chat with its annotations, and to the message under each of her new margin
+   notes with that note when annotation replies are on (``chat.notes``); write and send the day
    reflection and week review when due (``reflect``); after a model outage that left his chat messages
    unanswered, or his entries without their replies, send one catch-up message once a model answers again, in place
    of those replies (``recovery``: the letter).
@@ -42,11 +43,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from . import (agent, audio, capture, channel, compose, context, conversations, entries, images, ledger, library,
-               mirror, notebook, ops, outage, privacy, programs, prompts, recovery, reflect, schedule, slots, standing, sweep,
-               ticklock, today, validate, version)
+               margin_notes, mirror, notebook, ops, outage, privacy, programs, prompts, recovery, reflect, schedule, slots,
+               standing, sweep, ticklock, today, validate, version)
 from .alert import Alert
 # The chat face's steps and names (issue #43, CHAT-1: moved there unchanged). The tick still exports each of them, so
 # ``tick.send_prompt``, ``tick.fold``, ``tick.SEND_ATTEMPTS`` … are the same objects as before.
+from .chat import notes as chat_notes
 from .chat.fold import (FOLD_ATTEMPTS, FOLD_RETRY_MINUTES, FOLD_SLACK, FOLD_STATE, _fold_edit,  # noqa: F401
                         _fold_owed_again, _folds_due_again, fold)
 from .chat.replies import (REPLY_ATTEMPTS, _newest_words, _reply_owed, _reply_target,  # noqa: F401
@@ -438,9 +440,11 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
         reply = context.companion_reply_after(cfg, first, chat_id=p.get("chat_id"), platform=channel.platform_of(p)) \
             if not capture.by_face(p["captures"][0]) else None
         asked.add(path)
+        # the margin notes ride on the same request (MARGIN-NOTES): the blocks that may take one are labelled, her
+        # notes so far are shown apart from the entry, his replies in them labelled as his
+        ask, keys = margin_notes.request(cfg, body, path.stem, reply, log, p["id"])
         try:
-            text = agent.ask(cfg, prompts.annotation_request(cfg, entries.without_companion_replies(body), reply), 180,
-                             toolsets="none")
+            text = agent.ask(cfg, ask, 180, toolsets="none")
         except agent.AgentUnavailable as e:
             alert, gave_up, since = False, False, ""
             with ledger.locked(cfg.ledger_path) as data:
@@ -458,13 +462,22 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
                 alerts.append(f"{p['id']} is still not annotated: the model has been unreachable {since}; "
                               f"retrying every 30 minutes for up to 7 days")
             break  # the model is down for the other entries too; don't wait out another timeout
-        ok = bool(text) and len(text) < 5000 and not text.lstrip().startswith("{")
+        ok = bool(text) and not text.lstrip().startswith("{")
+        proposed: list = []
+        noted: list[str] = []  # the ids of the notes written (MARGIN-CHAT: owed to the chat when replies are on)
+        if ok:   # (a NOTE line never stays in her analysis; the length limit is her analysis's, notes out of it)
+            text, proposed, malformed = margin_notes.split(text, entries.BLOCK_KEY.findall(body))
+            ok = len(text) < 5000
         if ok:
             text, followups = notebook.split_followups(text)
             ok = bool(text.strip())
         if ok:
             with ledger.locked(cfg.ledger_path):  # the hook and the conversation writer append under this lock
-                entries.write_annotations(path, text, cfg.names)
+                result = margin_notes.write(cfg, path, text, proposed if keys else [], now.astimezone(cfg.tz),
+                                           written=noted)
+            result.update(malformed)
+            if proposed and not keys:
+                result["not asked for"] += len(proposed)
             added = 0
             for f in followups:  # the annotations are written: a notebook failure must not hold back completion
                 try:
@@ -474,7 +487,8 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
                         added += 1
                 except Exception as e:  # noqa: BLE001
                     log.append(f"{p['id']}: follow-up not saved to the notebook ({type(e).__name__}: {e})")
-            log.append(f"annotated {p['id']}" + (f" (+{added} notebook)" if added else ""))
+            log.append(f"annotated {p['id']}" + (f" (+{added} notebook)" if added else "")
+                       + (f" ({margin_notes.describe(result)})" if margin_notes.describe(result) else ""))
         with ledger.locked(cfg.ledger_path) as data:
             q = ledger.find(data, p["id"])
             if q is not None:
@@ -482,6 +496,8 @@ def annotate(cfg: Config, now: datetime, log: list[str]) -> None:
                 q["annotate_attempts"] = q.get("annotate_attempts", 0) + 1
                 if ok:
                     q["annotated_at"] = now.isoformat()
+                    if noted:  # owed only while the chat takes them: switched off, nothing is owed (MARGIN-CHAT)
+                        chat_notes.owe(cfg, q, noted, now)
             if not ok and p.get("program"):
                 # a session's phase prompts all point at one entry: the bad answer is the entry's attempt, not one
                 # per phase (six model calls of 180 s under the tick lock for one entry)
@@ -641,8 +657,8 @@ def files_as_error(line: str) -> bool:
 # waiter's time, and every comparison with ``now`` in the later steps errs towards "not yet" (the next tick's).
 # Inside a step, the loops that call a model once per item yield between items too (``annotate``, ``process_images``,
 # ``process_audio``, ``reflect.run``): no lock held there, and what they carry across items is theirs alone.
-YIELDS_BEFORE = frozenset({"privacy", "programs", "fold", "audio", "images", "annotate", "reply", "reflect", "recover",
-                           "mirror", "cache", "prune", "notebook"})
+YIELDS_BEFORE = frozenset({"privacy", "programs", "fold", "audio", "images", "annotate", "reply", "notes", "reflect",
+                           "recover", "mirror", "cache", "prune", "notebook"})
 
 
 @contextlib.contextmanager
@@ -686,6 +702,7 @@ def run(cfg: Config, only: str | None = None, dry_run: bool = False,
                       ("images", lambda: process_images(cfg, now, log)),
                       ("annotate", lambda: annotate(cfg, now, log)),
                       ("reply", lambda: reply_annotations(cfg, now, log)),
+                      ("notes", lambda: chat_notes.send_notes(cfg, now, log)),
                       ("reflect", lambda: _reflect(cfg, now, log)),
                       ("recover", lambda: recovery.run(cfg, now, log)),
                       ("mirror", lambda: mirror.flush(cfg, now, log)),
