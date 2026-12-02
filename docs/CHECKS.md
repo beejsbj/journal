@@ -96,8 +96,9 @@ Two checks, because they know different things.
   `.md`/`.txt`), `vendor/` and lockfiles are not scanned. It misses values in images and binaries, split or encoded
   strings, and history before the PR. A merge commit is read by its remerge diff (the recorded result against git's own
   re-merge of its parents), so a value typed into a conflict resolution is caught even when a later commit removes it,
-  and merging the base rescans none of the base's lines; this needs git 2.36 or later, and on an older one the diff mode
-  fails (exit 2) rather than skip the merges. The PR's own
+  and merging the base rescans none of the base's lines; this needs git 2.36 or later when the range holds a merge, and
+  on an older one the diff mode fails (exit 2) rather than skip the merges. An octopus merge (three or more parents),
+  which git shows no remerge diff for, fails the scan too. The PR's own
   copy of the scanner runs with the secret in its environment, so the secret holds names, never credentials.
 - `tools/check_private.py` (before every push) holds the deployment's own list, outside the repo. It lets exactly one
   line through, the copyright holder in the root `LICENSE`.

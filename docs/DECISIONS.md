@@ -5857,8 +5857,10 @@ the decided case.
     for every line the base added) and `--cc` (the pre-push hook's choice, which shows lines that differ from every
     parent; it reads the same typed values, but its `++`/` +` columns would need a second parser in `scanDiff`). The
     pre-push hook keeps `--cc` for merges: it already caught this case, and changing it is not needed to close the
-    gap. **Fails closed:** on a git that rejects the option the diff mode exits 2 with a reason, never a pass that
-    skipped the merges.
+    gap. **Fails closed:** on a git that rejects the option the diff mode exits 2 with git's own error, never a pass
+    that skipped the merges; the option is passed only when the range holds a merge, so a range without one works on any
+    git (review of #117). An octopus merge (three or more parents) also exits 2: git skips its remerge diff with a
+    warning and exit 0, which would have passed it unread (both reviews of #117).
   - **A truth check becoming a presence check is a weakening.** `assertTrue`/`assertFalse`/`assert not x` (JS
     `toBeTruthy`/`toBeFalsy`) becoming `assertIsNotNone`/`assertIsNot(x, None)`/`assertNotEqual(x, None)`/`assert x
     is not None` (JS `toBeDefined`, `not.toBeNull`, `not.toBeUndefined`) on the same subject: after it, only a missing

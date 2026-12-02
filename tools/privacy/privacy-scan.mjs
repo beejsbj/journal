@@ -335,14 +335,22 @@ export function run({ mode = 'tree', cwd = process.cwd(), env = process.env, bas
     let isCommit = true
     try { git(cwd, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`) } catch { isCommit = false }
     const flags = ['--unified=0', '--no-color', '--no-renames', '--diff-filter=AMT']
+    const range = isCommit ? [`${base}..${head}`] : base === EMPTY_TREE ? ['--root', head] : null
+    // Merges in the range: remerge needs git 2.36+, so it is asked for only when there is a merge to read; and git skips an
+    // octopus merge (3+ parents) with a warning and exit 0, so one fails closed here rather than passing unread.
+    const merges = range ? git(cwd, 'rev-list', '--min-parents=2', '--parents', ...range.filter(a => a !== '--root')).split('\n').filter(Boolean) : []
+    const octopus = merges.filter(line => line.split(' ').length > 3).map(line => line.slice(0, 12))
+    if (octopus.length) {
+      log(`::error title=Privacy scan::octopus merge ${octopus.join(', ')} (three or more parents): git shows no remerge diff for it, so its own lines would go unread. Merge the branches one at a time.`)
+      return 2
+    }
     let patch
     try {
-      patch = isCommit
-        ? git(cwd, 'log', '-p', '--diff-merges=remerge', ...flags, '--format=', `${base}..${head}`)
-        : base === EMPTY_TREE ? git(cwd, 'log', '-p', '--root', '--diff-merges=remerge', ...flags, '--format=', head) : ''
-    } catch {
-      // Fail closed, and say why: an older git rejects the option, and the merges would go unread.
-      log(`::error title=Privacy scan::git log failed; the diff mode needs git 2.36 or later (--diff-merges=remerge).`)
+      patch = range ? git(cwd, 'log', '-p', ...(merges.length ? ['--diff-merges=remerge'] : []), ...flags, '--format=', ...range) : ''
+    } catch (error) {
+      // Fail closed, and say why. With a merge in range, an older git rejecting the option is the likely cause.
+      const why = String(error.stderr || error.message).trim().split('\n')[0]
+      log(`::error title=Privacy scan::git log failed: ${why}${merges.length ? ' (reading a merge needs git 2.36 or later: --diff-merges=remerge)' : ''}`)
       return 2
     }
     // From the merge base (three dots): compared with the base's tip, a branch behind it would be blamed for every line the

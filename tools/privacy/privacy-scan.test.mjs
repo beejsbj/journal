@@ -396,13 +396,43 @@ test('diff mode fails closed, with a reason, on a git too old to show a merge\'s
   const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
   const bin = join(r.dir, '.old-git')
   const path = process.env.PATH
+  const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+  const commit = (file, text, message) => { writeFileSync(join(r.dir, file), text); r.git('add', '-A'); r.git('commit', '-qm', message) }
   try {
+    r.git('checkout', '-q', '-b', 'plain', 'main')
+    commit('notes.md', 'two\n', 'no merge here')
+    r.git('checkout', '-q', '-b', 'merged', 'main')
+    commit('other.md', 'three\n', 'a side commit')
+    r.git('merge', '-q', '--no-ff', '-m', 'merge plain', 'plain')
     const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
     mkdirSync(bin)
-    writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = --diff-merges=remerge ] && exit 129; done\nexec ${real} "$@"\n`, { mode: 0o755 })
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = --diff-merges=remerge ] && { echo "fatal: unrecognized argument: $a" >&2; exit 129; }; done\nexec ${real} "$@"\n`, { mode: 0o755 })
     process.env.PATH = `${bin}:${path}`
+    // a range with no merge never asks for remerge, so an older git scans it as before
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'plain', env, ...quiet() }), 0)
+    // a range with a merge needs it, and fails closed, naming git's own error and the version
     const out = quiet()
-    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'main', env: { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }, log: out.log }), 2)
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'merged', env, log: out.log }), 2)
+    assert.match(out.lines.join('\n'), /unrecognized argument/)
     assert.match(out.lines.join('\n'), /git 2\.36 or later/)
   } finally { process.env.PATH = path; r.cleanup() }
+})
+
+test('diff mode fails closed on an octopus merge, whose own lines git does not show', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
+  const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+  const commit = (file, text, message) => { writeFileSync(join(r.dir, file), text); r.git('add', '-A'); r.git('commit', '-qm', message) }
+  try {
+    for (const b of ['a', 'b']) { r.git('checkout', '-q', '-b', b, 'main'); commit(`${b}.md`, `${b}\n`, b) }
+    r.git('checkout', '-q', '-b', 'octo', 'main')
+    commit('c.md', 'c\n', 'c')
+    r.git('merge', '-q', '--no-commit', 'a', 'b')
+    writeFileSync(join(r.dir, 'c.md'), `c, ask ${MAIL}\n`)
+    r.git('add', '-A'); r.git('commit', '-qm', 'octopus, with a value typed in')
+    commit('c.md', 'c\n', 'remove it')
+    const out = quiet()
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'octo', env, log: out.log }), 2)
+    assert.match(out.lines.join('\n'), /octopus merge/)
+    assert.ok(!out.lines.join('\n').includes('practice.person'), 'the log must not repeat the email')
+  } finally { r.cleanup() }
 })

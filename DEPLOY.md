@@ -21,10 +21,10 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 **What changes.** Issue #109. Development and CI only (docs/CHECKS.md): `tools/privacy/privacy-scan.mjs` reads each
 merge commit of a PR by its remerge diff, so a value typed into a conflict resolution and removed later fails the
 `privacy-scan` job; `tools/pr-gates/lib.mjs` flags a truth check becoming a presence check (`assertFalse(x)` to
-`assertIsNotNone(x)`, and its siblings) in `test-integrity`. The scanner's diff mode now needs git 2.36 or later: CI's
-runner has 2.56; on an older git it fails with exit 2 and says so. The pre-push hook calls diff mode for every
-non-merge commit, so a developer machine with an older git fails its pushes until git is upgraded (`--no-verify`
-skips the hook, and CI still runs). Nothing under `src/` changes.
+`assertIsNotNone(x)`, and its siblings) in `test-integrity`. The scanner's diff mode now needs git 2.36 or later when the range
+holds a merge (CI's runner has 2.56); on an older git it fails with exit 2, git's own error and the version. A range with
+no merge never asks for it, so the pre-push hook, which calls diff mode for each non-merge commit, works on any git. An
+octopus merge fails the scan (exit 2). Nothing under `src/` changes.
 
 **Side and restart.** None: no module the tick, the gateway, serve or MCP loads has changed. Rollback: none needed.
 
