@@ -5643,7 +5643,33 @@ the decided case.
   - **1. A frame of hers is no answer.** `recovery.scan` passes over every frame of hers (a summary, a carrier, a typed
     row with a `display_kind`) before it counts anything as answered; before, a compaction in the middle of an outage
     hid his unanswered messages from the catch-up. `tests/golden/hermes_rows.json` rows 74, 75 and 77 now expect
-    `recovery: "skip"` (were `"real"`), and the golden test reads a frame as the scan now does.
+    `recovery: "skip"` (were `"real"`), and the golden test reads a frame as the scan now does. **Which typed rows of
+    hers exist** (review of #118, Sonnet finding 1; upstream read-only at hermes-agent `2a99d9c`, 2026-12-01): an
+    assistant row carries `failed_turn` (read before frames, as before) or `hidden`, and no other `display_kind` (the
+    other kinds Hermes writes, `steer`, `process_complete`, `async_delegation_complete`, `model_switch`,
+    `personality_switch`, `auto_continue`, `skill_invocation`, `content_refused`, a plugin card's admission, and the
+    `hidden` handoff of a standalone summary, `session_rules/turns.py`, are on rows of his side or on display
+    projections). `hidden` is the rows of a held stream that are not the reply
+    (`agent/stream_delivery.py` `withhold_held_row`: commentary, continuation fragments, partials; the final row loses
+    the key before it is stored, `publish_held_final_row`, `agent/turn_finalizer.py` `_store_rewrite_on_tail`; the
+    same for the Codex runtime, `agent/codex_runtime.py`), a muted notification turn's reply
+    (`agent/session_persistence.py`, `_mute_notification_reply`: a reply to a notification, not to him), and an empty
+    interrupted placeholder (`agent/agent_runtime_helpers_placeholders.py`). So no real reply of hers carries one,
+    and the rule stays "every frame". The one gap read: a held Codex turn whose final row is not found by its text
+    leaves every row `hidden`; the catch-up then errs toward sending. Golden row 77's `status` is not a kind
+    `2a99d9c` writes.
+  - **1, the mirror of 3 and 7: her reply archived by a compaction still answers** (review of #118, Opus finding 1,
+    reproduced). With point 1 alone, a message of his still live after an in-place compaction (the protected head, which
+    the compaction writes again with the same uid and Telegram id; or, in the reviewer's probe, the original row left
+    live) whose reply of hers the compaction archived and replaced with her summary read as unanswered beside his new
+    message in an outage, where `e322f05` (counting the summary) did not list it. The transcript now marks a row the
+    compaction archived (`active = 0, compacted = 1`, persistence `_ARCHIVE_ACTIVE_SQL`) `archived`, as against a
+    rewind's retired row (`compacted = 0`); `recovery.scan` takes an archived real reply of hers (not a tool step, a
+    frame or a failed turn: `archived_answer`) as answering every message of his first said before it (its earliest row
+    by `Row.links`, `first_said`), never one said after it, and adds no archived words of hers to the context. In that
+    layout the catch-up's answer is `e322f05`'s again (`ArchivedAnswerTest`: both head layouts and the catch-up end to
+    end pass on `e322f05`). A rewound reply answers nothing; a head row tied to nothing, or a store without the
+    `compacted` column, reads as `33dfcfa` did: the old message is listed, and the catch-up errs toward sending.
   - **2. The legacy prefix.** `[CONTEXT SUMMARY]` (Hermes before 2026-03-14) is one of the transcript's compaction
     prefixes (`_COMPACTION`): a row of hers is a `frame`, never her reply; a row of his is marked `frame` (and
     `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a
@@ -5676,20 +5702,30 @@ the decided case.
     `system` event), on purpose.
   - **8. The pass: a row that holds a private message again is private.** `privacy._carries_private`: a restated row
     tied by `message_uid` or Telegram id to a row of his the same pass found private, or any row whose `absorbed` uids
-    name one, is private, and her turn after it takes it in (as after any private message of his). It is checked
-    where the pass already decides whether one of his rows is hidden; nothing else in its handling moves (activity,
-    window, turn). So the answers that move are the row's own and her rows after it up to his next message, and only
-    toward private: `PassPinTest` compares the pass with and without the link over the point-8 story, a public
+    name one, is private, and her turn after it takes it in (as after any private message of his). It is checked where
+    the pass already decides whether one of his rows is hidden. A row of his kind (`his`) was already a message and
+    activity, so only its answer moves. A `system` or `empty` row it makes private (a carrier that absorbed a restated
+    message, a restated captionless picture) now goes the way of a private captionless picture: it counts as a new
+    message and as activity, so an open `/x` window stays open `quiet_minutes` past the compaction, and her turn after
+    it is tainted (review of #118, Opus finding 3, which corrected "nothing else moves"). So the answers that move are
+    the row's own, her rows after it up to his next message, and, for such a row, the rows a longer window covers, and
+    only toward private: `PassPinTest` compares the pass with and without the link over the point-8 story, a public
     original, a copy written mid-turn and the golden corpus. Her reply to a restated copy of a message private only for
     falling in a closed `/x` window, after her turn on the original ended, was public; now it is private.
     `tests/test_still_in_progress_private.py` `PassTest` pinned the old answer, so it changed on purpose (the copy and
     her reply now `True`), and a new case pins a copy tied to nothing as before. **Not** extended to a carrier's own
-    uid: a carrier of an earlier private message comes before tail copies of later messages, which are no activity,
-    so her reply to a later public message would turn private.
+    uid: a carrier of an earlier private message comes before tail copies of later messages, which are no activity, so
+    her reply to a later public message would turn private.
   - **Left open.** A restated copy whose original is older than the rows the pass reads (`RECOMPUTE` hours) is answered
-    by its own words and time, as before. A Hermes without `message_uid` ties by Telegram id alone (a row with neither
-    is tied to nothing). Not checked: whether a rotation's plain tail copies (`Row.copy`, live in the child session
-    while the original is live in the parent) are counted twice by `scan`; the change does not touch them.
+    by its own words and time, as before: a copy of a message private only for a bare `/x` window can then still read
+    public, with her reply to it, as on `e322f05` (review of #118, Sonnet finding 4). A Hermes without `message_uid`
+    ties by Telegram id alone (a row with neither is tied to nothing). Not checked: whether a rotation's plain tail
+    copies (`Row.copy`, live in the child session while the original is live in the parent) are counted twice by `scan`;
+    the change does not touch them.
+  - **One idea of "the same message".** The pass and the catch-up tie rows by one definition, `Row.links` in
+    `ports.py` (uid and Telegram id as stored); they had one each (review of #118, Opus finding 4). The catch-up cuts
+    the conversation before at its earliest unanswered message, not its first: a stand-in sits at its frame's row with
+    its original's older time (Sonnet finding 2).
   - **Tests.** `tests/test_compaction_readers.py`. Which fail on `e322f05` and pass here is in the PR.
 
 - **STILL-IN-PROGRESS (2026-11-30) — a request Hermes restates after a compaction is no message of his for any reader

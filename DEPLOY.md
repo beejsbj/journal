@@ -21,19 +21,21 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 **What changes.** Issue #113, points 1, 2, 3, 5, 6, 7 and 8. The outage catch-up no longer counts a compaction summary
 (or any frame) of hers as her answer, and reads a request of his whose only live row is a compaction carrier or a
 restated copy from its archived original (tied by `message_uid`, Telegram id, or `absorbed_message_uids`), once, and
-only when neither row is off the record. The transcript reads Hermes' legacy `[CONTEXT SUMMARY]` prefix as a frame,
+only when neither row is off the record; a reply of hers a compaction archived (`compacted = 1`, not a rewind) still
+answers the messages of his said before it. The transcript reads Hermes' legacy `[CONTEXT SUMMARY]` prefix as a frame,
 and her `reply` flag on the decoded text, false for every frame. The conversation writer takes no event from a
 compaction summary or carrier of his (her next reply stays with his message). The privacy pass answers a restated copy
 (or a carrier that absorbed one) private when its original is private, and her turn after it with it: more private,
 nothing made public. DECISIONS.md, COMPACTION-READERS.
 
 **Side and restart.** Tick side: `recovery.py`, `conversations.py`, `sweep.py`, `hermes/transcript.py`. Hook side:
-`privacy.py`, loaded by the gateway at import (the guard and the hook's end state ask the pass), and the transcript,
-which it loads lazily for the pass: **`hermes gateway restart`** in a window, so the gateway's pass gives the same
-answers as the tick's. Until the restart the gateway answers a restated copy as before (public when its window had
-closed), which is what it does today; the tick's pass (and so every reader the tick runs) is the new one from the next
-tick. Serve and MCP do not read the chat and do not change. Nothing is written in a new shape and no state changes;
-the sessions database is read as before, plus the `absorbed_message_uids` column where it exists.
+`privacy.py` and `ports.py` (`Row.links`, now shared by the pass and the catch-up), loaded by the gateway at import (the
+guard and the hook's end state ask the pass), and the transcript, which it loads lazily for the pass: **`hermes gateway
+restart`** in a window, so the gateway's pass gives the same answers as the tick's. Until the restart the gateway
+answers a restated copy as before (public when its window had closed), which is what it does today; the tick's pass (and
+so every reader the tick runs) is the new one from the next tick. Serve and MCP do not read the chat and do not change.
+Nothing is written in a new shape and no state changes; the sessions database is read as before, plus the
+`absorbed_message_uids` and `compacted` columns where they exist.
 
 **First checks.**
 - `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover`, `conversations`,
