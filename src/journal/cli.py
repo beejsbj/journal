@@ -900,7 +900,7 @@ def _diff_rows(rows: list[dict]) -> None:
     for r in rows:
         mark = "[switch]" if r["switch"] else "        "
         if r["secret"]:
-            print(f"  {r['key'].ljust(width)}  {mark}  differs (a secret: values not shown)")
+            print(f"  {r['key'].ljust(width)}  {mark}  {r['note']}")
             continue
         sides = [f"{side}: {_shown(r[side])}{'' if r[side + '_set'] else ' (default)'}" for side in ("live", "overlay")]
         print(f"  {r['key'].ljust(width)}  {mark}  {'  '.join(sides)}")

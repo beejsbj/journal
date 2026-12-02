@@ -48,6 +48,7 @@ SWITCHES = (
 
 _SECRET = re.compile(r"token|secret|passw|passphrase|credential|api[_-]?key|private[_-]?key|cookie|(^|_)key$", re.I)
 _MISSING = object()
+SECRET_NOTE = "differs (a secret: values not shown)"
 
 
 def is_secret(key: str) -> bool:
@@ -92,7 +93,9 @@ def _row(key: str, live, overlay, live_set: bool, overlay_set: bool) -> dict:
     secret = is_secret(key) or _holds_secret(live) or _holds_secret(overlay)
     row: dict[str, Any] = {"key": key, "switch": key in SWITCHES, "secret": secret,
                            "live_set": live_set, "overlay_set": overlay_set}
-    if not secret:
+    if secret:
+        row["note"] = SECRET_NOTE
+    else:
         row["live"] = None if live is _MISSING else live
         row["overlay"] = None if overlay is _MISSING else overlay
     return row
