@@ -134,6 +134,13 @@ class ConfigDiffTest(CleanEnv):
             for secret in ("jjj", "kkk", "lll", "mmm"):
                 self.assertNotIn(secret, out + err)
 
+    def test_header_and_assignment_shaped_credentials_are_hidden_and_plain_strings_print(self):
+        hidden = ("X-Api-Key: live-hdr-nnn", "TOKEN=live-env-ooo", "--access-token", "password: live-pw-ppp")
+        for value in hidden:
+            self.assertTrue(configdiff._holds_secret(value), value)
+        for value in ("07:00", "Asia/Kolkata", "owner/repo", "live", "https://example.test/feed", "a plain line"):
+            self.assertFalse(configdiff._holds_secret(value), value)
+
     def test_a_token_count_is_an_ordinary_number(self):
         live, overlay = self.files({"agent": {"max_tokens": 1000}}, {**self.base, "agent": {"max_tokens": 2000}})
         code, out, _ = self.diff(live, "--overlay", str(overlay), "--json")

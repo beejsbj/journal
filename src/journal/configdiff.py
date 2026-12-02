@@ -52,8 +52,9 @@ _SECRET = re.compile(r"token(?!s$)|secret|passw|passphrase|credential|authori[sz
                      r"|cookie|(^|_)key$", re.I)   # a count of tokens (``agent.max_tokens``) is a number, not a secret
 # A value that carries a credential whatever its key is called: a bearer or basic header, an auth flag's argument, a URL
 # with a password in it (review of #116).
-_SECRET_VALUE = re.compile(r"\b(bearer|basic)\s+\S|authori[sz]ation\s*[:=]|^--?(auth|token|password|api-?key)\b"
-                           r"|://[^/\s:@]+:[^@\s]+@", re.I)
+_SECRET_VALUE = re.compile(r"\b(bearer|basic)\s+\S|authori[sz]ation\s*[:=]"
+                           r"|(api[-_]?key|auth[-_]?token|access[-_]?token|token|secret|passw(or)?d)\s*[:=]\s*\S"
+                           r"|^--?(auth|token|password|api-?key|access-?token)\b|://[^/\s:@]+:[^@\s]+@", re.I)
 _MISSING = object()
 SECRET_NOTE = "differs (a secret: values not shown)"
 
