@@ -67,16 +67,19 @@ inputs of the committed web build's fingerprint (`tests/test_web_build.py`).
 
 `test-integrity` reads the diff of `tests/**/test_*.py` and of `*.test.*` / `*.spec.*` files. It fails on a deleted
 test file, an added skip or focus, a removed test or assertion, and the loosenings it knows (a weaker matcher or wider
-bound or tolerance on the same subject; a broader expected error or a lost message check; a mock assertion that stops
-checking arguments), unless the description has a line `Test change: <why this is right>`. A Python rename passes only
+bound or tolerance on the same subject; a truth check (`assertTrue`, `assertFalse`, `assert not x`, `toBeTruthy`,
+`toBeFalsy`) becoming a presence check (`assertIsNotNone`, `assertIsNot(x, None)`, `assert x is not None`,
+`toBeDefined`, `not.toBeNull`), which every value but a missing one passes; a broader expected error or a lost message
+check; a mock assertion that stops checking arguments), unless the description has a line `Test change: <why this is right>`. A Python rename passes only
 when the new name keeps every old word and adds no negation, because many names here differ by one word that reverses
 them; any other rename needs the line. Over 50 commits of `main` before it was added it flagged 8, each a removed or
 reworded test or a new skip (a conditional skip for a missing optional dependency counts).
 
 It is line-based and **misses**: an assertion split over lines; `assertTrue(a == b)` standing in for a lost
-`assertEqual` on a different subject; a rename that only adds words but changes the meaning; `assertFalse(x)` becoming `assertIsNotNone(x)`; other ways of switching a
+`assertEqual` on a different subject; a rename that only adds words but changes the meaning; other ways of switching a
 test off (an early `return`, an `if False:` guard, dropping the `unittest.TestCase` base, shrinking the cases a
-`subTest` loop runs over, a decorator imported from a helper); a changed expected value; a weaker check hidden in a
+`subTest` loop runs over, a decorator imported from a helper); a changed expected value (`assertTrue` becoming `assertFalse`
+included); a weaker check hidden in a
 helper; a mock that now returns what the test wants; a
 raised timeout; changes to `tests/helpers.py`, `tests/serve_helpers.py`, fixtures and **`tests/golden/`** (the goldens'
 rule, `AGENTS.md` *Contracts*, is still prose and review); and tests moved outside the file patterns.
@@ -91,8 +94,11 @@ Two checks, because they know different things.
   `PRIVACY_PATTERNS` Actions secret; without it only these shapes are caught. Real public values go in
   `.github/privacy-allow.txt`, as narrowly as possible. Licence texts (`LICENSE`, `NOTICE`, `COPYING`, bare or
   `.md`/`.txt`), `vendor/` and lockfiles are not scanned. It misses values in images and binaries, split or encoded
-  strings, and history before the PR. **CI also misses** a value typed into a merge's conflict resolution and removed by
-  a later commit: it stays in the branch's history, and only the pre-push hook reads that merge by itself. The PR's own
+  strings, and history before the PR. A merge commit is read by its remerge diff (the recorded result against git's own
+  re-merge of its parents), so a value typed into a conflict resolution is caught even when a later commit removes it,
+  and merging the base rescans none of the base's lines; this needs git 2.36 or later when the range holds a merge, and
+  on an older one the diff mode fails (exit 2) rather than skip the merges. An octopus merge (three or more parents),
+  which git shows no remerge diff for, fails the scan too. The PR's own
   copy of the scanner runs with the secret in its environment, so the secret holds names, never credentials.
 - `tools/check_private.py` (before every push) holds the deployment's own list, outside the repo. It lets exactly one
   line through, the copyright holder in the root `LICENSE`.

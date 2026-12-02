@@ -5848,3 +5848,29 @@ the decided case.
     3. **Persona and "about me" files for installs without Hermes** (issue #31's last open section). Not built:
        under Hermes the profile is the persona source (taken), and no install without Hermes asks for them yet.
        *Recommend:* a later package, engine-owned and additive, read by every request, never under Hermes.
+
+- **CHECKS-GAPS (2026-12-01; issue #109) — the two gaps #98's last review left in the CI checks.**
+  - **A merge is scanned by its remerge diff** (`git log -p --diff-merges=remerge`, git 2.36+): the merge's recorded
+    result against git's own re-merge of its parents. That is exactly what the merge's author typed (a conflict
+    resolution, or an "evil merge" line in a file with no conflict), and nothing the parents already had, so merging
+    the base does not rescan it. *Chosen over* `--diff-merges=first-parent` (a merge of the base would blame the branch
+    for every line the base added) and `--cc` (the pre-push hook's choice, which shows lines that differ from every
+    parent; it reads the same typed values, but its `++`/` +` columns would need a second parser in `scanDiff`). The
+    pre-push hook keeps `--cc` for merges: it already caught this case, and changing it is not needed to close the
+    gap. **Fails closed:** on a git that rejects the option the diff mode exits 2 with git's own error, never a pass
+    that skipped the merges; the option is passed only when the range holds a merge, so a range without one works on any
+    git (review of #117). An octopus merge (three or more parents) also exits 2: git skips its remerge diff with a
+    warning and exit 0, which would have passed it unread (both reviews of #117).
+  - **A truth check becoming a presence check is a weakening.** `assertTrue`/`assertFalse`/`assert not x` (JS
+    `toBeTruthy`/`toBeFalsy`) becoming `assertIsNotNone`/`assertIsNot(x, None)`/`assertNotEqual(x, None)`/`assert x
+    is not None` (JS `toBeDefined`, `not.toBeNull`, `not.toBeUndefined`) on the same subject: after it, only a missing
+    value fails, so every value the old check rejected passes. `assertFalse` to `assertIsNotNone` is not a strict
+    weakening in set terms (`None` passed before and fails now), but it is how a test is bent to fit a changed result,
+    so it is flagged with the other loosenings and a `Test change:` line accepts it. The bare forms (`assert x is not
+    None`, `assert x is None`, `assert not x`) are now read as those matchers on `x`, so they pair with the `self.assert…`
+    forms and with each other (`assert x is None` to `assert not x` is flagged too). A false positive went with it:
+    `assertIsNot(x, None)` to `assertIsNotNone(x)` (the same claim) was flagged as "not.toBe became toBeDefined" and is
+    not now. Over the 190 non-merge commits of `main`, the gate's findings are the same before and after (46).
+  - **Left open:** `assertTrue` becoming `assertFalse` (a changed expected value, not a looser one) is still a review
+    matter. The shared checks template (outside this repo) still has the three scanner faults #98 fixed here and both
+    of these gaps; that is for whoever keeps it.

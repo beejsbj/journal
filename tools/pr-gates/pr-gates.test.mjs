@@ -394,3 +394,37 @@ test('a new loosely-matched key beside the unchanged ones is not a weakening; re
   assert.deepEqual(kinds(modified(W, line('{ text: "Buy stamps." }'), line('{ text: "Buy stamps.", client_id: expect.any(String) }'))), [])
   assert.deepEqual(kinds(modified(W, line('{ text: "Buy stamps." }'), line('{ text: expect.any(String), client_id: expect.any(String) }'))), ['weakened'])
 })
+
+// Issue #109: "is falsy" (or "is truthy") becoming "is not None" passed: the matcher table ranked both as one-argument
+// checks. Now only a missing value fails the test, so every other value it used to reject passes.
+test('a truth check that becomes a presence check is flagged, in python and in js', () => {
+  for (const [before, after] of [
+    ['self.assertFalse(x)', 'self.assertIsNotNone(x)'],
+    ['self.assertTrue(x)', 'self.assertIsNotNone(x)'],
+    ['self.assertFalse(x)', 'self.assertIsNot(x, None)'],
+    ['self.assertTrue(x)', 'self.assertNotEqual(x, None)'],
+    ['assert not x', 'assert x is not None'],
+    ['assert x', 'assert x is not None'],
+    ['self.assertFalse(x)', 'assert x is not None'],
+    ['assert x is None', 'assert not x'],
+  ]) assert.deepEqual(pyKinds([`        ${before}`], [`        ${after}`]), ['weakened'], `${before} -> ${after}`)
+  for (const [before, after] of [
+    ['expect(x).toBeFalsy()', 'expect(x).toBeDefined()'],
+    ['expect(x).toBeTruthy()', 'expect(x).toBeDefined()'],
+    ['expect(x).toBeTruthy()', 'expect(x).not.toBeNull()'],
+    ['expect(x).toBeFalsy()', 'expect(x).not.toBeUndefined()'],
+  ]) assert.deepEqual(kinds(modified(T, [`    ${before}`], [`    ${after}`])), ['weakened'], `${before} -> ${after}`)
+})
+
+test('a presence check that becomes a truth check, or another presence check, is not flagged', () => {
+  for (const [before, after] of [
+    ['self.assertIsNotNone(x)', 'self.assertTrue(x)'],
+    ['self.assertIsNot(x, None)', 'self.assertIsNotNone(x)'],
+    ['self.assertIsNot(x, None)', 'self.assertTrue(x)'],
+    ['self.assertFalse(x)', 'self.assertIsNone(x)'],
+    ['assert x is not None', 'assert x'],
+    ['assert not x', 'assert x is None'],
+    ['assert x is not None', 'self.assertIsNotNone(x)'],
+  ]) assert.deepEqual(pyKinds([`        ${before}`], [`        ${after}`]), [], `${before} -> ${after}`)
+  assert.deepEqual(kinds(modified(T, ['    expect(x).toBeDefined()'], ['    expect(x).toBeTruthy()'])), [])
+})
