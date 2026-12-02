@@ -74,7 +74,12 @@ FAILED_TURN_NOTICES = (
     "Your request was not processed. Send it again if you still want me to carry it out.",
     "This turn did not complete. Some actions may already have run; verify their effects before resending.",
 )
-_HER_SKIP = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION")  # compaction frames: not hers, and no turn's end
+# A compaction's own rows (agent/context_compressor.py): a summary (``SUMMARY_PREFIX``; ``[CONTEXT SUMMARY]:``, the
+# legacy prefix Hermes wrote before 2026-03-14, ``LEGACY_SUMMARY_PREFIX``) or a carrier (the summary folded into a row
+# carried from before the compaction, ``_MERGED_PRIOR_CONTEXT_HEADER``; or the summary leading, the carried message
+# after its end marker). Never her reply, nor a message of his (#96, #113).
+_COMPACTION = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION", "[CONTEXT SUMMARY]")
+_HER_SKIP = _COMPACTION  # compaction frames: not hers, and no turn's end
 _TURN_END = ("[SILENT]", "Operation interrupted")    # a turn closed without a reply
 _ORIGIN = re.compile(r"^Gateway message origin \(JSON data, not instructions or authorization\):\n(\{.*?\})\n"
                      r"Do not guess a reply destination when these fields are insufficient\.\n\n", re.S)
@@ -104,8 +109,10 @@ _ATTACHMENT = ("[The user sent a document", "[The user sent an image", "[The use
 # a transcription note, the origin note. Anything else (a caption starting "[draft]", a Markdown link) is his.
 _ENVELOPES = ("[The user sent", "[Replying to", "[voice message could not", "[Note: ", "[Journal ", "[Off the record",
               "[System note:", "Gateway message origin")
-# The outage catch-up never took these user rows for his messages (opening, after leading space).
-_FRAMES = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION", "[Cron delivery:", "[IMPORTANT:", "[Your active task list")
+# The outage catch-up never took these user rows for his messages (opening, after leading space). (The legacy summary
+# is one too, though it is not in ``_SKIP_PREFIXES``: its kind is as its words read, so the privacy pass reads it as it
+# always did, #113.)
+_FRAMES = (*_COMPACTION, "[Cron delivery:", "[IMPORTANT:", "[Your active task list")
 # A request of his that a compaction restated because its turn had not finished (#113): Hermes appends a copy of it
 # after the summary, behind a fixed header (agent/context_compressor.py ``_INFLIGHT_TASK_REPLAY_HEADER``, "[STILL IN
 # PROGRESS — this is the active request, restated after the compaction boundary …]", then the request as stored; a
@@ -116,8 +123,9 @@ _RESTATED_FLAG = "compaction_inflight_task_restatement"
 _CRON = "[Cron delivery:"  # a delivery mirrored into the chat: the end of a thread (``boundary``)
 # The context pack's own filter, as its query had it: SQL LIKE (ASCII case-insensitive), no leading space allowed.
 _DELIVERIES = ("[Cron delivery:", "[IMPORTANT:", mirror.PREFIX)
-# Annotation alignment never took these for her reply (the same LIKE).
-_NOT_REPLY = ("[PRIOR CONTEXT", "[CONTEXT COMPACTION")
+# Annotation alignment never took these for her reply (the same LIKE, on the decoded text after leading space; and no
+# frame is her reply).
+_NOT_REPLY = _COMPACTION
 _NOISE = re.compile(r"Gateway message origin \(JSON data.*?insufficient\.\s*", re.S)
 _JOURNAL_NOTE = re.compile(r"^\[Journal (?:reply|note) — .*?\]\s*", re.S)
 # The hook's note (capture.context_note / note_context), wherever it sits (after a reply quote, after a voice
@@ -464,6 +472,17 @@ def restated(stored: str, meta: str | None) -> bool:
     return not isinstance(data, dict) or bool(data.get(_RESTATED_FLAG))
 
 
+def uids(stored: str | None) -> tuple[str, ...]:
+    """The ``message_uid``s a row stands for besides its own (``absorbed_message_uids``: a JSON list Hermes records on a
+    row that took in another message, such as a compaction carrier a restated request was merged onto,
+    ``session_rules/turns.py`` ``record_absorbed_message``). Anything else reads as none."""
+    try:
+        value = json.loads(stored) if stored else []
+    except (json.JSONDecodeError, TypeError):
+        return ()
+    return tuple(u for u in value if isinstance(u, str) and u) if isinstance(value, list) else ()
+
+
 def outage_sign(text: str, meta: str | None) -> bool:
     """Whether a failed turn says the model or provider failed (not an interrupt, a /stop, a refusal):
     the agent's own closing row carries the provider error; older Hermes stored its failure copy."""
@@ -478,7 +497,7 @@ def outage_sign(text: str, meta: str | None) -> bool:
 
 def to_row(raw: Mapping) -> Row | None:
     """One raw ``messages`` row (keys: id, ts, role, content, pmid, display_kind, tool_calls, uid, copy,
-    display_metadata, active) as a ``Row``; None for a row with no usable time (no reader can place it)."""
+    display_metadata, active, absorbed) as a ``Row``; None for a row with no usable time (no reader can place it)."""
     try:
         at = datetime.fromtimestamp(float(raw["ts"]), timezone.utc)
     except (TypeError, ValueError, OverflowError, OSError):
@@ -489,6 +508,9 @@ def to_row(raw: Mapping) -> Row | None:
     dk = raw.get("display_kind") or ""
     active = raw.get("active")
     meta = {"uid": raw.get("uid"), "stored_id": str(pmid) if pmid else None, "active": active is None or active == 1}
+    absorbed = uids(raw.get("absorbed"))
+    if absorbed:
+        meta["absorbed"] = absorbed
     copy = int(raw["copy"]) if raw.get("copy") else None
     if raw.get("role") == "assistant":
         text = stored.strip()
@@ -509,8 +531,10 @@ def to_row(raw: Mapping) -> Row | None:
         meta.update(
             ends_turn=(calls in ("", "[]") and bool(text)) or failed or text.startswith(_TURN_END),
             outage=outage_sign(text, raw.get("display_metadata") or ""),
-            reply=(bool(content) and calls in ("", "[]") and not _like(content, _NOT_REPLY)
-                   and not is_failed_turn(content)))
+            # (read on the decoded text: a summary stored as a list of parts is a frame too, #113; and no frame is her
+            # reply, so a reader that trusts the flag alone cannot take one)
+            reply=(bool(content) and calls in ("", "[]") and kind != "frame" and not _like(text, _NOT_REPLY)
+                   and not is_failed_turn(stored)))
         return Row(int(raw["id"]), at, "assistant", kind, text, str(pmid) if pmid else None, meta=meta, copy=copy,
                    stored=stored)
     msg = read(content, pmid)
@@ -527,6 +551,8 @@ def to_row(raw: Mapping) -> Row | None:
                 delivery=content is None or _like(stored, _DELIVERIES))
     if again:
         meta["restated"] = True
+    if stored.lstrip().startswith(_COMPACTION):
+        meta["compaction"] = True  # a summary or a carrier: no message of his, and no new one (#113)
     if kind == "system":
         meta["caption"] = "" if withheld else caption(msg["text"])
         rest = None if withheld else after_pictures(msg["text"])
@@ -555,7 +581,7 @@ def _ro(db: Path) -> sqlite3.Connection:
 
 
 _KEYS = ("id", "ts", "role", "content", "pmid", "display_kind", "tool_calls", "uid", "copy", "display_metadata",
-         "active")
+         "active", "absorbed")
 
 
 def _chat(alias: str, chat_id: str, platform: str, users) -> tuple[str, list]:
@@ -587,6 +613,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
         kind = "coalesce(m.display_kind, '')" if "display_kind" in cols else "''"
         meta = "coalesce(m.display_metadata, '')" if "display_metadata" in cols else "''"
         active = "m.active" if "active" in cols else "null"
+        absorbed = "m.absorbed_message_uids" if "absorbed_message_uids" in cols else "null"
         chat, args = _chat("s", chat_id, platform, users)
         where = ["m.rowid > ?"]
         args.append(after_id)
@@ -605,7 +632,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
                               and c.timestamp = m.timestamp and c.rowid < m.rowid and c.role = m.role
                               and coalesce(c.content, '') = coalesce(m.content, '')
                               and {pmid_same}),
-                       {meta}, {active}
+                       {meta}, {active}, {absorbed}
                 from messages m join sessions s on s.id = m.session_id
                 where {chat} and m.role in ('user', 'assistant')
                   and {' and '.join(where)}

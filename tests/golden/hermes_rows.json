@@ -3539,7 +3539,7 @@
    "expected": {
     "classify": null,
     "ends": true,
-    "recovery": "real",
+    "recovery": "skip",
     "outage": false,
     "reply": false
    }
@@ -3561,7 +3561,7 @@
    "expected": {
     "classify": null,
     "ends": true,
-    "recovery": "real",
+    "recovery": "skip",
     "outage": false,
     "reply": false
    }
@@ -3619,9 +3619,9 @@
    "expected": {
     "classify": null,
     "ends": true,
-    "recovery": "real",
+    "recovery": "skip",
     "outage": false,
-    "reply": true
+    "reply": false
    }
   },
   {

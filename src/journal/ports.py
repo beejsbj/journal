@@ -30,8 +30,10 @@ platform's envelopes. ``copy`` is the id of the row this one repeats (a compacti
 
 ``meta`` carries the adapter's other findings, under these keys (absent = False / None):
 
-* ``uid`` (a stable message id of the platform's, for keys), ``stored_id`` (the platform message id as stored,
-  before any envelope was read), ``active`` (False: retired by the platform, e.g. rewound), ``file_name`` (audio);
+* ``uid`` (a stable message id of the platform's, for keys; a compaction's carrier and restated copy keep their
+  original's), ``absorbed`` (the uids of other messages the row took in, such as a request restated onto a carrier),
+  ``stored_id`` (the platform message id as stored, before any envelope was read), ``active`` (False: retired by the
+  platform, e.g. rewound, or archived by an in-place compaction), ``file_name`` (audio);
 * his rows: ``notice`` (a platform notice, not a message he sent), ``steer`` (a message he sent while her turn
   was running, which the platform folded into that turn: her turn goes on after it), ``internal`` (the platform's
   internal notification), ``caption`` (his words under an attachment placeholder, for a ``system`` row), ``loose`` (his
@@ -40,7 +42,9 @@ platform's envelopes. ``copy`` is the id of the row this one repeats (a compacti
   frame: compaction, a delivery, a system instruction; or the row is ``restated``: no reader that feeds a model takes
   it), ``restated`` (a request of his the platform appended again after a compaction because its turn had not
   finished: a copy, behind the platform's header, of a row that is still in the chat; its kind is as the words read,
-  so the privacy pass reads it as before, and no reader takes it for his words), ``delivery`` (it is a delivery the context pack leaves
+  so the privacy pass reads it as before, and no reader takes it for his words; the pass gives it its original's
+  answer when that is private), ``compaction`` (a frame that is a compaction's summary or carrier: no message of his,
+  and no new one), ``delivery`` (it is a delivery the context pack leaves
   out: a scheduled delivery, a system instruction, the journal's mirror, or no text at all), ``images`` (the
   local files of pictures the platform attached to the model's turn itself, named in the row), ``native`` (the
   row is the turn of such a picture), ``cut`` (what the row stored after the picture's placeholders and the
