@@ -377,8 +377,9 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
   `tests/golden/hermes_rows.json`. What they still do: the context pack and the quote verifier take a
   `[System note:` stored as a user row for his words (they are in his "Telegram messages" and the verifier's corpus;
   since COMPACTION-SUMMARY neither takes a row with `meta["frame"]`: a compaction frame, a carrier holding a reply the
-  hook saved included, or a task-list note); the outage catch-up counts `[SILENT]`, an interruption and a typed row
-  of hers as a real reply, and an attachment placeholder as a message of his; annotation alignment can take `[SILENT]` or
+  hook saved included, or a task-list note); the outage catch-up counts `[SILENT]` and an interruption as a real reply
+  (a typed row of hers too, until COMPACTION-READERS made every frame of hers no answer), and an attachment placeholder
+  as a message of his; annotation alignment can take `[SILENT]` or
   Hermes' ⚠ failure copy for her reply; the sweep reads the words of a platform notice other than the internal one as
   a capture candidate. Unifying them on `Row.kind` changes model input (the pack, the catch-up) and what can be
   captured, so it is a behaviour change for a package of its own. To close: decide reader by reader, change the
@@ -5629,6 +5630,66 @@ the decided case.
     read and the `telegram_history` alias. Not planned; the fallback costs nothing, and the alias would first need
     every deployment's config moved.
 
+- **COMPACTION-READERS (2026-12-01) — what compaction still confused in the chat readers (#113 points 1, 2, 3, 5, 6, 7,
+  8; more private, nothing made public, and the catch-up reads an archived request again).** Upstream read at
+  hermes-agent `1bd4a9154b` (2026-12-01; the restatement code is the same at `3385089`, the commit STILL-IN-PROGRESS
+  read): a carrier is the carried row's own message dict with the summary folded in (`agent/context_compressor.py`
+  `_merge_summary_into_tail_row`), so it keeps that row's `message_uid` and Telegram id; a restated request is a copy
+  of the in-flight message (`_reappend_inflight_user_task`, `_fresh_compaction_message_copy`) and keeps both too (the
+  code drops the original from the compacted list because the copy has "the same message_uid"); merged onto a carrier
+  instead, the request's uid is recorded in the carrier's `absorbed_message_uids` (`session_rules/turns.py`
+  `record_absorbed_message`). The store writes both columns (`persistence/sqlite/conversation/_store/messages.py`), and
+  an in-place compaction archives the rows it replaces (`active = 0`).
+  - **1. A frame of hers is no answer.** `recovery.scan` passes over every frame of hers (a summary, a carrier, a typed
+    row with a `display_kind`) before it counts anything as answered; before, a compaction in the middle of an outage
+    hid his unanswered messages from the catch-up. `tests/golden/hermes_rows.json` rows 74, 75 and 77 now expect
+    `recovery: "skip"` (were `"real"`), and the golden test reads a frame as the scan now does.
+  - **2. The legacy prefix.** `[CONTEXT SUMMARY]` (Hermes before 2026-03-14) is one of the transcript's compaction
+    prefixes (`_COMPACTION`): a row of hers is a `frame`, never her reply; a row of his is marked `frame` (and
+    `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a
+    `system` row (as the current prefixes are) was rejected: the pass reads a `his` row's words for an opt-out on a
+    later line and counts it as a new turn, so the change would move other rows' answers, some toward public. The
+    sweep (`sweep.message`) now passes over any `frame`, and the writer over any `compaction` row (6, below), so no
+    reader of his words takes it. No golden row has the prefix.
+  - **5. The `reply` flag reads the decoded text, and no frame is her reply.** `to_row` tests the prefixes on the
+    decoded text after leading space, and the failure notice on it too; and `reply` is false for every `frame`, so a
+    reader trusting the flag alone cannot take a typed row or a summary. Golden row 77 (a typed row, `display_kind`
+    `status`) now expects `reply: false`: annotation alignment already passed over it (#110's guard on `kind`, kept).
+  - **3 and 7. A carrier or a restated copy stands for its archived original in the catch-up.** Reproduced on a
+    synthetic store, not a real one: with the original archived and the live row a carrier (summary leading or
+    `[PRIOR CONTEXT` layout, plain or stored as parts) or a restated copy (plain, as parts, or merged onto a carrier),
+    then a failed turn, `scan` found nothing. Now a frame of his ties to the rows of his read in the same scan (archived
+    ones included) by `message_uid` and by Telegram id as stored, and by the uids in `absorbed` (`recovery.stands_for`):
+    each original found is counted once, with its own words (`his_words`), time and Telegram id, at the frame's place,
+    and only when neither the frame nor the original is off the record. An original still live (a rotation leaves it
+    in its session) was read there and is not counted again; one already covered by an earlier catch-up record is
+    not a candidate. A frame tied to nothing read (no uid, no Telegram id, or an original older than the scan reads) is
+    left out, as before: the catch-up may miss it, it never guesses. **Chosen over** reading the words after the
+    summary's end marker: that depends on Hermes' layout and puts summary text one parse away from model input.
+  - **6. The writer: a compaction row of his is no event.** Reproduced: a carrier holding a reply the hook saved,
+    written after a new message of his, moved the thread to the saved reply's entry, and her next reply was filed there
+    instead of with his new message; a standalone summary or a carrier of his own message between his message and her
+    reply was a platform row, and her reply was dropped ("reply to something not saved"). `conversations.classify`
+    now returns no event for a `compaction` row (after the privacy check: an off-the-record one is still `excluded`,
+    which keeps her next reply out). The other frames of his (a task list, a notice) are unchanged.
+  - **8. The pass: a row that holds a private message again is private.** `privacy._carries_private`: a restated row
+    tied by `message_uid` or Telegram id to a row of his the same pass found private, or any row whose `absorbed` uids
+    name one, is private, and her turn after it takes it in (as after any private message of his). It is checked
+    where the pass already decides whether one of his rows is hidden; nothing else in its handling moves (activity,
+    window, turn). So the answers that move are the row's own and her rows after it up to his next message, and only
+    toward private: `PassPinTest` compares the pass with and without the link over the point-8 story, a public
+    original, a copy written mid-turn and the golden corpus. Her reply to a restated copy of a message private only for
+    falling in a closed `/x` window, after her turn on the original ended, was public; now it is private.
+    `tests/test_still_in_progress_private.py` `PassTest` pinned the old answer, so it changed on purpose (the copy and
+    her reply now `True`), and a new case pins a copy tied to nothing as before. **Not** extended to a carrier's own
+    uid: a carrier of an earlier private message comes before tail copies of later messages, which are no activity,
+    so her reply to a later public message would turn private.
+  - **Left open.** A restated copy whose original is older than the rows the pass reads (`RECOMPUTE` hours) is answered
+    by its own words and time, as before. A Hermes without `message_uid` ties by Telegram id alone (a row with neither
+    is tied to nothing). Not checked: whether a rotation's plain tail copies (`Row.copy`, live in the child session
+    while the original is live in the parent) are counted twice by `scan`; the change does not touch them.
+  - **Tests.** `tests/test_compaction_readers.py`. Which fail on `e322f05` and pass here is in the PR.
+
 - **STILL-IN-PROGRESS (2026-11-30) — a request Hermes restates after a compaction is no message of his for any reader
   (#113 point 4; more private, nothing made public).** When a compaction runs while a request of his is unfinished,
   Hermes appends a copy of it after the summary (upstream `agent/context_compressor.py`
@@ -5683,7 +5744,8 @@ the decided case.
     Hermes restates only a request whose turn is unfinished, so her reply after a copy is usually still in the turn
     that took in the private message, and private by it
     (`PassTest.test_her_reply_to_a_copy_written_mid_turn_stays_private`); the other order was not reproduced, and
-    closing it moves the pass's answers for other rows (tracked in #113 point 8). The copy is not linked to its original: it
+    closing it moves the pass's answers for other rows (tracked in #113 point 8). *Both taken by COMPACTION-READERS
+    (above).* The copy is not linked to its original: it
     keeps the original's `message_uid` upstream in the standalone layout (the row is a copy of the in-flight message), which a later change
     could use to give the copy its original's answer.
   - **Only tightens.** `privacy.py` is unchanged (`PassTest.test_the_privacy_pass_is_unchanged` pins every row's
@@ -5727,7 +5789,7 @@ the decided case.
   `system` event, but a carrier on his side that also holds a reply the hook saved reads `handled`, and the writer
   records it as `captured` (from the Telegram id it keeps, or the note's file). No words are taken from the row, so
   the summary does not leak through it; but the writer may then file her next reply under that older entry (read from
-  the code, not tested; the misfiling is tracked in #113, comment 6). *This paragraph corrected by STILL-IN-PROGRESS*:
+  the code, not tested; the misfiling is tracked in #113, comment 6; *reproduced and fixed by COMPACTION-READERS*). *This paragraph corrected by STILL-IN-PROGRESS*:
   it said the writer "already left frames out".
   - **Decided: the readers leave every frame out; the pass is unchanged.** `recovery.scan` adds no frame of hers to the
     conversation before (it still ends a turn there, as before: what counts as answered is unchanged);
@@ -5759,7 +5821,8 @@ the decided case.
     The transcript reads it as his words. Probed on a synthetic sessions database: such a copy is private when it carries
     `/x` or the hook's marker, or is written inside the window; a copy of a message private only for being inside a bare
     `/x` window, written after that window closed, reads as public. *Taken by STILL-IN-PROGRESS (above)*: the
-    transcript marks the copy, and no reader of his words takes it; the pass still answers it public.
+    transcript marks the copy, and no reader of his words takes it; the pass still answers it public. *The legacy
+    prefix, the two `recovery.scan` points and the pass's answer for the copy: taken by COMPACTION-READERS (above).*
   - **Tests.** `tests/test_compaction_summary_private.py`: the catch-up request and the letter with her summary
     standalone, merged and stored as parts; his-role summaries out of the pack in the same three shapes; the letter and
     the pack with a made-up prefix of the real length; under `capture.mode: arm`, a merged carrier on his side that

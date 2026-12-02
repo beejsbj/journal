@@ -16,6 +16,33 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## COMPACTION-READERS — what compaction still confused in the chat readers (2026-12-01; tick and hook side; **gateway restart required**; no config or state change)
+
+**What changes.** Issue #113, points 1, 2, 3, 5, 6, 7 and 8. The outage catch-up no longer counts a compaction summary
+(or any frame) of hers as her answer, and reads a request of his whose only live row is a compaction carrier or a
+restated copy from its archived original (tied by `message_uid`, Telegram id, or `absorbed_message_uids`), once, and
+only when neither row is off the record. The transcript reads Hermes' legacy `[CONTEXT SUMMARY]` prefix as a frame,
+and her `reply` flag on the decoded text, false for every frame. The conversation writer takes no event from a
+compaction summary or carrier of his (her next reply stays with his message). The privacy pass answers a restated copy
+(or a carrier that absorbed one) private when its original is private, and her turn after it with it: more private,
+nothing made public. DECISIONS.md, COMPACTION-READERS.
+
+**Side and restart.** Tick side: `recovery.py`, `conversations.py`, `sweep.py`, `hermes/transcript.py`. Hook side:
+`privacy.py`, loaded by the gateway at import (the guard and the hook's end state ask the pass), and the transcript,
+which it loads lazily for the pass: **`hermes gateway restart`** in a window, so the gateway's pass gives the same
+answers as the tick's. Until the restart the gateway answers a restated copy as before (public when its window had
+closed), which is what it does today; the tick's pass (and so every reader the tick runs) is the new one from the next
+tick. Serve and MCP do not read the chat and do not change. Nothing is written in a new shape and no state changes;
+the sessions database is read as before, plus the `absorbed_message_uids` column where it exists.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover`, `conversations`,
+  `sweep` or `annotate` steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back and restart the gateway; nothing on disk changed. A reply already written or
+a catch-up already sent stays.
+
 ## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
 
 **What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;
