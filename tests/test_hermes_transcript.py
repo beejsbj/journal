@@ -86,7 +86,8 @@ class GoldenTest(unittest.TestCase):
                 else:
                     self.assertIn(row.kind, ("hers", "tool_step", "failed_turn", "turn_end", "frame", "empty"))
                     self.assertEqual(row.meta["ends_turn"], exp["ends"])
-                    got = ("skip" if not row.text or row.kind == "tool_step" else
+                    # (a frame is no answer of hers to the catch-up, #113: rows 74, 75 and 77 read "real" before)
+                    got = ("skip" if not row.text or row.kind in ("tool_step", "frame") else
                            "failure" if row.kind == "failed_turn" else "real")
                     self.assertEqual(got, exp["recovery"])
                     self.assertEqual(row.meta["outage"], exp["outage"])

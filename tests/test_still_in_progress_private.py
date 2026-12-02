@@ -127,11 +127,21 @@ class PassTest(Story):
         pv = privacy.covering(self.cfg, catchup.T0 - timedelta(hours=8), now)
         return {r.text if r.role == "assistant" else r.meta.get("loose"): pv.row(r.id) for r in self.read_rows()}
 
-    def test_the_privacy_pass_is_unchanged(self):
+    def test_the_privacy_pass_answers_the_copy_as_its_original(self):
+        """The copy keeps its original's Telegram id: it takes the original's answer, and her reply to it is in a
+        private turn (#113 point 8; on #114 both read public). Every other row's answer is as before."""
         now = self.story(*COPIES[0][1:])
         self.assertEqual(self.pass_answers(now), {
             "/x": True, PRIVATE: True, "I hear you.": True,
-            HEADER + "\n" + PRIVATE: False,  # (the copy: public to the pass, as on main; the readers leave it out)
+            HEADER + "\n" + PRIVATE: True, "ok, working on it": True,
+            "rough day, can't sleep": False, recovery.agent.FAILED_TURN_NOTICES[0]: False})
+
+    def test_a_copy_tied_to_nothing_is_answered_as_before(self):
+        """No Telegram id and no uid: nothing ties the copy to its original, and the pass reads it by its own time."""
+        now = self.story(*COPIES[1][1:])
+        self.assertEqual(self.pass_answers(now), {
+            "/x": True, PRIVATE: True, "I hear you.": True,
+            HEADER + "\n" + PRIVATE: False,  # (public to the pass; the readers leave it out)
             "ok, working on it": False, "rough day, can't sleep": False, recovery.agent.FAILED_TURN_NOTICES[0]: False})
 
     def test_her_reply_to_a_copy_written_mid_turn_stays_private(self):
@@ -148,7 +158,7 @@ class PassTest(Story):
         self.db.add(f"Done: about {SECRET}", at + timedelta(minutes=1), role="assistant")
         answers = self.pass_answers(catchup.T0)
         self.assertTrue(answers[f"Done: about {SECRET}"])
-        self.assertFalse(answers[HEADER + "\n" + PRIVATE])
+        self.assertTrue(answers[HEADER + "\n" + PRIVATE])  # (its original's answer: #113 point 8; was public)
 
 
 class PackTest(Story):
@@ -172,7 +182,9 @@ class CatchUpTest(Story):
                 now = self.story(content, mid, meta)
                 found = recovery.scan(self.cfg, None, now)
                 self.assertTrue(none_say_it(text for _, _, text in found["before"]))
-                self.assertIn("ok, working on it", [text for _, _, text in found["before"]])
+                # (her reply to a copy tied to its private original is private too: #113 point 8)
+                (self.assertNotIn if mid else self.assertIn)("ok, working on it",
+                                                             [text for _, _, text in found["before"]])
                 self.assertEqual([m["text"] for m in found["his"]], ["rough day, can't sleep"])
 
     def test_the_request_is_asked_without_it(self):

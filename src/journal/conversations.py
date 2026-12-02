@@ -363,6 +363,12 @@ def classify(cfg: Config, row: Row, data: dict, pv, saved: _Saved, off: dict | N
     mid, kind, text = row.platform_message_id, row.kind, row.text
     if row_is_off(cfg, pv, row, off):  # the pass's answer, and the row's own marks besides
         return Event(at, rid, "excluded", key=mid or "", mid=mid, off=True, why="off")
+    if row.meta.get("compaction"):
+        # A compaction's summary, or a carrier: the summary folded into a row carried from before (a message of his, a
+        # reply the hook saved). No message of his, and no new one: the carried message is its own row, read there. Read
+        # as one, a saved reply moved the thread to its older entry and her next reply went there; as a platform row,
+        # her reply to the message before it was dropped (#113)
+        return None
     pictured = bool(mid and ((off or {}).get("images") or {}).get(mid))  # the hook stashed his picture
     if kind == "empty" and (pictured or row.meta.get("images")):
         kind = "his"  # a captionless photo attached natively: no words, only Hermes' notes (taken off by the adapter)
