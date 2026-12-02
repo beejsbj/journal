@@ -329,15 +329,22 @@ export function run({ mode = 'tree', cwd = process.cwd(), env = process.env, bas
     base ??= env.BASE_SHA || 'origin/main'
     head ??= env.HEAD_SHA || 'HEAD'
     // Every commit's patch, not the net diff: a value added in one commit and removed in the next is still pushed, and a merge commit publishes both.
-    // The net diff is scanned too, so what a merge commit's conflict resolution adds is covered while it is still there at
-    // the head. Added there and removed by a later commit, it is missed here (docs/CHECKS.md).
+    // A merge's patch is its remerge diff (git 2.36+): the recorded result against git's own re-merge of its parents, so a
+    // conflict resolution or an evil merge shows its own lines, and merging the base rescans none of the base's (#109).
     const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
     let isCommit = true
     try { git(cwd, 'rev-parse', '--verify', '--quiet', `${base}^{commit}`) } catch { isCommit = false }
     const flags = ['--unified=0', '--no-color', '--no-renames', '--diff-filter=AMT']
-    const patch = isCommit
-      ? git(cwd, 'log', '-p', ...flags, '--format=', `${base}..${head}`)
-      : base === EMPTY_TREE ? git(cwd, 'log', '-p', '--root', ...flags, '--format=', head) : ''
+    let patch
+    try {
+      patch = isCommit
+        ? git(cwd, 'log', '-p', '--diff-merges=remerge', ...flags, '--format=', `${base}..${head}`)
+        : base === EMPTY_TREE ? git(cwd, 'log', '-p', '--root', '--diff-merges=remerge', ...flags, '--format=', head) : ''
+    } catch {
+      // Fail closed, and say why: an older git rejects the option, and the merges would go unread.
+      log(`::error title=Privacy scan::git log failed; the diff mode needs git 2.36 or later (--diff-merges=remerge).`)
+      return 2
+    }
     // From the merge base (three dots): compared with the base's tip, a branch behind it would be blamed for every line the
     // base has changed since. The empty tree has no merge base, so it is compared directly.
     const net = git(cwd, 'diff', ...flags, ...(isCommit ? [`${base}...${head}`] : [base, head]))
