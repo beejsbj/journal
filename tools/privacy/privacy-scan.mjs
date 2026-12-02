@@ -338,7 +338,13 @@ export function run({ mode = 'tree', cwd = process.cwd(), env = process.env, bas
     const range = isCommit ? [`${base}..${head}`] : base === EMPTY_TREE ? ['--root', head] : null
     // Merges in the range: remerge needs git 2.36+, so it is asked for only when there is a merge to read; and git skips an
     // octopus merge (3+ parents) with a warning and exit 0, so one fails closed here rather than passing unread.
-    const merges = range ? git(cwd, 'rev-list', '--min-parents=2', '--parents', ...range.filter(a => a !== '--root')).split('\n').filter(Boolean) : []
+    let merges
+    try {
+      merges = range ? git(cwd, 'rev-list', '--min-parents=2', '--parents', ...range.filter(a => a !== '--root')).split('\n').filter(Boolean) : []
+    } catch (error) {
+      log(`::error title=Privacy scan::git rev-list failed: ${String(error.stderr || error.message).trim().split('\n')[0]}`)
+      return 2
+    }
     const octopus = merges.filter(line => line.split(' ').length > 3).map(line => line.slice(0, 12))
     if (octopus.length) {
       log(`::error title=Privacy scan::octopus merge ${octopus.join(', ')} (three or more parents): git shows no remerge diff for it, so its own lines would go unread. Merge the branches one at a time.`)

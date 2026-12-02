@@ -418,6 +418,15 @@ test('diff mode fails closed, with a reason, on a git too old to show a merge\'s
   } finally { process.env.PATH = path; r.cleanup() }
 })
 
+test('diff mode fails closed, with git\'s error, on a range it cannot resolve', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
+  try {
+    const out = quiet()
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'deadbeef', env: { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }, log: out.log }), 2)
+    assert.match(out.lines.join('\n'), /git rev-list failed/)
+  } finally { r.cleanup() }
+})
+
 test('diff mode fails closed on an octopus merge, whose own lines git does not show', () => {
   const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
   const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
