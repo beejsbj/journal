@@ -596,3 +596,44 @@ class EditAfterArchivedReplyTest(catchup.Base):
 
     def test_the_edit_is_caught_up_after_a_compaction_archived_her_reply_to_the_original(self):
         self.check(self.story(compact=True))
+
+
+class RestatedEditTest(catchup.Base):
+    """Re-review of #118: a compaction restates an edited message (same Telegram id as the original, the edit's own
+    uid). The catch-up must read the edit, not drop it or answer the pre-edit words she already answered."""
+    EDIT = "hello, rough day, and now the boiler broke"
+    archived_column = True
+
+    def setUp(self):
+        super().setUp()
+        with_uids(self.db)
+        if self.archived_column:
+            self.db.sql("alter table messages add column compacted integer default 0")
+
+    def story(self, *, her_summary):
+        t = catchup.T0 - timedelta(hours=2)
+        self.db.add("helo, rough day", t, mid="7")
+        last(self.db, "u-orig")
+        self.db.add("Sorry to hear that.", t + timedelta(seconds=20), role="assistant")
+        last(self.db, "u-reply")
+        self.db.add(self.EDIT, catchup.T0, mid="7")
+        last(self.db, "u-edit")
+        # the edit's own turn compacts first: everything archived, the in-flight edit restated
+        self.db.sql("update messages set active = 0" + (", compacted = 1" if self.archived_column else ""))
+        if her_summary:
+            self.db.add(SUMMARY, catchup.T0 + timedelta(seconds=10), role="assistant")
+        self.db.add(HEADER + "\n" + self.EDIT, catchup.T0 + timedelta(seconds=10), mid="7", meta=FLAG)
+        last(self.db, "u-edit")
+        self.failed(catchup.T0 + timedelta(seconds=30))
+        return recovery.scan(self.cfg, None, catchup.T0 + timedelta(hours=1))
+
+    def test_the_restated_edit_is_caught_up(self):
+        self.assertEqual([m["text"] for m in self.story(her_summary=False)["his"]], [self.EDIT])
+
+    def test_the_restated_edit_is_caught_up_with_her_summary(self):
+        self.assertEqual([m["text"] for m in self.story(her_summary=True)["his"]], [self.EDIT])
+
+
+class RestatedEditNoColumnTest(RestatedEditTest):
+    """The same on a store without the ``compacted`` column (an older Hermes)."""
+    archived_column = False

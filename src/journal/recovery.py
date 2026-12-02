@@ -126,12 +126,22 @@ def his_words(row: Row) -> str:
     return "" if text.startswith("/") else text  # a slash command is not a message to answer
 
 
+def ties(row: Row) -> tuple[tuple[str, str], ...]:
+    """The keys that tie ``row`` to another row of the same message, for the catch-up: its ``uid`` alone when it has
+    one, else every ``Row.links`` key (its Telegram id). Hermes stores an edit of a message as a new input under the
+    same Telegram id with a uid of its own, so the id alone would tie the edit to the original (re-reviews of #118);
+    a compaction's carrier and restated copy keep the original's uid. The privacy pass keeps the full
+    ``Row.links``: there a wider tie only makes a row more private."""
+    keys = row.links()
+    return tuple(k for k in keys if k[0] == "uid") or keys
+
+
 def stands_for(row: Row, seen: dict) -> list[Row]:
     """The rows of his an archived message lives on in: a compaction's carrier on his side (the summary folded into a
     row carried from before, which keeps that row's ``message_uid``), or a request it restated (a copy of the in-flight
     message, the same uid; merged onto a carrier, recorded in the carrier's ``absorbed``). ``seen``: his rows read so
     far that are not frames, by ``Row.links``. Each original read once; none when nothing ties the row to one (#113)."""
-    keys = {*row.links(), *(("uid", u) for u in row.meta.get("absorbed") or ())}
+    keys = {*ties(row), *(("uid", u) for u in row.meta.get("absorbed") or ())}
     out: list[Row] = []
     for key in sorted(keys):
         original = seen.get(key)
@@ -146,9 +156,7 @@ def first_said(row: Row, seen: dict) -> int:
     of a message is a new input under the same Telegram id with a uid of its own, so tying it by the id would date it
     to the original and let her archived reply to the original answer it (review of #118). The Telegram id ties only
     a row with no uid (a Hermes without ``message_uid``)."""
-    keys = row.links()
-    keys = tuple(k for k in keys if k[0] == "uid") or keys
-    return min([seen[k].id for k in keys if k in seen] + [row.id])
+    return min([seen[k].id for k in ties(row) if k in seen] + [row.id])
 
 
 def archived_answer(row: Row) -> bool:
@@ -229,12 +237,12 @@ def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dic
             # this scan reads no archived row, so a request of his whose only live row is a carrier or a restated copy
             # is read from its original, here, once: only when neither row is off the record (#113)
             for original in stands_for(row, seen):
-                if set(original.links()) & counted or conversations.row_is_off(cfg, pv, original, state):
+                if set(ties(original)) & counted or conversations.row_is_off(cfg, pv, original, state):
                     continue
                 words = his_words(original)
                 if not words:
                     continue
-                counted.update(original.links())
+                counted.update(ties(original))
                 said.append((cfg.names.user or "them", original.at, words))
                 first = first_said(original, seen)
                 if first < answered_upto:
@@ -248,7 +256,7 @@ def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dic
         words = his_words(row)
         if not words:
             continue
-        counted.update(row.links())
+        counted.update(ties(row))
         said.append((cfg.names.user or "them", at, words))
         first = first_said(row, seen)
         if first < answered_upto:

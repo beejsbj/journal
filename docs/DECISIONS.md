@@ -5673,7 +5673,12 @@ the decided case.
     `first_said` ties a row with a `uid` by the uid alone (re-review of #118): Hermes stores an edit of a message as a
     new input under the same Telegram id with a uid of its own, so tying it by the id dated the edit to the original
     and her archived reply to the original hid a failed turn on the edit from the catch-up
-    (`EditAfterArchivedReplyTest`, red on `6a0c35d`). The Telegram id ties only a row with no uid.
+    (`EditAfterArchivedReplyTest`, red on `6a0c35d`). The Telegram id ties only a row with no uid. The same rule
+    (`recovery.ties`) holds everywhere the catch-up ties rows, `stands_for` and the read-once `counted` set too
+    (second re-review): a restated copy of an edited message is tied to the edit, not the original, so the edit is
+    neither dropped nor answered with its pre-edit words (`RestatedEditTest`, with and without the `compacted`
+    column; red on `0e0db90`). The privacy pass keeps the full `Row.links`, where a wider tie only makes a row more
+    private.
   - **2. The legacy prefix.** `[CONTEXT SUMMARY]` (Hermes before 2026-03-14) is one of the transcript's compaction
     prefixes (`_COMPACTION`): a row of hers is a `frame`, never her reply; a row of his is marked `frame` (and
     `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a
