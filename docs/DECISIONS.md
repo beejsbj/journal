@@ -5670,6 +5670,10 @@ the decided case.
     layout the catch-up's answer is `e322f05`'s again (`ArchivedAnswerTest`: both head layouts and the catch-up end to
     end pass on `e322f05`). A rewound reply answers nothing; a head row tied to nothing, or a store without the
     `compacted` column, reads as `33dfcfa` did: the old message is listed, and the catch-up errs toward sending.
+    `first_said` ties a row with a `uid` by the uid alone (re-review of #118): Hermes stores an edit of a message as a
+    new input under the same Telegram id with a uid of its own, so tying it by the id dated the edit to the original
+    and her archived reply to the original hid a failed turn on the edit from the catch-up
+    (`EditAfterArchivedReplyTest`, red on `6a0c35d`). The Telegram id ties only a row with no uid.
   - **2. The legacy prefix.** `[CONTEXT SUMMARY]` (Hermes before 2026-03-14) is one of the transcript's compaction
     prefixes (`_COMPACTION`): a row of hers is a `frame`, never her reply; a row of his is marked `frame` (and
     `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a

@@ -562,3 +562,37 @@ class PassPinTest(PassTest):  # (PassTest's cases run here too, with the pin bel
     def test_the_golden_corpus(self):
         rows = [transcript.to_row(case["raw"]) for case in GOLDEN["rows"]]
         self.assertEqual(answers(self.cfg, rows, link=False), answers(self.cfg, rows))
+
+
+class EditAfterArchivedReplyTest(catchup.Base):
+    """Review of #118: Hermes stores an edit of a message as a new input under the same Telegram id with its own uid.
+    After her reply to the original was archived by a compaction, a failed turn on the edit must still be caught up."""
+
+    def setUp(self):
+        super().setUp()
+        with_uids(self.db)
+        self.db.sql("alter table messages add column compacted integer default 0")
+
+    def story(self, *, compact):
+        t = catchup.T0 - timedelta(hours=2)
+        self.db.add("helo, rough day", t, mid="7")
+        last(self.db, "u-orig")
+        self.db.add("Sorry to hear that.", t + timedelta(seconds=20), role="assistant")
+        last(self.db, "u-reply")
+        if compact:
+            self.db.sql("update messages set active = 0, compacted = 1")
+            self.db.add(SUMMARY, catchup.T0 - timedelta(minutes=30), role="assistant")
+        self.db.add("hello, rough day, and now the boiler broke", catchup.T0, mid="7")
+        last(self.db, "u-edit")
+        self.failed(catchup.T0 + timedelta(seconds=30))
+        return recovery.scan(self.cfg, None, catchup.T0 + timedelta(hours=1))
+
+    def check(self, found):
+        self.assertEqual([m["text"] for m in found["his"]], ["hello, rough day, and now the boiler broke"])
+        self.assertTrue(recovery.unanswered(found))
+
+    def test_the_edit_is_caught_up(self):
+        self.check(self.story(compact=False))
+
+    def test_the_edit_is_caught_up_after_a_compaction_archived_her_reply_to_the_original(self):
+        self.check(self.story(compact=True))
