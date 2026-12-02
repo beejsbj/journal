@@ -24,8 +24,10 @@ drifts from the overlay silently; a later rebuild would quietly undo the change 
 `telegram.annotation_replies` back on). New: `journal config diff --overlay FILE` (also `hermes journal config diff
 …`) reads the live config file and the overlay, each over the defaults, and lists where they disagree, behaviour
 switches first (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`, …). It
-writes neither file and never prints a secret's value (a key naming a token, key, password and the like shows only as
-differing). Exit 0 agree; 1 a setting the overlay sets differs, or a switch is set only in the live file; 2 a file
+writes neither file and hides a secret's value (a key naming a token, key, password and the like, or a value that looks
+like a credential: a bearer header, an auth flag's argument, a URL with a password) behind "differs"; a name or shape it
+does not know prints. Exit 0 no drift a rebuild would cause (settings only the live file sets, other than switches, are
+listed but pass); 1 a setting the overlay sets differs, or a switch is set only in the live file; 2 a file
 that cannot be read. README *Configure* now says the live file is the source of truth and to change both, or
 rebuild, when a switch changes. DECISIONS.md, CONFIG-DRIFT.
 

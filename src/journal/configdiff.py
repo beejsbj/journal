@@ -14,9 +14,11 @@ gets, and a file that spells the default out agrees with one that leaves it out.
   An overlay is usually partial (``root``, the chat id and the like come from what it is merged over), so these are
   listed apart; a rebuild keeps one only if that base carries it.
 
-Behaviour switches (``SWITCHES``) sort first. A secret's value (``is_secret``: a token, key, password or the like,
-by the name of any part of its path, or a value holding such a name) is never returned: its row says only that it
-differs. Hermes plugin settings and ``$JOURNAL_*`` overrides are layers above the file and are in neither side.
+Behaviour switches (``SWITCHES``) sort first. A secret's value is not returned: by the name of any part of its path
+(``is_secret``: a token, key, password or the like, never a count of tokens), by a key below it holding such a name, or
+by a value that looks like a credential (a bearer or basic header, an auth flag's argument, a URL with a password).
+Its row says only that it differs. This is a filter by name and shape, not a guarantee: a credential under an
+ordinary name in an unknown shape still prints. Hermes plugin settings and ``$JOURNAL_*`` overrides are layers above the file and are in neither side.
 """
 from __future__ import annotations
 
@@ -46,7 +48,12 @@ SWITCHES = (
     "ops.command",
 )
 
-_SECRET = re.compile(r"token|secret|passw|passphrase|credential|api[_-]?key|private[_-]?key|cookie|(^|_)key$", re.I)
+_SECRET = re.compile(r"token(?!s$)|secret|passw|passphrase|credential|authori[sz]ation|bearer|api[_-]?key|private[_-]?key"
+                     r"|cookie|(^|_)key$", re.I)   # a count of tokens (``agent.max_tokens``) is a number, not a secret
+# A value that carries a credential whatever its key is called: a bearer or basic header, an auth flag's argument, a URL
+# with a password in it (review of #116).
+_SECRET_VALUE = re.compile(r"\b(bearer|basic)\s+\S|authori[sz]ation\s*[:=]|^--?(auth|token|password|api-?key)\b"
+                           r"|://[^/\s:@]+:[^@\s]+@", re.I)
 _MISSING = object()
 SECRET_NOTE = "differs (a secret: values not shown)"
 
@@ -61,7 +68,7 @@ def _holds_secret(value) -> bool:
         return any(is_secret(str(k)) or _holds_secret(v) for k, v in value.items())
     if isinstance(value, list):
         return any(_holds_secret(v) for v in value)
-    return False
+    return isinstance(value, str) and bool(_SECRET_VALUE.search(value))
 
 
 def _leaves(tree: Mapping, prefix: str = "") -> dict[str, Any]:
@@ -119,8 +126,10 @@ def compare(live: Mapping, overlay: Mapping) -> list[dict]:
 
 def report(live: Mapping, overlay: Mapping) -> dict:
     """``{"differences": [...], "only_in_live": [...]}`` for two config files' contents (see the module doc)."""
-    live = {k: v for k, v in live.items() if k != "version"}
-    overlay = {k: v for k, v in overlay.items() if k != "version"}
+    # Neither ``version`` nor a legacy ``schedule`` block survives a rebuild (``migrate-config`` drops both), so neither
+    # is drift.
+    live = {k: v for k, v in live.items() if k not in ("version", "schedule")}
+    overlay = {k: v for k, v in overlay.items() if k not in ("version", "schedule")}
     eff_live, eff_overlay = deep_merge(DEFAULTS, live), deep_merge(DEFAULTS, overlay)
     live_keys = {_settings_key(k, eff_live, eff_overlay) for k in _leaves(live)}
     overlay_keys = {_settings_key(k, eff_live, eff_overlay) for k in _leaves(overlay)}

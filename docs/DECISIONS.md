@@ -5866,9 +5866,14 @@ the decided case.
      the file and are not compared.
   3. **Secrets fail closed, by name.** The config holds no secret values in its documented shape (tokens come from
      `token_env` / `token_command`), but a deployment may add one. Any key with a path part naming a token, secret,
-     password, passphrase, credential, cookie or key (`api_key`, `token_key`, …), or a value holding such a key,
-     prints only as differing, in text and JSON. This also hides `token_env`, `token_key`, `token_command` and
-     `guard.protected_tokens`, which are not secrets: the cost is a row that says "differs" without the two values.
+     password, passphrase, credential, authorization, bearer, cookie or key (`api_key`, `token_key`, …; never a count
+     of tokens such as `agent.max_tokens`), a value holding such a key, or a string value shaped like a credential (a
+     bearer or basic header, an auth flag's argument, a URL with a password; from the review of #116, which found a
+     bearer header in `ops.command` printed whole) prints only as differing, in text and JSON. This also hides
+     `token_env`, `token_key` and `token_command`, which are not secrets: the cost is a row that says "differs"
+     without the two values. It is a filter by name and shape, not a guarantee: a credential under an ordinary name
+     in a shape it does not know still prints. A legacy `schedule` block is left out like `version`: `migrate-config`
+     drops it, so it is never drift.
   4. **Behaviour switches first:** `configdiff.SWITCHES`, led by the five #112 names
      (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`), then other
      on/off and routing settings (`channel.chat_id`, `adapter`, `agent.enabled`, `conversations.enabled`, …).

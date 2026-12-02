@@ -533,7 +533,8 @@ journal [--config FILE] [--hermes-home DIR] <command>
                                 settings is not written: the `hermes config set …` line to use is printed (exit 1)
   config diff --overlay FILE [--json]
                                 where the live config file and a deployment's overlay disagree, switches first; reads
-                                both, writes neither, never prints a secret's value (exit 0 agree, 1 drift, 2 unreadable)
+                                both, writes neither, hides secret-named keys and credential-like values (exit 0 no drift a rebuild would
+                                cause, 1 drift, 2 unreadable)
   serve [--bind HOST] [--port N] [--dev] [--access-log]
                                 the private web app and API, in the foreground (a systemd user unit keeps it up)
   serve pair                    print a one-time link that pairs a browser (10 minutes, single use)

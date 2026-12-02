@@ -119,6 +119,35 @@ class ConfigDiffTest(CleanEnv):
                 self.assertNotIn(secret, out + err)
             self.assertIn("differs", out)
 
+    def test_a_credential_under_an_ordinary_key_is_not_printed(self):
+        # review of #116: a secret named by its value, not its key (a bearer header in a command's argv, a URL with a
+        # password in it), shows only as differing
+        live, overlay = self.files(
+            {"ops": {"command": ["notify", "--auth", "Bearer live-bearer-jjj"]},
+             "sources": {"x": {"url": "https://user:live-pass-kkk@example.test/feed"}}},
+            {**self.base, "ops": {"command": ["notify", "--auth", "Bearer overlay-bearer-lll"]},
+             "sources": {"x": {"url": "https://user:overlay-pass-mmm@example.test/feed"}}})
+        for extra in ((), ("--json",)):
+            code, out, err = self.diff(live, "--overlay", str(overlay), *extra)
+            self.assertEqual(code, 1, out)
+            self.assertIn("ops.command", out)
+            for secret in ("jjj", "kkk", "lll", "mmm"):
+                self.assertNotIn(secret, out + err)
+
+    def test_a_token_count_is_an_ordinary_number(self):
+        live, overlay = self.files({"agent": {"max_tokens": 1000}}, {**self.base, "agent": {"max_tokens": 2000}})
+        code, out, _ = self.diff(live, "--overlay", str(overlay), "--json")
+        (row,) = [r for r in json.loads(out)["differences"] if r["key"] == "agent.max_tokens"]
+        self.assertFalse(row["secret"])
+        self.assertIn("2000", out)
+
+    def test_a_legacy_schedule_block_is_no_difference(self):
+        # migrate-config drops `schedule` from a rebuilt config, so an overlay that still holds one never differs by it
+        live, overlay = self.files({}, {**self.base, "schedule": {"morning": {"time": "07:00"}}})
+        code, out, _ = self.diff(live, "--overlay", str(overlay), "--json")
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("schedule", out)
+
     def test_an_unreadable_overlay_or_no_live_file_is_exit_2(self):
         live, overlay = self.files({}, {})
         self.assertEqual(self.diff(live, "--overlay", str(self.t / "missing.json"))[0], 2)
