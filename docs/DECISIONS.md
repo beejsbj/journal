@@ -4639,7 +4639,7 @@ to it (not this host's setup: the gateway runs as a service).
     (`entries.head_lines_end`, `entries.times_under` beside `entries.block_key_under`), so it takes them in either
     order, either alone, and with blank lines (a formatter's) between the heading, the key and the times: a block
     written by this package's first draft (times, no key), a block written before keys and times, and a keyed block
-    without times all read. The document's words, the edit cut (it starts after both lines, so Edit keeps both) and
+    without times all read. The document's words, the edit cut (it starts after both lines, so Edit keeps the key, and the times while they still pair) and
     Delete (the block's unit holds both) follow from that.
   - **Where it is not kept.** A block with a recording or pictures (its words are a caption, or a transcript to come), an answer to a program's phase or interrupt
     (`phase_blocks` reads those back line for line, and an older engine would read the line as part of the answer),
@@ -4667,6 +4667,9 @@ to it (not this host's setup: the gateway runs as a service).
     saved entry shows it in the configured time zone (`cfg.tz`); the two differ only when he travels.
   - **The owner's answer (2026-12-02): an edit of a saved piece that keeps the paragraph count keeps the times; one
     that changes the count shows the block's one time** (`test_paragraph_times.EditTimesTest`, the owner's-answer test).
+    Such an edit takes the times line out in the same save (both reviews of #74): kept, it would pair the first
+    draft's hours with other paragraphs after a later edit back to the old count
+    (`test_an_edit_back_to_the_old_count_does_not_bring_the_old_times_back`).
   - **Older readers.** An older engine reads a block with the line as before (the line is an engine line everywhere).
     MARGIN-FORMAT's code (the release before this one) also edits and deletes such a block in the web app (its cut
     starts after the lines under the heading); code from before MARGIN-FORMAT refuses that block's in-place Edit and

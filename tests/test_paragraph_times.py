@@ -210,10 +210,12 @@ class KeyOrderTest(unittest.TestCase):
                 self.assertNotIn("%% journal times:", gone)
                 self.assertNotIn("The sea was loud.", gone)
 
-    def test_an_edit_that_changes_the_count_keeps_the_lines_and_shows_one_time(self):
+    def test_an_edit_that_changes_the_count_keeps_the_key_drops_the_times_and_shows_one_time(self):
+        # (reviews of #74: the times line goes in the same save, so an edit back to the old count shows one time)
         body, key = self.write()
         new = blocks.edit(body, "words:0", WORDS + "\nOne more.", cfg=self.cfg, stem=self.STEM)
-        self.assertIn(f"%% journal block:{key} %%\n{self.TIMES}\n\n{WORDS}\nOne more.\n", new)
+        self.assertIn(f"%% journal block:{key} %%\n\n{WORDS}\nOne more.\n", new)
+        self.assertNotIn("journal times", new)
         b = self.his(new)
         self.assertNotIn("times", b)
         self.assertEqual(b["anchor"], f"block:{key}")
@@ -392,8 +394,20 @@ class EditTimesTest(EditCase):
         self.assertEqual(self.entry(EVENING_STEM), before.replace("One.\nTwo.", "One, better.\nTwo."))
         got = self.patch(key, "One, better.\nTwo.\nThree, new.")
         self.assertNotIn("times", got["block"])
-        self.assertRegex(self.entry(EVENING_STEM),
-                         KEY + re.escape("%% journal times:08:52 09:02 %%\n\nOne, better.\nTwo.\nThree, new.\n"))
+        # a count-changing edit takes the line out with it (reviews of #74), and every other byte stays
+        self.assertNotIn("journal times", self.entry(EVENING_STEM))
+        self.assertEqual(self.entry(EVENING_STEM),
+                         before.replace("%% journal times:08:52 09:02 %%\n", "")
+                         .replace("One.\nTwo.", "One, better.\nTwo.\nThree, new."))
+
+    def test_an_edit_back_to_the_old_count_does_not_bring_the_old_times_back(self):
+        """Reviews of #74: 3 paragraphs, edited to 2 (one time), then back to 3 different ones: still one time, never
+        the first draft's hours on other paragraphs."""
+        key = self.add("Morning, cold.\nThe kettle.\nA letter came.", 30, 20, 10)
+        self.patch(key, "Two lines now.\nThe end.")
+        self.patch(key, "Three again,\nbut other words,\nlater.")
+        self.assertNotIn("times", block(self.doc(), key))
+        self.assertNotIn("journal times", self.entry(EVENING_STEM))
 
     def test_the_owners_answer_same_count_keeps_the_times_another_count_shows_the_one_time(self):
         """The owner's answer (2026-12-02; DECISIONS.md, PARAGRAPH-TIMES): an edit of a saved piece that keeps its

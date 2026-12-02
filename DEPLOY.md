@@ -16,7 +16,7 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
-## PARAGRAPH-TIMES — the write room keeps the hour each paragraph was begun (2026-11-25; serve side and the PWA; **no gateway restart of its own**, but it rides on MARGIN-FORMAT's; no config or state change)
+## PARAGRAPH-TIMES — the write room keeps the hour each paragraph was begun (2026-11-25, finished 2026-12-02; serve side and the PWA; **no gateway restart of its own**, but it rides on MARGIN-FORMAT's; no config or state change)
 
 **What changes.** The web app notes when each paragraph (each line that is not blank) of his words was begun while he
 writes, in the write room and the entry's own box, and a save sends those times. The server checks them
