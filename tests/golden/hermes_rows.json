@@ -1217,21 +1217,7 @@
     "copy": null
    },
    "expected": {
-    "classify": {
-     "at": "2026-10-15T15:22:00+00:00",
-     "order": 24,
-     "kind": "system",
-     "key": "",
-     "mid": null,
-     "text": "",
-     "source": "text",
-     "quote": null,
-     "audio_path": null,
-     "home": null,
-     "off": false,
-     "why": "system",
-     "meta": null
-    },
+    "classify": null,
     "read": {
      "message_id": null,
      "quote": null,
@@ -1265,21 +1251,7 @@
     "copy": null
    },
    "expected": {
-    "classify": {
-     "at": "2026-10-15T15:23:00+00:00",
-     "order": 25,
-     "kind": "system",
-     "key": "",
-     "mid": null,
-     "text": "",
-     "source": "text",
-     "quote": null,
-     "audio_path": null,
-     "home": null,
-     "off": false,
-     "why": "system",
-     "meta": null
-    },
+    "classify": null,
     "read": {
      "message_id": null,
      "quote": null,
@@ -3539,7 +3511,7 @@
    "expected": {
     "classify": null,
     "ends": true,
-    "recovery": "real",
+    "recovery": "skip",
     "outage": false,
     "reply": false
    }
@@ -3561,7 +3533,7 @@
    "expected": {
     "classify": null,
     "ends": true,
-    "recovery": "real",
+    "recovery": "skip",
     "outage": false,
     "reply": false
    }
@@ -3619,9 +3591,9 @@
    "expected": {
     "classify": null,
     "ends": true,
-    "recovery": "real",
+    "recovery": "skip",
     "outage": false,
-    "reply": true
+    "reply": false
    }
   },
   {
