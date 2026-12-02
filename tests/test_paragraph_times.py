@@ -21,8 +21,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from helpers import unkeyed
-from serve_helpers import IST, NOW, SESSION
-from test_serve_blocks import EVENING_STEM, URL, EditCase, block
+from serve_helpers import IST, NOW
+from test_serve_blocks import EVENING_STEM, EditCase, block
 from test_serve_writes import WriteCase, checksum
 
 from journal import actions, entries
@@ -394,6 +394,21 @@ class EditTimesTest(EditCase):
         self.assertNotIn("times", got["block"])
         self.assertRegex(self.entry(EVENING_STEM),
                          KEY + re.escape("%% journal times:08:52 09:02 %%\n\nOne, better.\nTwo.\nThree, new.\n"))
+
+    def test_the_owners_answer_same_count_keeps_the_times_another_count_shows_the_one_time(self):
+        """The owner's answer (2026-12-02; DECISIONS.md, PARAGRAPH-TIMES): an edit of a saved piece that keeps its
+        paragraph count keeps the times, however much of the words it rewrites; one that changes the count shows the
+        block's one time. Read back as the page reads it (the entry document), not only from the edit's answer."""
+        key = self.add("Morning, cold.\nThe kettle.\nA letter came.", 30, 20, 10)
+        at = block(self.doc(), key)["at"]
+        self.assertEqual(block(self.doc(), key)["times"], ["08:42", "08:52", "09:02"])
+        self.patch(key, "Every word here\nis new,\nthree lines still.")
+        got = block(self.doc(), key)
+        self.assertEqual((got["times"], got["at"]), (["08:42", "08:52", "09:02"], at))
+        self.patch(key, "Every word here is new, two lines now.\nThe end.")
+        got = block(self.doc(), key)
+        self.assertNotIn("times", got)
+        self.assertEqual(got["at"], at)
 
     def test_a_delete_takes_the_line_with_the_block(self):
         keys_before = re.findall(KEY, self.entry(EVENING_STEM))

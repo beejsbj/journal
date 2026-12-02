@@ -4665,6 +4665,8 @@ to it (not this host's setup: the gateway runs as a service).
     Accepted: the times are a note of when he wrote, not a claim the engine can re-check against a file he is free to
     change. **The room's clock is the device's**: the room stamps each paragraph with the device's clock, while the
     saved entry shows it in the configured time zone (`cfg.tz`); the two differ only when he travels.
+  - **The owner's answer (2026-12-02): an edit of a saved piece that keeps the paragraph count keeps the times; one
+    that changes the count shows the block's one time** (`test_paragraph_times.EditTimesTest`, the owner's-answer test).
   - **Older readers.** An older engine reads a block with the line as before (the line is an engine line everywhere).
     MARGIN-FORMAT's code (the release before this one) also edits and deletes such a block in the web app (its cut
     starts after the lines under the heading); code from before MARGIN-FORMAT refuses that block's in-place Edit and
