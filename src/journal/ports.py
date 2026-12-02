@@ -109,7 +109,8 @@ class Row:
     def links(self) -> tuple[tuple[str, str], ...]:
         """What ties this row to the platform's other rows of the same message: its ``uid`` and its message id as
         stored (``stored_id``). A compaction's carrier and restated copy keep both of the row they carry (#113). The
-        one definition: the privacy pass and the outage catch-up read "the same message" alike."""
+        privacy pass ties by all of them (a wider tie only makes a row more private); the outage catch-up narrows them
+        with ``recovery.ties`` (the uid alone when there is one), since an edit shares its original's message id."""
         uid, mid = self.meta.get("uid"), self.meta.get("stored_id")
         return tuple(k for k in (("uid", str(uid)) if uid else None, ("mid", str(mid)) if mid else None) if k)
 

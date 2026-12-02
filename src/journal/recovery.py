@@ -151,7 +151,7 @@ def stands_for(row: Row, seen: dict) -> list[Row]:
 
 
 def first_said(row: Row, seen: dict) -> int:
-    """The row id where one of his messages was first said: its earliest row read under ``Row.links`` (an archived
+    """The row id where one of his messages was first said: its earliest row read under ``ties`` (an archived
     original of a row a compaction wrote again), else its own. A row with a ``uid`` is tied by the uid alone: an edit
     of a message is a new input under the same Telegram id with a uid of its own, so tying it by the id would date it
     to the original and let her archived reply to the original answer it (review of #118). The Telegram id ties only

@@ -5678,7 +5678,9 @@ the decided case.
     (second re-review): a restated copy of an edited message is tied to the edit, not the original, so the edit is
     neither dropped nor answered with its pre-edit words (`RestatedEditTest`, with and without the `compacted`
     column; red on `0e0db90`). The privacy pass keeps the full `Row.links`, where a wider tie only makes a row more
-    private.
+    private. Left: on a store with no `message_uid` column, a restated copy of an edited message ties by Telegram id
+    to the original and is read as its pre-edit words (third re-review, reproduced); probably unreachable, since
+    Hermes' restatement itself relies on `message_uid`, so a Hermes that restates stores uids.
   - **2. The legacy prefix.** `[CONTEXT SUMMARY]` (Hermes before 2026-03-14) is one of the transcript's compaction
     prefixes (`_COMPACTION`): a row of hers is a `frame`, never her reply; a row of his is marked `frame` (and
     `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a
