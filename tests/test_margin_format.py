@@ -108,8 +108,9 @@ class BlockKeyTest(Case):
             self.assertEqual((block["anchor"], block["text"]), (f"block:{self.key()}", HIS))
             from journal.serve import blocks as web
             new = web.edit(body, "words:0", "Only the sea.", cfg=self.cfg, stem=self.path.stem)
-            self.assertIn("### 09:12 IST · text\n" + body.split("### 09:12 IST · text\n")[1].split("\n\n")[0]
-                          + "\n\nOnly the sea.", new)
+            # one paragraph where two times were: the edit takes the times line out and keeps the key (reviews of #74)
+            self.assertIn("### 09:12 IST · text\n" + key + "\nOnly the sea.", new)
+            self.assertNotIn("journal times", new)
 
     def test_deleting_the_block_takes_its_key(self):
         entries.record_reply(self.cfg.root, PROMPT, "A gull, late.", AT + timedelta(minutes=5), names=PERSON)
