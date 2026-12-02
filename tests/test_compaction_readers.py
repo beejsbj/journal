@@ -197,6 +197,20 @@ class StandInTest(catchup.Base):
         self.failed(catchup.T0 + timedelta(seconds=30))
         self.assertEqual(self.scan()["his"], [])
 
+    def test_the_context_before_ends_at_the_earliest_message(self):
+        """A message of his read before the frame, but said after the original it stands for: the conversation before
+        ends where the original was said, so neither of his messages is also context (review of #118, Sonnet 2)."""
+        self.before_compaction()
+        archive(self.db)
+        self.db.add("also, the boiler again", catchup.T0 + timedelta(seconds=5), mid="3")
+        last(self.db, "u-boiler")
+        self.db.add(HEADER + "\n" + WORDS, catchup.T0 + timedelta(seconds=10), mid="2", meta=FLAG)
+        last(self.db, "u-req")
+        self.failed(catchup.T0 + timedelta(seconds=30))
+        found = self.scan()
+        self.assertEqual([m["text"] for m in found["his"]], ["also, the boiler again", WORDS])
+        self.assertEqual(found["before"], [])  # (the exchange before it is archived)
+
     def test_a_private_original_is_never_a_candidate(self):
         """The original inside a bare /x window: neither it nor the row standing for it reaches the catch-up."""
         for name, content, _mid, meta, uid, absorbed in self.LIVE:
@@ -221,6 +235,98 @@ class StandInTest(catchup.Base):
         with conversations.locked(self.cfg) as st:
             st.setdefault("off", {})["2"] = catchup.T0.isoformat()
         self.assertEqual(self.scan()["his"], [])
+
+
+# ── 1, the mirror of 3 and 7: her reply archived by a compaction still answers ─
+
+class ArchivedAnswerTest(catchup.Base):
+    """An in-place compaction archives (``active = 0, compacted = 1``) a reply of hers to a message of his that is
+    still live (kept in the head, or carried with the same uid), and replaces it with her summary. Then he writes
+    again and the turn fails. Her summary is no answer (point 1), so without her archived reply the old message
+    read as unanswered beside the new one (review of #118, finding 1). A rewind retires a reply (``compacted = 0``):
+    that one answers nothing."""
+
+    OLD, NEW = "hi, back home now", "rough day, can't sleep"
+    ARCHIVED = "active = 0, compacted = 1"
+
+    def setUp(self):
+        super().setUp()
+        with_uids(self.db)
+        self.db.sql("alter table messages add column compacted integer default 0")
+
+    def scan(self, now=catchup.T0 + timedelta(hours=1)):
+        return recovery.scan(self.cfg, None, now)
+
+    def compact(self):
+        self.db.sql(f"update messages set {self.ARCHIVED} where active = 1 and id > 1")
+
+    def story(self, *, head_copied):
+        t = catchup.T0 - timedelta(hours=2)
+        self.db.add(self.OLD, t, mid="1")
+        last(self.db, "u-old")
+        self.db.add("Welcome back — how was the drive?", t + timedelta(seconds=20), role="assistant")
+        last(self.db, "u-welcome")
+        self.db.add("fine, long", t + timedelta(minutes=1), mid="5")
+        last(self.db, "u-mid")
+        self.db.add("Glad you're in.", t + timedelta(minutes=1, seconds=20), role="assistant")
+        last(self.db, "u-mid-reply")
+        if head_copied:  # the compaction archived every row and wrote the head again: the same uid, Telegram id, time
+            self.db.sql(f"update messages set {self.ARCHIVED}")
+            self.db.add(self.OLD, t, mid="1")
+            last(self.db, "u-old")
+        else:  # the protected head left live (the reviewer's probe)
+            self.compact()
+        self.db.add(SUMMARY, catchup.T0 - timedelta(minutes=30), role="assistant")
+        self.db.add(self.NEW, catchup.T0, mid="9")
+        last(self.db, "u-new")
+        self.failed(catchup.T0 + timedelta(seconds=30))
+
+    def test_her_archived_reply_answers_his_live_message(self):
+        for copied in (False, True):
+            with self.subTest(head_copied=copied):
+                self.db.sql("delete from messages")
+                self.story(head_copied=copied)
+                found = self.scan()
+                self.assertEqual([m["text"] for m in found["his"]], [self.NEW])
+                self.assertTrue(recovery.unanswered(found))
+                self.assertEqual([b[2] for b in found["before"]], [self.OLD])
+
+    def test_the_catch_up_answers_only_the_new_message(self):
+        self.story(head_copied=True)
+        self.run_at(catchup.T0 + timedelta(hours=1))
+        (query, _), = self.asked
+        self.assertIn(self.NEW, query)
+        self.assertNotIn("quartz zebra", query)
+        (rec,) = self.recs()
+        self.assertEqual([m["message_id"] for m in rec["messages"]], ["9"])
+
+    def test_a_message_after_her_archived_reply_stays_unanswered(self):
+        """Her archived reply answers what came before it, never a message of his that came after."""
+        t = catchup.T0 - timedelta(hours=2)
+        self.db.add(self.OLD, t, mid="1")
+        self.db.add("Welcome back — how was the drive?", t + timedelta(seconds=20), role="assistant")
+        self.db.sql("update messages set active = 0, compacted = 1")
+        self.db.add(self.NEW, catchup.T0, mid="9")
+        last(self.db, "u-new")
+        self.db.add(SUMMARY, catchup.T0 + timedelta(seconds=5), role="assistant")
+        self.failed(catchup.T0 + timedelta(seconds=30))
+        self.assertEqual([m["text"] for m in self.scan()["his"]], [self.NEW])
+
+    def test_a_rewound_reply_answers_nothing(self):
+        """/retry retires her reply (``active = 0, compacted = 0``) and runs the turn again; it fails."""
+        self.db.add(self.NEW, catchup.T0, mid="9")
+        last(self.db, "u-new")
+        self.db.add("An answer he asked to retry.", catchup.T0 + timedelta(seconds=10), role="assistant")
+        last(self.db, "u-retried", active=0)
+        self.failed(catchup.T0 + timedelta(seconds=30))
+        self.assertEqual([m["text"] for m in self.scan()["his"]], [self.NEW])
+
+    def test_without_the_column_nothing_archived_answers(self):
+        """An older store with no ``compacted`` column: an archived reply is not read (it may be a rewind)."""
+        self.db.sql("alter table messages drop column compacted")
+        self.ARCHIVED = "active = 0"
+        self.story(head_copied=False)
+        self.assertEqual([m["text"] for m in self.scan()["his"]], [self.OLD, self.NEW])
 
 
 # ── 2 and 5. the transcript ──────────────────────────────────────────────────

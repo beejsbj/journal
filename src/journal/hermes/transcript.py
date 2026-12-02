@@ -497,7 +497,8 @@ def outage_sign(text: str, meta: str | None) -> bool:
 
 def to_row(raw: Mapping) -> Row | None:
     """One raw ``messages`` row (keys: id, ts, role, content, pmid, display_kind, tool_calls, uid, copy,
-    display_metadata, active, absorbed) as a ``Row``; None for a row with no usable time (no reader can place it)."""
+    display_metadata, active, absorbed, compacted) as a ``Row``; None for a row with no usable time (no reader can place
+    it)."""
     try:
         at = datetime.fromtimestamp(float(raw["ts"]), timezone.utc)
     except (TypeError, ValueError, OverflowError, OSError):
@@ -511,6 +512,10 @@ def to_row(raw: Mapping) -> Row | None:
     absorbed = uids(raw.get("absorbed"))
     if absorbed:
         meta["absorbed"] = absorbed
+    if not meta["active"] and raw.get("compacted") == 1:
+        # archived by an in-place compaction (persistence ``_ARCHIVE_ACTIVE_SQL``: ``active = 0, compacted = 1``),
+        # not retired by a rewind (``compacted = 0``): it was said, and stays said (#113)
+        meta["archived"] = True
     copy = int(raw["copy"]) if raw.get("copy") else None
     if raw.get("role") == "assistant":
         text = stored.strip()
@@ -581,7 +586,7 @@ def _ro(db: Path) -> sqlite3.Connection:
 
 
 _KEYS = ("id", "ts", "role", "content", "pmid", "display_kind", "tool_calls", "uid", "copy", "display_metadata",
-         "active", "absorbed")
+         "active", "absorbed", "compacted")
 
 
 def _chat(alias: str, chat_id: str, platform: str, users) -> tuple[str, list]:
@@ -614,6 +619,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
         meta = "coalesce(m.display_metadata, '')" if "display_metadata" in cols else "''"
         active = "m.active" if "active" in cols else "null"
         absorbed = "m.absorbed_message_uids" if "absorbed_message_uids" in cols else "null"
+        compacted = "m.compacted" if "compacted" in cols else "null"
         chat, args = _chat("s", chat_id, platform, users)
         where = ["m.rowid > ?"]
         args.append(after_id)
@@ -632,7 +638,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
                               and c.timestamp = m.timestamp and c.rowid < m.rowid and c.role = m.role
                               and coalesce(c.content, '') = coalesce(m.content, '')
                               and {pmid_same}),
-                       {meta}, {active}, {absorbed}
+                       {meta}, {active}, {absorbed}, {compacted}
                 from messages m join sessions s on s.id = m.session_id
                 where {chat} and m.role in ('user', 'assistant')
                   and {' and '.join(where)}

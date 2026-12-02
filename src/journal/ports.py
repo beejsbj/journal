@@ -33,7 +33,8 @@ platform's envelopes. ``copy`` is the id of the row this one repeats (a compacti
 * ``uid`` (a stable message id of the platform's, for keys; a compaction's carrier and restated copy keep their
   original's), ``absorbed`` (the uids of other messages the row took in, such as a request restated onto a carrier),
   ``stored_id`` (the platform message id as stored, before any envelope was read), ``active`` (False: retired by the
-  platform, e.g. rewound, or archived by an in-place compaction), ``file_name`` (audio);
+  platform, e.g. rewound, or archived by an in-place compaction), ``archived`` (not active because a compaction
+  archived it, as against a rewind: still said), ``file_name`` (audio);
 * his rows: ``notice`` (a platform notice, not a message he sent), ``steer`` (a message he sent while her turn
   was running, which the platform folded into that turn: her turn goes on after it), ``internal`` (the platform's
   internal notification), ``caption`` (his words under an attachment placeholder, for a ``system`` row), ``loose`` (his
@@ -104,6 +105,13 @@ class Row:
     meta: Mapping = field(default_factory=dict, hash=False, compare=False)
     copy: int | None = None          # the row this one repeats (stored again by compaction): read once
     stored: str = ""
+
+    def links(self) -> tuple[tuple[str, str], ...]:
+        """What ties this row to the platform's other rows of the same message: its ``uid`` and its message id as
+        stored (``stored_id``). A compaction's carrier and restated copy keep both of the row they carry (#113). The
+        one definition: the privacy pass and the outage catch-up read "the same message" alike."""
+        uid, mid = self.meta.get("uid"), self.meta.get("stored_id")
+        return tuple(k for k in (("uid", str(uid)) if uid else None, ("mid", str(mid)) if mid else None) if k)
 
 
 class CompanionUnavailable(Exception):

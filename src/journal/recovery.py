@@ -126,25 +126,31 @@ def his_words(row: Row) -> str:
     return "" if text.startswith("/") else text  # a slash command is not a message to answer
 
 
-def links(row: Row) -> set[tuple[str, str]]:
-    """What ties one of his rows to the platform's other rows of the same message: its ``message_uid`` and its
-    Telegram id as stored (a compaction's carrier and restated copy keep both of the row they carry, #113)."""
-    uid, mid = row.meta.get("uid"), row.meta.get("stored_id")
-    return {k for k in (("uid", str(uid)) if uid else None, ("mid", str(mid)) if mid else None) if k}
-
-
 def stands_for(row: Row, seen: dict) -> list[Row]:
     """The rows of his an archived message lives on in: a compaction's carrier on his side (the summary folded into a
     row carried from before, which keeps that row's ``message_uid``), or a request it restated (a copy of the in-flight
     message, the same uid; merged onto a carrier, recorded in the carrier's ``absorbed``). ``seen``: his rows read so
-    far that are not frames, by ``links``. Each original read once; none when nothing ties the row to one (#113)."""
-    keys = links(row) | {("uid", u) for u in row.meta.get("absorbed") or ()}
+    far that are not frames, by ``Row.links``. Each original read once; none when nothing ties the row to one (#113)."""
+    keys = {*row.links(), *(("uid", u) for u in row.meta.get("absorbed") or ())}
     out: list[Row] = []
     for key in sorted(keys):
         original = seen.get(key)
         if original is not None and original not in out:
             out.append(original)
     return out
+
+
+def first_said(row: Row, seen: dict) -> int:
+    """The row id where one of his messages was first said: its earliest row read under ``Row.links`` (an archived
+    original of a row a compaction wrote again), else its own."""
+    return min([seen[k].id for k in row.links() if k in seen] + [row.id])
+
+
+def archived_answer(row: Row) -> bool:
+    """A real reply of hers that an in-place compaction archived (``Row.meta["archived"]``; a rewind's retired reply
+    is not one): it answered every message of his said before it (#113)."""
+    return (row.role == "assistant" and bool(row.meta.get("archived")) and bool(row.text)
+            and row.kind not in ("tool_step", "frame", "failed_turn"))
 
 
 def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dict:
@@ -169,10 +175,26 @@ def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dic
     newest = 0  # the newest row read (a letter of entries alone covers the chat up to here)
     seen: dict = {}  # his rows that are not frames, archived ones too, by ``links``: what a carrier or copy stands for
     counted: set = set()  # the ``links`` of his messages read as such: each is read once
+    # Her replies that a compaction archived, as her summary took their place: the newest one's row, and where each of
+    # his ``his`` was first said. A message first said before such a reply was answered by it (#113, the mirror of a
+    # carrier standing for his archived original; review of #118, finding 1)
+    answered_upto = 0
+    said_at: list[int] = []
+    newest_said = 0  # where his newest message read was first said
     for row in cfg.transcript(db).rows(since=after):
         if row.role == "user" and not row.meta.get("frame"):
-            for key in links(row):
+            for key in row.links():
                 seen.setdefault(key, row)
+        if archived_answer(row) and row.at > after:
+            answered_upto = row.id
+            kept = [i for i, s in enumerate(said_at) if s > row.id]
+            if len(kept) < len(his):
+                his, said_at = [his[i] for i in kept], [said_at[i] for i in kept]
+                if not his:
+                    failures = []
+            if newest_said and newest_said < row.id:
+                answered = True
+            continue
         if not row.meta.get("active", True) or not row.at > after:
             continue
         row_id, at = row.id, row.at
@@ -193,7 +215,7 @@ def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dic
             last_real = row_id
             if not conversations.row_is_off(cfg, pv, row):  # her answer in a private turn is private too
                 said.append((cfg.names.companion, at, text))
-            his, failures = [], []  # a real reply: everything before it was answered
+            his, failures, said_at = [], [], []  # a real reply: everything before it was answered
             continue
         if conversations.row_is_off(cfg, pv, row, state):
             continue  # never a catch-up candidate, never context for one
@@ -202,28 +224,37 @@ def scan(cfg: Config, db: Path | None, now: datetime, after_row: int = 0) -> dic
             # this scan reads no archived row, so a request of his whose only live row is a carrier or a restated copy
             # is read from its original, here, once: only when neither row is off the record (#113)
             for original in stands_for(row, seen):
-                if links(original) & counted or conversations.row_is_off(cfg, pv, original, state):
+                if set(original.links()) & counted or conversations.row_is_off(cfg, pv, original, state):
                     continue
                 words = his_words(original)
                 if not words:
                     continue
-                counted.update(links(original))
-                answered = False
+                counted.update(original.links())
                 said.append((cfg.names.user or "them", original.at, words))
+                first = first_said(original, seen)
+                if first < answered_upto:
+                    continue  # her archived reply answered it
+                answered, newest_said = False, first
                 if row_id > after_row and original.id > after_row:
                     his.append({"row": row_id, "at": original.at, "message_id": original.meta.get("stored_id"),
                                 "text": words})
+                    said_at.append(first)
             continue
         words = his_words(row)
         if not words:
             continue
-        counted.update(links(row))
-        answered = False
+        counted.update(row.links())
         said.append((cfg.names.user or "them", at, words))
+        first = first_said(row, seen)
+        if first < answered_upto:
+            continue  # her archived reply answered it (a compaction wrote this message again after it)
+        answered, newest_said = False, first
         if row_id > after_row:
             mid = row.meta.get("stored_id")
             his.append({"row": row_id, "at": at, "message_id": mid, "text": words})
-    first = his[0]["at"] if his else None
+            said_at.append(first)
+    # (the earliest, not the first: a stand-in sits at its frame's row with its original's older time)
+    first = min(m["at"] for m in his) if his else None
     before = [b for b in said if first is None or b[1] < first][-CONTEXT_ROWS:]
     return {"his": his, "failures": failures, "before": before, "answered_after": last_real,
             "pending": not answered, "newest": newest}
