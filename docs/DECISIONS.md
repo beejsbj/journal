@@ -5780,3 +5780,71 @@ the decided case.
     `web.yml`'s path filter keeps `build` and `smoke` from being required checks. The built-in `fix-life` program
     quotes Dan Koe's article and credits two other authors; the README's *Licence* section keeps that material out of
     the MIT grant, and whether to keep it, rewrite it or ask permission is the owner's.
+
+- **MARGIN-STANCE (2026-11-30; issue #31, its fifth step) — how often she writes margin notes and how, in his words:
+  `margin.mode` (`live` / `off`) and `margin.stance` (one line of his), in config, read by the annotation request and
+  by the note in front of his reply in a note's thread.** The plan's step 5; the owner's answers of 2026-11-16,
+  2026-11-25 and 2026-11-30 bind it (notes are the annotations grown up, sparing, tick-paced; under Hermes the profile
+  is the persona source; `ask` refused until built; the stance follows her thread replies too). The defaults keep
+  today's request and notes byte for byte, pinned against a golden captured from main before this package
+  (`tests/golden/margin.annotation_request.txt`, and the thread note's SHA-256 in `tests/test_margin_stance.py`).
+  - **Where they live: config, one install-wide pair** (`margin.mode`, `margin.stance`), on the settings allow-list
+    (`config.WEB_WRITABLE`), so the web app's Settings (*Her margin notes*, *How she writes them*, in Prompts) and
+    `journal config set` set them through `settings.apply`, and a Hermes-owned key is refused with its `hermes config
+    set` line as every other is. (`journal mcp` has no settings tool; nothing here adds one.) *Chosen over* a key in
+    each practice's file (the plan's "extending the practice's `companion:` line") and a line per entry: both are a
+    later step (open, below). The conservative one first: one place, one reader, nothing in the entry format or the
+    practice format changes.
+  - **`live`** (the default): as before. **`off`**: `margin_notes.request` offers no block, so the request asks for
+    no note, and the tick drops a NOTE line she sends anyway (`not asked for`, as when no block is eligible); her
+    analysis, follow-ups and everything after them are written as always, notes already in an entry stay as they
+    are, and her answers to his replies in an existing note's thread in the chat go on (MARGIN-CHAT), without the
+    stance. An unusable mode is `live`, and doctor names it (as `capture.mode` does).
+  - **`ask` is planned, not accepted (the owner, 2026-11-30: "refuse `ask` until it's built").** Every place that sets
+    it refuses it with `ask isn't built yet; use live or off` (`config.MARGIN_ASK_REFUSED`): the web PATCH and
+    `journal config set` (both `settings.apply` → `config.web_patch`, whose checks may now answer in words), and
+    nothing is written. A file or Hermes setting that holds it anyway cannot be refused before it is read, so loading
+    it adds that sentence to the config's warnings and doctor's rows, and the mode in force is **`off`**, not `live`:
+    whoever wrote `ask` asked for no notes until asked, and `off` is the nearer of the two. *Not chosen:* raising
+    `ConfigError` at load, which would stop the tick, the hook and serve for one optional key. The web app offers
+    *On* and *Off* only; a value it does not offer shows neither chosen, an error under the row ("“ask” isn't offered
+    here. One of On, Off."), and the first option as the tab stop.
+  - **The stance is his request about her notes, never a persona.** `config.quoted_stance` makes one sentence ("In
+    his own words, how he asks you to write your margin notes: "…"") only when the mode is `live` and a usable stance
+    is set; else "" and the request is today's, byte for byte. `prompts._stance` adds it as one bullet after the
+    notes' rules ("Let it set their stance and tone, as yourself; the rules above still hold."), only when notes are
+    offered. "You are <companion>" and `voice()` are unchanged, so under Hermes the profile's personality stays the
+    persona source and the stance only adds to it. Code still holds every rule (one a block, three an entry, his words
+    quoted exactly, the length): a stance asking for more changes nothing there. It is config, not journal material:
+    no privacy pass reads it, and log lines never carry it.
+  - **Her answers in a note's thread follow it too (the owner, 2026-11-30).** His chat reply to a note reaches her
+    with the engine's note in front (`capture.note_reply_context`, MARGIN-CHAT); with `live` and a stance, the same
+    sentence goes in that note after who she is and the skill she follows ("Let it set your reply's stance and tone,
+    as yourself; the skill still holds."), inside the bracket and before its fixed ending (`annotations are written
+    automatically.]`), so the transcript readers that strip the note (`hermes/transcript.clean_user_text`) strip the
+    stance with it and his words stay his words alone. With no stance, or `off`, the note is byte for byte main's. On
+    the web there is no such request: his reply in a thread is written (MARGIN-WEB) and she answers in the chat or
+    not at all, so there is nothing there to carry it.
+  - **What a stance may be** (review of #111): one line once stripped (`str.splitlines`, so `\u2028`, `\x85` and the
+    other separators count), no character whose Unicode category starts with `C` (controls, format characters such as
+    a zero-width space, NUL), at most 200 characters (`STANCE_LIMIT`), not starting with the opt-out command (`/x`;
+    the configured one too when read), and never holding `%% journal` (the engine's marker). Refused when set (with
+    the reason), not used when read from a file (doctor names the reason). Where it is placed, a straight `"` becomes
+    a typographic quote and a square bracket a round one, so his line can close neither the quote nor the engine's
+    bracketed note (whose older reader strips up to the first `]`).
+  - **The skill** says the two settings are his and where he sets them, and that she does not change them.
+  - **Known limit.** The web app cannot clear a setting (an emptied box is "leave it", as for every text setting):
+    to clear the stance, `journal config set margin.stance ""` or the file.
+  - **Open, for the owner (each with a recommendation):**
+    1. **What "ask" looks like.** Asking needs a trigger (a web control on an entry, a chat command such as `/notes`
+       as a reply to his message, `journal margin <stem>`) and a notes-only pass over an entry already annotated,
+       which MARGIN-NOTES rejected as a general second pass. *Recommend:* build it with live notes (the issue's
+       "serve spawns `journal margin <stem>`"), since both are one entry's notes on demand through the same step; a
+       web *Ask for notes* on the entry first, the chat command after. Until then `ask` is refused.
+    2. **Per practice and per entry.** The plan names both. *Recommend:* per practice next, as `margin.mode` and
+       `margin.stance` keys in the practice file over the install's (the web editor must carry them, or a save from
+       the Library drops them); per entry only if he finds he wants it, since a line per entry is a new write path
+       for his words in a new place.
+    3. **Persona and "about me" files for installs without Hermes** (issue #31's last open section). Not built:
+       under Hermes the profile is the persona source (taken), and no install without Hermes asks for them yet.
+       *Recommend:* a later package, engine-owned and additive, read by every request, never under Hermes.

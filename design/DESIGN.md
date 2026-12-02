@@ -215,7 +215,7 @@ All in `web/src/ui/` (TSX plus a CSS file each), exported from `web/src/ui/index
 | `IconButton` | 40 px (44 touch) face, `label` required, `pressed` toggle, `small` | icon-only controls | the label is its name and tooltip |
 | `Field`, `TextField`, `TextArea` | label, control, hint, error (filled mark + words); `voice="his"` for his words on a ruled line; `hideLabel` | every form field | ids wire `aria-describedby` and `aria-invalid` |
 | `Switch` | 52 × 32 track in a 44 px target, the lamp when on | something that acts at once | named by `label` or `labelledBy` |
-| `Segmented` | sunk track, paper thumb on the spring; text or `iconOnly`; `wide` on a phone | one of a few | radio group, arrows move, one tab stop |
+| `Segmented` | sunk track, paper thumb on the spring; text or `iconOnly`; `wide` on a phone; `disabled` dims the whole control | one of a few | radio group, arrows move, one tab stop (the first option when the value is none of them); `describedBy` for a row's hint |
 | `Stepper` | − value unit +, ends disable, value nudges | a number with a unit, a time (`format={clockTime}`, step 15) | value is a spinbutton |
 | `TypedStepper` | − [typed value] unit +; steps from what is typed, or from `base` while empty | a number the step is too small to reach (Settings' fields) | holds his text as typed, valid or not; the form says what is wrong |
 | `DefaultHint` | "the default", or "default 6 hours · Use default" | beside a setting's label | defaults are never placeholders |

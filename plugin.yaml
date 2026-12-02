@@ -157,6 +157,16 @@ config_schema:
       general agent: replies to prompts, /j notes, program answers, voice notes answering a prompt and the
       companion's journal_add_note are saved, with the conversation that follows them in the same thread;
       ordinary chat that answers no prompt is not written into any entry. /x is off the record in both.
+  margin:
+    type: dict
+    default: {mode: live, stance: ""}
+    description: >-
+      Her margin notes, the short notes to him beside a block of his written with her annotations. mode live
+      (the default): written when the annotation pass finds one worth it; off: no new ones, her annotations as
+      always, and her answers in an existing note's thread go on. (ask is planned and refused until it is built;
+      use live or off.) stance: one line of his on how she writes them ("just let me vent"), at most 200
+      characters, quoted as his in the annotation request and in her answers in a note's thread, only with mode
+      live; it never replaces the Hermes profile's persona.
   conversations:
     type: dict
     default: {enabled: true, quiet_minutes: 45, opt_out_prefix: /x, annotate_auto: false}

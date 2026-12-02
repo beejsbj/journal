@@ -138,8 +138,9 @@ def request(cfg: Config, body: str, stem: str, reply: str | None, log: list[str]
     read (an entry hand-edited out of shape), the request is the analysis alone, as before notes: a note is never
     worth her analysis."""
     from . import prompts
-    try:
-        keys = eligible(body, stem)
+    from .config import margin_mode
+    try:   # (``margin.mode`` off, or ask while asking is not built: no block is offered, so none is written)
+        keys = eligible(body, stem) if margin_mode(cfg) == "live" else {}
         return prompts.annotation_request(cfg, annotation_input(body, keys), reply,
                                           margin=margin_digest(body, cfg.names), notes=bool(keys)), keys
     except Exception as e:  # noqa: BLE001

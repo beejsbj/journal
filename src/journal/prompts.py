@@ -205,7 +205,19 @@ def _notes_ask(cfg: Config) -> str:
   `NOTE <key>: <your note>`, under {NOTE_LIMIT} characters. Quote {n.object} rarely, and then exactly, in straight
   double quotes. Don't make a point again that a note of yours below already made, least of all one {n.subject}
   dismissed. A block marked [block <key> · {NO_NEW_NOTE}] takes none.
-"""
+{_stance(cfg)}"""
+
+
+def _stance(cfg: Config) -> str:
+    """His own line on how she writes margin notes (``margin.stance``, MARGIN-STANCE), set apart and quoted as his:
+    a request about her notes, added after their rules. It never says who she is (under Hermes the profile stays
+    the persona source), and code still holds every rule (``margin_notes.choose``). "" when he has set none, so the
+    request is today's byte for byte."""
+    from .config import quoted_stance
+    line = quoted_stance(cfg)
+    if not line:
+        return ""
+    return f"- {line}\n  Let it set their stance and tone, as yourself; the rules above still hold.\n"
 
 
 def _margin_part(cfg: Config, margin: str) -> str:
