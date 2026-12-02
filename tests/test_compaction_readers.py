@@ -233,7 +233,7 @@ def raw(role, content, rid=1, display_kind=None):
 
 class TranscriptTest(catchup.Base):
     def test_a_legacy_summary_of_hers_is_a_frame(self):
-        for content in (LEGACY, parts(LEGACY), "[context summary]: lower case"):
+        for content in (LEGACY, parts(LEGACY), "  " + LEGACY):
             with self.subTest(content=content[:20]):
                 row = transcript.to_row(raw("assistant", content))
                 self.assertEqual(row.kind, "frame")

@@ -5649,8 +5649,8 @@ the decided case.
     `compaction`) but **keeps its kind**, as a restated copy does, so the privacy pass reads it as before. Making it a
     `system` row (as the current prefixes are) was rejected: the pass reads a `his` row's words for an opt-out on a
     later line and counts it as a new turn, so the change would move other rows' answers, some toward public. The
-    sweep (`sweep.message`) now passes over any `frame`, and the writer over any `compaction` row (6, below), so no
-    reader of his words takes it. No golden row has the prefix.
+    sweep (`sweep.message`) and the writer (6, below) now pass over any `compaction` row, so no reader of his words
+    takes it. No golden row has the prefix.
   - **5. The `reply` flag reads the decoded text, and no frame is her reply.** `to_row` tests the prefixes on the
     decoded text after leading space, and the failure notice on it too; and `reply` is false for every `frame`, so a
     reader trusting the flag alone cannot take a typed row or a summary. Golden row 77 (a typed row, `display_kind`
@@ -5671,7 +5671,9 @@ the decided case.
     instead of with his new message; a standalone summary or a carrier of his own message between his message and her
     reply was a platform row, and her reply was dropped ("reply to something not saved"). `conversations.classify`
     now returns no event for a `compaction` row (after the privacy check: an off-the-record one is still `excluded`,
-    which keeps her next reply out). The other frames of his (a task list, a notice) are unchanged.
+    which keeps her next reply out). The other frames of his (a task list, a notice) are unchanged. Golden rows 24
+    and 25 (a `[PRIOR CONTEXT` and a `[CONTEXT COMPACTION` row of his) now expect no event from `classify` (were a
+    `system` event), on purpose.
   - **8. The pass: a row that holds a private message again is private.** `privacy._carries_private`: a restated row
     tied by `message_uid` or Telegram id to a row of his the same pass found private, or any row whose `absorbed` uids
     name one, is private, and her turn after it takes it in (as after any private message of his). It is checked

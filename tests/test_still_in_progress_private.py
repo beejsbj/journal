@@ -158,7 +158,7 @@ class PassTest(Story):
         self.db.add(f"Done: about {SECRET}", at + timedelta(minutes=1), role="assistant")
         answers = self.pass_answers(catchup.T0)
         self.assertTrue(answers[f"Done: about {SECRET}"])
-        self.assertFalse(answers[HEADER + "\n" + PRIVATE])
+        self.assertTrue(answers[HEADER + "\n" + PRIVATE])  # (its original's answer: #113 point 8; was public)
 
 
 class PackTest(Story):

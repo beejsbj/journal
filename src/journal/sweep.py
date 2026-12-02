@@ -68,9 +68,9 @@ def message(row: Row) -> dict | None:
     compaction restated) or the platform's internal notification. Another notice is read by its words, as the hook
     would have seen them. A picture attached natively is a candidate with or without a caption (``images``: the files
     its row names)."""
-    if row.role != "user" or row.meta.get("internal") or row.meta.get("restated") or row.meta.get("frame"):
-        return None  # (a request a compaction restated is a copy of a row of its own, read there; a frame, such as
-        # an older Hermes' summary, is no message of his: #113)
+    if row.role != "user" or row.meta.get("internal") or row.meta.get("restated") or row.meta.get("compaction"):
+        return None  # (a request a compaction restated is a copy of a row of its own, read there; a compaction's
+        # summary or carrier, such as an older Hermes' summary, is no message of his: #113)
     pictures = list(row.meta.get("images") or ())
     if row.kind != "his" and not (row.kind == "empty" and pictures):
         return None
