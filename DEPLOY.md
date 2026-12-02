@@ -45,6 +45,18 @@ Nothing is written in a new shape and no state changes; the sessions database is
 **Rollback.** Move the plugin pin back and restart the gateway; nothing on disk changed. A reply already written or
 a catch-up already sent stays.
 
+## CHECKS-GAPS — two gaps in the CI checks closed (2026-12-01; no deploy needed)
+
+**What changes.** Issue #109. Development and CI only (docs/CHECKS.md): `tools/privacy/privacy-scan.mjs` reads each
+merge commit of a PR by its remerge diff, so a value typed into a conflict resolution and removed later fails the
+`privacy-scan` job; `tools/pr-gates/lib.mjs` flags a truth check becoming a presence check (`assertFalse(x)` to
+`assertIsNotNone(x)`, and its siblings) in `test-integrity`. The scanner's diff mode now needs git 2.36 or later when the range
+holds a merge (CI's runner has 2.56); on an older git it fails with exit 2, git's own error and the version. A range with
+no merge never asks for it, so the pre-push hook, which calls diff mode for each non-merge commit, works on any git. An
+octopus merge fails the scan (exit 2). Nothing under `src/` changes.
+
+**Side and restart.** None: no module the tick, the gateway, serve or MCP loads has changed. Rollback: none needed.
+
 ## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
 
 **What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;
