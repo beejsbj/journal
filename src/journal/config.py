@@ -1010,13 +1010,25 @@ def _joinable(c: str) -> bool:
     return unicodedata.category(c) == "So" or c in "\ufe0e\ufe0f" or "\U0001F3FB" <= c <= "\U0001F3FF"
 
 
+def _selector(c: str) -> bool:
+    """A variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF): invisible, choosing how the character before it
+    is drawn."""
+    return "\ufe00" <= c <= "\ufe0f" or "\U000E0100" <= c <= "\U000E01EF"
+
+
 def _hidden_characters(text: str) -> bool:
     """Whether ``text`` holds a control or format character (Unicode category ``C…``), other than those that join an
     emoji (#115): a zero-width joiner between two emoji parts (U+1F469 U+200D U+1F4BB, U+2764 U+FE0F U+200D U+1F525), and the tag characters of
     England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag), and no other run of tags. A joiner elsewhere, a zero-width space, a
-    direction override, a soft hyphen or a stray tag is hidden text, and refused."""
+    direction override, a soft hyphen or a stray tag is hidden text, and refused. So is a variation selector that does
+    not directly follow a character that is not one (#120): every real emoji or ideographic variant takes one, and a
+    run of them can spell a sentence, one byte each."""
     text = _EMOJI_TAG.sub("\U0001F3F4", text)
     for i, c in enumerate(text):
+        if _selector(c):
+            if i == 0 or _selector(text[i - 1]):
+                return True
+            continue
         if not unicodedata.category(c).startswith("C"):
             continue
         if c == _ZWJ and 0 < i < len(text) - 1 and _joinable(text[i - 1]) and unicodedata.category(text[i + 1]) == "So":

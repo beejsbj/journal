@@ -6141,3 +6141,11 @@ the decided case.
     margin notes are off", and a stance he wrote about notes riding along in a thread he can no longer get new notes
     in is the less expected of the two; if he wants it, it is one condition in `config.quoted_stance` (the thread
     note's caller passing "notes may be off") and a hint change.
+
+- **STANCE-SELECTORS (2026-12-03; issue #120, from the review of #119) — variation selectors hide no words.** A
+  variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF) is category `Mn`, not `C…`, so `stance_problem` let a run
+  of them through: each can carry a byte, so a stance drawn as one emoji could hold a sentence the model reads and he
+  doesn't. Now one passes only directly after a character that is not a selector (every real emoji or ideographic
+  variant uses one), and a run or a leading one is refused, which makes the refusal's "no control or invisible
+  characters" true for selectors. Other invisible marks of category `Mn` (a combining grapheme joiner) are not
+  covered; *recommend* leaving them until one is seen, since each alone carries no words.
