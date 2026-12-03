@@ -1012,8 +1012,9 @@ def _joinable(c: str) -> bool:
 
 _EMOJI_SELECTORS = "\ufe0e\ufe0f"   # text and emoji presentation: the only variation selectors his stance may hold
 # invisible characters outside the ``C…`` categories, each able to stand between selectors or carry a bit (#120): the
-# combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the Mongolian free variation selectors
-_INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u3164\uffa0")
+# combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the Mongolian free variation selectors,
+# the blank Braille pattern
+_INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3164\uffa0")
 _SPACES = " \u00a0"   # the space characters his stance may hold; the other ``Zs`` are blanks that can encode
 
 
@@ -1025,11 +1026,11 @@ def _selector(c: str) -> bool:
 
 def _presentable(text: str, i: int) -> bool:
     """Whether the character before ``text[i]`` (an emoji presentation selector) is one an emoji puts it after: a
-    symbol (``So``, ``Sm``), ‼ or ⁉, or a keycap's digit, ``#`` or ``*`` followed by the combining keycap."""
+    symbol (``So``, ``Sm``), ‼, ⁉, ℹ, 〰 or 〽, or a keycap's digit, ``#`` or ``*`` followed by the combining keycap."""
     if i == 0:
         return False
     before = text[i - 1]
-    if unicodedata.category(before) in ("So", "Sm") or before in "\u203c\u2049":
+    if unicodedata.category(before) in ("So", "Sm") or before in "\u203c\u2049\u2139\u3030\u303d":
         return True
     return before in "0123456789#*" and text[i + 1:i + 2] == "\u20e3"
 
@@ -1042,8 +1043,9 @@ def _hidden_characters(text: str) -> bool:
     characters of England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag). Refused too
     (#120): every variation selector except the text and emoji presentation selectors (U+FE0E, U+FE0F), and those
     except directly after a character an emoji puts one after (``_presentable``); the invisible characters outside
-    ``C…`` (``_INVISIBLE``); and any space but the ordinary and the no-break one. What is left is the choice of
-    U+FE0E, U+FE0F or none after each symbol: at most a bit or two per visible symbol (DECISIONS.md, STANCE-SELECTORS)."""
+    ``C…`` and the blank Braille pattern (``_INVISIBLE``); and any space but the ordinary and the no-break one, whose
+    runs ``margin_stance`` makes one space. What is left is the choice of U+FE0E, U+FE0F or none after each symbol, and
+    of a joiner or none between two emoji: a bit or two per visible symbol (DECISIONS.md, STANCE-SELECTORS)."""
     text = _EMOJI_TAG.sub("\U0001F3F4", text)
     for i, c in enumerate(text):
         if _selector(c):
@@ -1093,11 +1095,12 @@ def margin_stance(cfg: "Config") -> str:
     """His line on how she writes margin notes, in his words (``margin.stance``), stripped, or "" for none. It is his
     request about her notes, added to the annotation request beside its rules and to her answers in a note's thread;
     it never names who she is (under Hermes the profile stays the persona source). An unusable value
-    (``stance_problem``) is not used, and doctor says so."""
+    (``stance_problem``) is not used, and doctor says so. Every run of spaces is one ordinary space, so blanks carry
+    no words to a model (#120)."""
     value = cfg.margin.get("stance", "")
     if stance_problem(value) or stance_problem(value, opt_out_prefix(cfg)):
         return ""
-    return (value or "").strip()
+    return " ".join((value or "").split())
 
 
 def quoted_stance(cfg: "Config") -> str:
