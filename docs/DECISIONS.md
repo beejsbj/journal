@@ -6141,3 +6141,22 @@ the decided case.
     margin notes are off", and a stance he wrote about notes riding along in a thread he can no longer get new notes
     in is the less expected of the two; if he wants it, it is one condition in `config.quoted_stance` (the thread
     note's caller passing "notes may be off") and a hint change.
+
+- **STANCE-SELECTORS (2026-12-03; issue #120, from the reviews of #119 and of #121, three rounds) — invisible characters carry almost
+  no words.** A variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF) is category `Mn`, not `C…`, so
+  `stance_problem` let selectors through: each can carry a byte, so a stance drawn as one emoji could hold a sentence
+  the model reads and he doesn't. Refusing only a run was not enough (the review of #121 spaced the selectors with
+  other invisible characters, or put one after each letter). Now:
+  - only U+FE0E and U+FE0F pass, and only where an emoji puts one: after a symbol (`So`, `Sm`), ‼, ⁉, ℹ, 〰 or 〽, or a keycap's
+    digit, `#` or `*` before U+20E3. The other selectors are refused, ideographic variants (U+E0100 up) included:
+    he writes his stance to be read, and no install has needed one;
+  - the invisible characters outside `C…` are refused (`config._INVISIBLE`: the combining grapheme joiner, the Hangul
+    fillers, the Khmer inherent vowels, the Mongolian free variation selectors, the blank Braille pattern);
+  - each run of spaces, of any kind, reaches her as one ordinary space (`config.margin_stance`), so a pattern of
+    blanks carries nothing (the third round), and the off-the-record and `%% journal` checks read the line that way.
+    Every space character passes (French and CJK typing use them); the file and Settings keep what he typed.
+  - **Left open, stated:** the choice of U+FE0E, U+FE0F or none after each visible symbol, and of a joiner or none
+    between two emoji, still carries a bit or two per visible symbol, so a sentence would need dozens of visible symbols, which he would see. *Recommend:* leave it; the
+    line is his own, set by him, and a denylist of look-alike blanks has no end (U+1D159,
+    a musical null notehead some fonts draw blank, is one left in): what reaches the model is what
+    closes a channel, as the space runs show.
