@@ -41,7 +41,8 @@ changes, no migration, no change to a request or note with the defaults.
 
 **Rollback.** Move the plugin pin back, restart the gateway, and reinstall serve at the earlier sha. A scalar
 `margin: off` then leaves notes on again (with the warning), as before; a stance cleared from the web app stays
-cleared (`""` in the file, which older code reads as none).
+cleared (`""` in the file, which older code reads as none). A stance holding a joined emoji or a subdivision flag, set
+with this release, is refused by older code's doctor and not used (notes are written without it) until it is edited.
 
 ## PARAGRAPH-TIMES — the write room keeps the hour each paragraph was begun (2026-11-25, finished 2026-12-02; serve side and the PWA; **no gateway restart of its own**, but it rides on MARGIN-FORMAT's; no config or state change)
 

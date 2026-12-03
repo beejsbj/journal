@@ -997,7 +997,10 @@ def margin_mode(cfg: "Config") -> str:
     return "off" if mode == "ask" else mode or "live"
 
 
-_EMOJI_TAG = re.compile("\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F")   # a subdivision flag (England's)
+# the three subdivision flags Unicode recommends (England, Scotland, Wales): black flag, the tags of gbeng / gbsct /
+# gbwls, cancel tag. Only these: a longer run of tags is hidden text, readable by a model and not by him (#119 review)
+_EMOJI_TAG = re.compile("\U0001F3F4(?:" + "|".join("".join(chr(0xE0000 + ord(c)) for c in code)
+                                         for code in ("gbeng", "gbsct", "gbwls")) + ")\U000E007F")
 _ZWJ = "\u200d"
 
 
@@ -1009,8 +1012,8 @@ def _joinable(c: str) -> bool:
 
 def _hidden_characters(text: str) -> bool:
     """Whether ``text`` holds a control or format character (Unicode category ``C…``), other than those that join an
-    emoji (#115): a zero-width joiner between two emoji parts (U+1F469 U+200D U+1F4BB, U+2764 U+FE0F U+200D U+1F525), and the tag characters of a
-    subdivision flag after its black flag and up to its cancel tag. A joiner elsewhere, a zero-width space, a
+    emoji (#115): a zero-width joiner between two emoji parts (U+1F469 U+200D U+1F4BB, U+2764 U+FE0F U+200D U+1F525), and the tag characters of
+    England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag), and no other run of tags. A joiner elsewhere, a zero-width space, a
     direction override, a soft hyphen or a stray tag is hidden text, and refused."""
     text = _EMOJI_TAG.sub("\U0001F3F4", text)
     for i, c in enumerate(text):

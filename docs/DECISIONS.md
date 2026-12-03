@@ -6122,7 +6122,7 @@ the decided case.
     set those words: `quote it: journal config set margin.stance '"true"'`.
   - **Joined emoji are text.** `stance_problem` lets through a zero-width joiner between two emoji parts (a symbol,
     a variation selector or a skin tone before it, a symbol after it: `U+1F469 U+200D U+1F4BB`, `U+2764 U+FE0F U+200D U+1F525`, `U+1F3F3 U+FE0F U+200D U+1F308`) and the tag characters of
-    a subdivision flag (black flag, tags, cancel tag). Every other control or format character is still refused: a
+    England's, Scotland's or Wales' flag (black flag, the tags `gbeng` / `gbsct` / `gbwls`, cancel tag; no other run of tags, which would be text a model reads and he doesn't). Every other control or format character is still refused: a
     joiner anywhere else, a zero-width space, a direction override, a soft hyphen, a stray tag. The refusal now says
     "no control or invisible characters".
   - **This install's own off-the-record command is refused where the stance is set.** `settings.apply` checks the
