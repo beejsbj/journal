@@ -6101,3 +6101,43 @@ the decided case.
   5. **Not built:** a `--base FILE` (compare the live file against base + overlay exactly as a rebuild merges them),
      which would remove the partial-overlay rows; recommend only if those rows prove noisy. The deployment-side
      reconcile of #112 is private and not the engine's.
+
+- **MARGIN-STANCE-POLISH (2026-12-01; issue #115) — the small things the reviews of #111 left, fixed; one question
+  left for the owner.** Each changes behaviour only for a hand-edited value, a refusal's words or a web control; the
+  defaults stay byte for byte (the golden request and the thread note's hash are unchanged).
+  - **Read leniently at load, written strictly from a face.** A mode written as `"Off"`, `" OFF "` or `"Ask"` is
+    stored as the word it means (`off`, `ask`) when the config loads, as #111 did for a YAML boolean, so `config get`
+    and Settings show it and the row has *Off* chosen. A `margin` written as a scalar where an object belongs
+    (`margin: off`, in YAML an unquoted `off` read as false, `margin: false`, `"live"`) is read as `margin.mode`; it
+    used to leave the notes on with a warning. Anything else there (a number, a list, an unknown word) is still no
+    margin setting: live, with the warning. A face writing `margin.stance` over a scalar `margin: off` merges into
+    `{"mode": "off"}` (`config.patch_values`), so the off is kept, as `today: false` is. The web PATCH and `journal
+    config set` still take only `live` and `off` exactly.
+  - **One doctor row for `ask`.** The load warning and doctor's problem row are now one sentence
+    (`config.MARGIN_ASK_ROW`), and doctor never shows a load warning a problem row already says.
+  - **His quotes pair as he wrote them.** A straight `"` opens where it starts a word (at the start, or after a
+    space, a dash or an opening bracket, and before a non-space) and closes everywhere else (`config._curly`): `say
+    "enough", then stop` reads `say “enough”, then stop`. None is left straight, so the safety of #111 holds.
+  - **A refusal that says how.** `journal config set margin.stance true` (or `42`, `null`) is refused with how to
+    set those words: `quote it: journal config set margin.stance '"true"'`.
+  - **Joined emoji are text.** `stance_problem` lets through a zero-width joiner between two emoji parts (a symbol,
+    a variation selector or a skin tone before it, a symbol after it: `U+1F469 U+200D U+1F4BB`, `U+2764 U+FE0F U+200D U+1F525`, `U+1F3F3 U+FE0F U+200D U+1F308`) and the tag characters of
+    England's, Scotland's or Wales' flag (black flag, the tags `gbeng` / `gbsct` / `gbwls`, cancel tag; no other run of tags, which would be text a model reads and he doesn't). Every other control or format character is still refused: a
+    joiner anywhere else, a zero-width space, a direction override, a soft hyphen, a stray tag. The refusal now says
+    "no control or invisible characters".
+  - **This install's own off-the-record command is refused where the stance is set.** `settings.apply` checks the
+    stance against `conversations.opt_out_prefix` too (the allow-list knows only `/x`), so a line starting with it is
+    refused with the reason instead of saved and then never used.
+  - **Clearing the stance from the web app** (supersedes MARGIN-STANCE's *Known limit*). A settings field may be
+    `clearable` (`web/src/settingsModel.ts`): its emptied box sends `""` and the hint says "Empty: cleared when you
+    save". Only the stance is: it has no default to go back to, and every other text setting keeps "an empty box is
+    leave it". No new component: the existing hint line carries it. The save bar no longer counts an unedited field
+    as a change (it read an untouched clearable field as an emptied one).
+  - **The hint says what is built.** With `margin.mode: off` the stance is not used, in the annotation request or in
+    a note's thread (MARGIN-STANCE). The Settings hint now says "While her notes are on, she reads it with every note
+    and when she answers you in one", and the skill says the engine hands it over while notes are `live`.
+  - **Open, for the owner:** should her answers in a note's thread follow the stance while notes are `off`? As
+    built, no: `off` turns the stance off everywhere, and the hint says so. *Recommend:* keep it. `off` reads as "her
+    margin notes are off", and a stance he wrote about notes riding along in a thread he can no longer get new notes
+    in is the less expected of the two; if he wants it, it is one condition in `config.quoted_stance` (the thread
+    note's caller passing "notes may be off") and a hint change.

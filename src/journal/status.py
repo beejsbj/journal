@@ -403,10 +403,12 @@ def doctor(cfg: Config, deep: bool = False, token: bool = True, web: bool = Fals
     resolved (the web's ``/doctor``); ``web``: no row read from the chat side (the hook's records)."""
     rows: list[tuple[str, str, str]] = [("config", "ok", "loaded" + (f" from {cfg.config_file}" if cfg.config_file else
                                                                       " (no config file)"))]
-    for p in jconfig.problems(cfg):
+    said = jconfig.problems(cfg)
+    for p in said:
         rows.append(("config", "fail" if "chat_id" in p else "warn", p))
     for w in cfg.warnings:
-        rows.append(("config", "warn", w))
+        if w not in said:   # one fact, one row: a load warning a problem already says (margin.mode ask; #115)
+            rows.append(("config", "warn", w))
     if cfg.root.is_dir():
         ok = os.access(cfg.root, os.W_OK | os.X_OK)
         rows.append(("journal root", "ok" if ok else "fail", f"{cfg.root}" + ("" if ok else " is not writable")))
