@@ -193,6 +193,14 @@ const rank = ({ negated, matcher }) => negated ? 1 : EXACT.has(matcher) ? 3 : PA
 // A negation only compares against the same matcher (toBe(1) -> not.toBe(2)); swapping
 // toHaveBeenCalledWith(x) for not.toHaveBeenCalled() is a different claim, not a weaker one.
 const comparable = (before, after) => before.negated === after.negated || before.matcher === after.matcher
+// "Is truthy" or "is falsy" pins the value's truth; "is not None" (or null, or undefined) only says it is there. One
+// becoming the other passes every value the old check rejected but a missing one (#109), whatever the matcher ranks say.
+const TRUTH = new Set(['toBeTruthy', 'toBeFalsy'])
+const MISSING = new Set(['None', 'null', 'undefined'])
+const truthCheck = a => !a.negated && TRUTH.has(a.matcher)
+const presenceCheck = a => a.negated
+  ? ['toBeNull', 'toBeUndefined'].includes(a.matcher) || (['toBe', 'toEqual'].includes(a.matcher) && MISSING.has(a.args[0]))
+  : a.matcher === 'toBeDefined'
 const LOOSE_ARG = /\bexpect\.(?:any|anything|objectContaining|stringContaining|arrayContaining|stringMatching)\s*\(|\bmock\.ANY\b|^ANY\b/
 
 /** Split arguments at top-level commas. */
@@ -271,6 +279,11 @@ function parsePyAssertion(line) {
   const bare = text.match(/^assert\s+(.+)$/)
   if (!bare) return null
   const expression = splitArgs(bare[1])[0]
+  // The bare forms of assertIsNotNone, assertIsNone and assertFalse, so they pair with those and with each other.
+  const none = expression.match(/^(.+?)\s+is\s+(not\s+)?None$/)
+  if (none) return { subject: squash(none[1]), negated: false, matcher: none[2] ? 'toBeDefined' : 'toBeNull', args: [] }
+  const not = expression.match(/^not\s+(.+)$/)
+  if (not) return { subject: squash(not[1]), negated: false, matcher: 'toBeFalsy', args: [] }
   const equal = expression.match(/^(.+?)\s*==\s*(.+)$/)
   if (equal) return { subject: squash(equal[1]), alt: squash(equal[2]), negated: false, matcher: 'toEqual', args: [equal[2]] }
   const member = expression.match(/^(.+?)\s+in\s+(.+)$/)
@@ -324,8 +337,8 @@ function mockLoosened(before, after) {
   return drops || less ? `assert_${before.name} became assert_${after.name}` : null
 }
 
-/** assertNotEqual(a, b) -> assertTrue(a): "differs from b" becomes "is anything truthy". */
-const pyWeakening = (before, after) => before.negated && !after.negated && ['toBeTruthy', 'toBeDefined'].includes(after.matcher)
+/** assertNotEqual(a, b) -> assertTrue(a): "differs from b" becomes "is anything truthy". Not when b is None: that was a presence check. */
+const pyWeakening = (before, after) => before.negated && !presenceCheck(before) && !after.negated && ['toBeTruthy', 'toBeDefined'].includes(after.matcher)
   ? `${label(before)} became ${label(after)}`
   : weakening(before, after)
 
@@ -359,6 +372,7 @@ function onlyAddsKeys(before, after) {
 /** Why `after` asserts less than `before` on the same subject, or null. */
 function weakening(before, after) {
   if (comparable(before, after) && rank(after) < rank(before)) return `${label(before)} became ${label(after)}`
+  if (truthCheck(before) && presenceCheck(after)) return `${label(before)} became ${label(after)} (only a missing value fails now)`
   if (!before.negated && !after.negated && after.args.length <= before.args.length && !onlyAddsKeys(before.args, after.args) &&
       LOOSE_ARG.test(after.args.join(',')) && !LOOSE_ARG.test(before.args.join(','))) {
     return `${label(before)} now matches loosely (${after.args.join(', ').slice(0, 60)})`

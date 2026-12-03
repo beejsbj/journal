@@ -43,6 +43,117 @@ changes, no migration, no change to a request or note with the defaults.
 `margin: off` then leaves notes on again (with the warning), as before; a stance cleared from the web app stays
 cleared (`""` in the file, which older code reads as none).
 
+## PARAGRAPH-TIMES — the write room keeps the hour each paragraph was begun (2026-11-25, finished 2026-12-02; serve side and the PWA; **no gateway restart of its own**, but it rides on MARGIN-FORMAT's; no config or state change)
+
+**What changes.** The web app notes when each paragraph (each line that is not blank) of his words was begun while he
+writes, in the write room and the entry's own box, and a save sends those times. The server checks them
+(`actions.paragraph_times`: one per paragraph, none after the block's time, none before the start of the block's
+journal day) and the block keeps them on one hidden line under its heading, after the block's own key
+(`%% journal block:<id> %%`, MARGIN-FORMAT), written in the same write (`%% journal times:08:32 08:42 %%`); anything
+that does not hold is dropped and the words are saved with the block's one time, as before. The entry shows the first
+paragraph's hour beside the block and each later one beside its paragraph where the hour changes; the room does the
+same while he writes. Chat words, recordings, pictures, program answers, the CLI and MCP keep one time per block. A
+format change: DECISIONS.md, PARAGRAPH-TIMES; README *Entry file*.
+
+**Order.** Deploy after MARGIN-FORMAT (above), or together with it in its window: it builds on that release's block
+writer and readers. Deployed alone after it, it needs no gateway restart.
+
+**Side and restart.** Serve side: `serve/writes.py`, `serve/blocks.py`, `document.py` and the committed web build
+(`uv tool install --force` at the merge sha, then `systemctl --user restart journal-serve`). The engine modules it
+writes through change too (`entries.py`, `capture.py`, `actions.py`); the gateway imports `entries` and `capture`, but
+no gateway path passes times, and a block written without them is byte for byte what MARGIN-FORMAT writes, so the
+gateway needs no restart for this change (its next one picks it up), and the MARGIN-FORMAT code it has loaded reads a
+times line as one of the engine's lines under a heading (`entries.head_lines_end`: left out of his words everywhere).
+The tick and `journal write` are fresh processes and pass no times.
+
+**The PWA.** An installed app offers "Update available"; Reload takes the new build. Until then the old build sends
+no times and shows each block's one time; nothing breaks.
+
+**First checks.** `journal doctor` as usual. In the web app, write a note of two paragraphs a minute or more apart and
+save: the entry shows an hour beside each paragraph whose hour differs, and the file has, straight under the block's
+heading, the `%% journal block:b… %%` line and then the `%% journal times:… %%` line, his words below them as typed
+(check the two engine lines with `grep -n '%% journal'` on a copy, not by printing the entry). Edit one word of that
+block in the web app: it saves, both lines stay, and the hours stay. Delete it: both lines go with it.
+
+**Rollback.** Reinstall serve (and the CLI) at the previous sha and restart serve; nothing in state to undo. Entries
+written meanwhile keep their times lines. MARGIN-FORMAT's code reads them as engine lines under the heading (never his
+words, never shown) and its web app's Edit and Delete work on those blocks (the edit starts after the key and times
+lines; Delete takes both). Code from before MARGIN-FORMAT refuses those blocks' Edit and Delete in the web app ("a
+line of the engine's own"; change them in the notes app, where the times line can also be deleted by hand without
+harm).
+
+## CONFIG-DRIFT — `journal config diff --overlay FILE`: where the live config and an overlay disagree (2026-12-01; CLI only; no restart; no config change)
+
+**What changes.** Issue #112. A deployment that builds its live config file from a private overlay (the shape is
+`deploy/example-overlay.json`) and then changes the live file (by hand, `journal config set`, the web app's Settings)
+drifts from the overlay silently; a later rebuild would quietly undo the change (in the case found, turn
+`telegram.annotation_replies` back on). New: `journal config diff --overlay FILE` (also `hermes journal config diff
+…`) reads the live config file and the overlay, each over the defaults, and lists where they disagree, behaviour
+switches first (`telegram.annotation_replies`, `channel.platform`, `capture.mode`, `ops.repo`, `margin.mode`, …). It
+writes neither file and hides a secret's value (a key naming a token, key, password and the like, or a value that looks
+like a credential: a bearer header, an auth flag's argument, a URL with a password) behind "differs"; a name or shape it
+does not know prints. Exit 0 no drift a rebuild would cause (settings only the live file sets, other than switches, are
+listed but pass); 1 a setting the overlay sets differs, or a switch is set only in the live file; 2 a file
+that cannot be read. README *Configure* now says the live file is the source of truth and to change both, or
+rebuild, when a switch changes. DECISIONS.md, CONFIG-DRIFT.
+
+**Side and restart.** CLI only: `cli.py` (the `diff` action) and a new `configdiff.py`, imported only when the
+action runs. The import probe (CLAUDE.md *Gotchas*) shows neither module loaded by `import journal.hermes`, and nothing
+the gateway or the tick runs calls them: **no gateway restart**, nothing in the tick changes. The CLI has it once the
+`uv tool` install is at the merge sha; `hermes journal config diff` once the plugin pin moves. No state, no
+migration, no web build.
+
+**First checks.**
+- Checksum the live config file and the overlay, run `journal config diff --overlay <overlay>`, checksum again:
+  unchanged. Read the rows: every *Differ* row is a setting a rebuild from the overlay would change; reconcile each
+  in the overlay (or the live file) on purpose, then run it again for exit 0, or exit 0 apart from rows *Set only in
+  the live config* that the overlay's base carries.
+- `--json` prints no value for a row with `"secret": true`.
+
+**Rollback.** Nothing is written, so nothing to undo: reinstall the previous sha (`uv tool install --force` at it, and
+the plugin pin) if the command itself is unwanted.
+
+## COMPACTION-READERS — what compaction still confused in the chat readers (2026-12-01; tick and hook side; **gateway restart required**; no config or state change)
+
+**What changes.** Issue #113, points 1, 2, 3, 5, 6, 7 and 8. The outage catch-up no longer counts a compaction summary
+(or any frame) of hers as her answer, and reads a request of his whose only live row is a compaction carrier or a
+restated copy from its archived original (tied by `message_uid`, Telegram id, or `absorbed_message_uids`), once, and
+only when neither row is off the record; a reply of hers a compaction archived (`compacted = 1`, not a rewind) still
+answers the messages of his said before it. The transcript reads Hermes' legacy `[CONTEXT SUMMARY]` prefix as a frame,
+and her `reply` flag on the decoded text, false for every frame. The conversation writer takes no event from a
+compaction summary or carrier of his (her next reply stays with his message). The privacy pass answers a restated copy
+(or a carrier that absorbed one) private when its original is private, and her turn after it with it: more private,
+nothing made public. DECISIONS.md, COMPACTION-READERS.
+
+**Side and restart.** Tick side: `recovery.py`, `conversations.py`, `sweep.py`, `hermes/transcript.py`. Hook side:
+`privacy.py` and `ports.py` (`Row.links`, now shared by the pass and the catch-up), loaded by the gateway at import (the
+guard and the hook's end state ask the pass), and the transcript, which it loads lazily for the pass: **`hermes gateway
+restart`** in a window, so the gateway's pass gives the same answers as the tick's. Until the restart the gateway
+answers a restated copy as before (public when its window had closed), which is what it does today; the tick's pass (and
+so every reader the tick runs) is the new one from the next tick. Serve and MCP do not read the chat and do not change.
+Nothing is written in a new shape and no state changes; the sessions database is read as before, plus the
+`absorbed_message_uids` and `compacted` columns where they exist.
+
+**First checks.**
+- `journal doctor`: no new failure; the next tick's `last-tick.json` shows no error in the `recover`, `conversations`,
+  `sweep` or `annotate` steps.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back and restart the gateway; nothing on disk changed. A reply already written or
+a catch-up already sent stays.
+
+## CHECKS-GAPS — two gaps in the CI checks closed (2026-12-01; no deploy needed)
+
+**What changes.** Issue #109. Development and CI only (docs/CHECKS.md): `tools/privacy/privacy-scan.mjs` reads each
+merge commit of a PR by its remerge diff, so a value typed into a conflict resolution and removed later fails the
+`privacy-scan` job; `tools/pr-gates/lib.mjs` flags a truth check becoming a presence check (`assertFalse(x)` to
+`assertIsNotNone(x)`, and its siblings) in `test-integrity`. The scanner's diff mode now needs git 2.36 or later when the range
+holds a merge (CI's runner has 2.56); on an older git it fails with exit 2, git's own error and the version. A range with
+no merge never asks for it, so the pre-push hook, which calls diff mode for each non-merge commit, works on any git. An
+octopus merge fails the scan (exit 2). Nothing under `src/` changes.
+
+**Side and restart.** None: no module the tick, the gateway, serve or MCP loads has changed. Rollback: none needed.
+
 ## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
 
 **What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;

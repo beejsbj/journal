@@ -360,3 +360,88 @@ test('diff mode: a file turned into a symlink is scanned', () => {
     assert.equal(run({ mode: 'tree', cwd: r.dir, env, ...quiet() }), 1)   // the target does not exist here
   } finally { r.cleanup() }
 })
+
+// Issue #109: `git log -p` shows no patch for a merge, so a value typed into a conflict resolution and removed by a later
+// commit was in no patch and not in the net diff. It is still in the branch's history.
+test('diff mode: a value typed into a merge\'s conflict resolution and removed later is found', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
+  const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+  const commit = (file, text, message) => { writeFileSync(join(r.dir, file), text); r.git('add', '-A'); r.git('commit', '-qm', message) }
+  try {
+    r.git('checkout', '-q', '-b', 'resolved', 'main')
+    commit('README.md', 'branch side\n', 'branch edits the line')
+    r.git('checkout', '-q', 'main')
+    commit('README.md', 'base side\n', 'base edits the same line')
+    r.git('checkout', '-q', 'resolved')
+    assert.throws(() => r.git('merge', '-q', 'main'))                     // a real conflict
+    commit('README.md', `both sides, ask ${MAIL}\n`, 'merge main, resolved by hand')
+    commit('README.md', 'both sides\n', 'tidy the resolution')
+    const out = quiet()
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'resolved', env, log: out.log }), 1)
+    assert.match(out.lines.join('\n'), /README\.md:1 {2}email/)
+    assert.ok(!out.lines.join('\n').includes('practice.person'), 'the log must not repeat the email')
+    // Merging the base adds nothing of the merge's own when it resolves cleanly or keeps a side, so what the base already
+    // published is not blamed on the branch (a first-parent diff of the merge would blame it).
+    r.git('checkout', '-q', 'main')
+    commit('README.md', `base side, see ${MAC}\n`, 'the base publishes a path')
+    commit('other.md', `also ${MAC}\n`, 'and another, in a file the branch never touches')
+    r.git('checkout', '-q', '-b', 'kept', 'resolved~2')
+    assert.throws(() => r.git('merge', '-q', 'main'))
+    commit('README.md', `base side, see ${MAC}\n`, 'merge main, keeping the base side')
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'kept', env, ...quiet() }), 0)
+  } finally { r.cleanup() }
+})
+
+test('diff mode fails closed, with a reason, on a git too old to show a merge\'s remerge diff', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
+  const bin = join(r.dir, '.old-git')
+  const path = process.env.PATH
+  const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+  const commit = (file, text, message) => { writeFileSync(join(r.dir, file), text); r.git('add', '-A'); r.git('commit', '-qm', message) }
+  try {
+    r.git('checkout', '-q', '-b', 'plain', 'main')
+    commit('notes.md', 'two\n', 'no merge here')
+    r.git('checkout', '-q', '-b', 'merged', 'main')
+    commit('other.md', 'three\n', 'a side commit')
+    r.git('merge', '-q', '--no-ff', '-m', 'merge plain', 'plain')
+    const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+    mkdirSync(bin)
+    writeFileSync(join(bin, 'git'), `#!/bin/sh\nfor a in "$@"; do [ "$a" = --diff-merges=remerge ] && { echo "fatal: unrecognized argument: $a" >&2; exit 129; }; done\nexec ${real} "$@"\n`, { mode: 0o755 })
+    process.env.PATH = `${bin}:${path}`
+    // a range with no merge never asks for remerge, so an older git scans it as before
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'plain', env, ...quiet() }), 0)
+    // a range with a merge needs it, and fails closed, naming git's own error and the version
+    const out = quiet()
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'merged', env, log: out.log }), 2)
+    assert.match(out.lines.join('\n'), /unrecognized argument/)
+    assert.match(out.lines.join('\n'), /git 2\.36 or later/)
+  } finally { process.env.PATH = path; r.cleanup() }
+})
+
+test('diff mode fails closed, with git\'s error, on a range it cannot resolve', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
+  try {
+    const out = quiet()
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'deadbeef', env: { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }, log: out.log }), 2)
+    assert.match(out.lines.join('\n'), /git rev-list failed/)
+  } finally { r.cleanup() }
+})
+
+test('diff mode fails closed on an octopus merge, whose own lines git does not show', () => {
+  const r = repo({ LICENSE: LICENCE_TEXT, 'README.md': 'one\n' })
+  const env = { PRIVACY_PATTERNS_FILE: join(r.dir, 'none') }
+  const commit = (file, text, message) => { writeFileSync(join(r.dir, file), text); r.git('add', '-A'); r.git('commit', '-qm', message) }
+  try {
+    for (const b of ['a', 'b']) { r.git('checkout', '-q', '-b', b, 'main'); commit(`${b}.md`, `${b}\n`, b) }
+    r.git('checkout', '-q', '-b', 'octo', 'main')
+    commit('c.md', 'c\n', 'c')
+    r.git('merge', '-q', '--no-commit', 'a', 'b')
+    writeFileSync(join(r.dir, 'c.md'), `c, ask ${MAIL}\n`)
+    r.git('add', '-A'); r.git('commit', '-qm', 'octopus, with a value typed in')
+    commit('c.md', 'c\n', 'remove it')
+    const out = quiet()
+    assert.equal(run({ mode: 'diff', cwd: r.dir, base: 'main', head: 'octo', env, log: out.log }), 2)
+    assert.match(out.lines.join('\n'), /octopus merge/)
+    assert.ok(!out.lines.join('\n').includes('practice.person'), 'the log must not repeat the email')
+  } finally { r.cleanup() }
+})

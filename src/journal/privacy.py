@@ -149,6 +149,18 @@ def row_marked(cfg: Config, row: Row, off_ids: set[str]) -> bool:
     return bool(mid) and str(mid) in off_ids
 
 
+def _carries_private(row: Row, originals: dict, private: dict) -> bool:
+    """Whether ``row`` holds again a message of his that this pass found private: a request Hermes restated after a
+    compaction (``Row.meta["restated"]``: a copy of the in-flight message, its ``message_uid`` and Telegram id kept), or
+    a row that took another message in (``Row.meta["absorbed"]``: a restatement merged onto a compaction carrier), tied
+    by those to a row of his read earlier in this pass (``originals``, by ``Row.links``). Such a row is private too, and
+    her turn after it takes it in, as after any private message of his. A row tied to no row read here is answered by
+    its own words and time, as before (#113, point 8)."""
+    keys = list(row.links()) if row.meta.get("restated") else []
+    keys += [("uid", str(u)) for u in row.meta.get("absorbed") or ()]
+    return any(originals.get(k) in private for k in keys)
+
+
 def _captionless(cfg: Config, row: Row, off_ids: set[str]) -> bool:
     """A picture with no words of his, by what its row holds (#10): a picture's row (Hermes' picture notes in text
     image mode, ``Row.meta["after_pictures"]``; the picture lines of native image mode, ``Row.meta["images"]``) whose
@@ -239,6 +251,7 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
     pending = sorted([*hook_starts, *_busy_starts(cfg, rows)])
     seen = None  # the latest time handled: a queued row can carry an older one
     late = _late(rows)  # the own times of his queued rows, stored after rows with later times
+    originals: dict = {}  # his rows by ``Row.links`` (the first under each, a restated copy never): ``_carries_private``
 
     def close(end: datetime) -> None:
         v.windows.append((v.window["since"], end))
@@ -308,6 +321,10 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
         rid, t = row.id, row.at
         while pending and pending[0] <= t:
             start(pending.pop(0))
+        if row.role == "user" and not row.copy and not row.meta.get("restated"):
+            for key in row.links():
+                originals.setdefault(key, rid)
+        again = row.role == "user" and _carries_private(row, originals, v.private)
         if row.copy:
             v.copies[rid] = row.copy
             if row.copy in v.private:
@@ -338,7 +355,7 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
             continue  # notifications, process completions: not his words, no activity of his
         said = _said(row)
         if row.kind in ("mirror", "empty", "system", "boundary") and said is None:
-            if row.kind in ("empty", "system") and (inside(t) or row_marked(cfg, row, off_ids)):
+            if row.kind in ("empty", "system") and (inside(t) or row_marked(cfg, row, off_ids) or again):
                 # a captionless photo (Hermes' image placeholder, or an empty row in native image mode) inside a
                 # window: no words to mark, but the picture, its stash and the vision note are his private
                 # message, and it keeps the window going as any message of his does: else her reply to it, or his next
@@ -364,7 +381,7 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
         else:
             # in a window by its own time: a queued message he sent before the /x stays public, and one he sent
             # inside a window that had already closed when it was stored is private
-            hidden = row_marked(cfg, row, off_ids) or (inside(t) and not explicit)
+            hidden = row_marked(cfg, row, off_ids) or (inside(t) and not explicit) or again
         if v.window:
             v.window["last"] = max(v.window["last"], now_t)
         next_message()
