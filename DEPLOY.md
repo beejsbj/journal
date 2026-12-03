@@ -16,6 +16,33 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## MARGIN-STANCE-POLISH — #111's review leftovers (2026-12-01; tick, hook and serve side; **gateway restart required**; no new keys or state; web build)
+
+**What changes.** Issue #115. A hand-edited `margin.mode` (`"Off"`, `" OFF "`) is stored as the word it means at
+load, and a scalar `margin: off` / `margin: false` (no `mode`) is read as `margin.mode` (it used to leave notes on with
+a warning); a face writing `margin.stance` over such a scalar keeps it off. `ask` in a file gives one doctor row, not
+two. Straight quotes in his stance pair as written. `journal config set margin.stance true` says to quote it. Joined
+emoji pass the stance check; other invisible characters still don't. A stance starting with the install's own
+off-the-record command is refused where it is set. The web app can clear the stance (an emptied box, "Empty: cleared
+when you save"), and its hint says the stance is read only while notes are on. DECISIONS.md, MARGIN-STANCE-POLISH.
+
+**Side and restart.** `config.py` (loaded by the gateway at import), `settings.py`, `status.py` and the skill's
+margin line: **`hermes gateway restart`** in a window. Serve side: the committed web build (`uv tool install --force`
+at the merge sha, `systemctl --user restart journal-serve`). The tick runs the new code from its next run. No state
+changes, no migration, no change to a request or note with the defaults.
+
+**First checks.**
+- `journal doctor`: no new row with neither key set. A config file holding `margin: {"mode": "ask"}` gives exactly one
+  row saying ask isn't built.
+- `journal config get margin.mode` prints `off` for a layer holding `"Off"` or a scalar `margin: off`.
+- The web app's Settings, Prompts: *How she writes them* says "While her notes are on"; with a stance set, the save
+  bar says "No changes" on load.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back, restart the gateway, and reinstall serve at the earlier sha. A scalar
+`margin: off` then leaves notes on again (with the warning), as before; a stance cleared from the web app stays
+cleared (`""` in the file, which older code reads as none).
+
 ## MARGIN-STANCE — how often she writes margin notes and how, in his words (2026-11-30; tick, hook and serve side; **gateway restart required**; new config keys, both optional; web build)
 
 **What changes.** Issue #31, its fifth step. Two optional settings: `margin.mode` (`live`, the default, as before;
