@@ -6142,10 +6142,17 @@ the decided case.
     in is the less expected of the two; if he wants it, it is one condition in `config.quoted_stance` (the thread
     note's caller passing "notes may be off") and a hint change.
 
-- **STANCE-SELECTORS (2026-12-03; issue #120, from the review of #119) — variation selectors hide no words.** A
-  variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF) is category `Mn`, not `C…`, so `stance_problem` let a run
-  of them through: each can carry a byte, so a stance drawn as one emoji could hold a sentence the model reads and he
-  doesn't. Now one passes only directly after a character that is not a selector (every real emoji or ideographic
-  variant uses one), and a run or a leading one is refused, which makes the refusal's "no control or invisible
-  characters" true for selectors. Other invisible marks of category `Mn` (a combining grapheme joiner) are not
-  covered; *recommend* leaving them until one is seen, since each alone carries no words.
+- **STANCE-SELECTORS (2026-12-03; issue #120, from the reviews of #119 and #121) — invisible characters carry almost
+  no words.** A variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF) is category `Mn`, not `C…`, so
+  `stance_problem` let selectors through: each can carry a byte, so a stance drawn as one emoji could hold a sentence
+  the model reads and he doesn't. Refusing only a run was not enough (the review of #121 spaced the selectors with
+  other invisible characters, or put one after each letter). Now:
+  - only U+FE0E and U+FE0F pass, and only where an emoji puts one: after a symbol (`So`, `Sm`), ‼ or ⁉, or a keycap's
+    digit, `#` or `*` before U+20E3. The other selectors are refused, ideographic variants (U+E0100 up) included:
+    he writes his stance to be read, and no install has needed one;
+  - the invisible characters outside `C…` are refused (`config._INVISIBLE`: the combining grapheme joiner, the Hangul
+    fillers, the Khmer inherent vowels, the Mongolian free variation selectors), and every space but the ordinary and
+    the no-break one.
+  - **Left open, stated:** the choice of U+FE0E, U+FE0F or none after each visible symbol still carries a bit or two
+    per symbol, so a sentence would need dozens of visible symbols, which he would see. *Recommend:* leave it; the
+    line is his own, set by him.

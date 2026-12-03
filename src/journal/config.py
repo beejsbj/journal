@@ -1010,25 +1010,48 @@ def _joinable(c: str) -> bool:
     return unicodedata.category(c) == "So" or c in "\ufe0e\ufe0f" or "\U0001F3FB" <= c <= "\U0001F3FF"
 
 
+_EMOJI_SELECTORS = "\ufe0e\ufe0f"   # text and emoji presentation: the only variation selectors his stance may hold
+# invisible characters outside the ``C…`` categories, each able to stand between selectors or carry a bit (#120): the
+# combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the Mongolian free variation selectors
+_INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u3164\uffa0")
+_SPACES = " \u00a0"   # the space characters his stance may hold; the other ``Zs`` are blanks that can encode
+
+
 def _selector(c: str) -> bool:
     """A variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF): invisible, choosing how the character before it
     is drawn."""
     return "\ufe00" <= c <= "\ufe0f" or "\U000E0100" <= c <= "\U000E01EF"
 
 
+def _presentable(text: str, i: int) -> bool:
+    """Whether the character before ``text[i]`` (an emoji presentation selector) is one an emoji puts it after: a
+    symbol (``So``, ``Sm``), ‼ or ⁉, or a keycap's digit, ``#`` or ``*`` followed by the combining keycap."""
+    if i == 0:
+        return False
+    before = text[i - 1]
+    if unicodedata.category(before) in ("So", "Sm") or before in "\u203c\u2049":
+        return True
+    return before in "0123456789#*" and text[i + 1:i + 2] == "\u20e3"
+
+
 def _hidden_characters(text: str) -> bool:
-    """Whether ``text`` holds a control or format character (Unicode category ``C…``), other than those that join an
-    emoji (#115): a zero-width joiner between two emoji parts (U+1F469 U+200D U+1F4BB, U+2764 U+FE0F U+200D U+1F525), and the tag characters of
-    England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag), and no other run of tags. A joiner elsewhere, a zero-width space, a
-    direction override, a soft hyphen or a stray tag is hidden text, and refused. So is a variation selector that does
-    not directly follow a character that is not one (#120): every real emoji or ideographic variant takes one, and a
-    run of them can spell a sentence, one byte each."""
+    """Whether ``text`` holds a character that is not drawn and so could carry words a model reads and he doesn't.
+
+    Refused: a control or format character (Unicode category ``C…``), other than those that join an emoji (#115): a
+    zero-width joiner between two emoji parts (U+1F469 U+200D U+1F4BB, U+2764 U+FE0F U+200D U+1F525), and the tag
+    characters of England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag). Refused too
+    (#120): every variation selector except the text and emoji presentation selectors (U+FE0E, U+FE0F), and those
+    except directly after a character an emoji puts one after (``_presentable``); the invisible characters outside
+    ``C…`` (``_INVISIBLE``); and any space but the ordinary and the no-break one. What is left is the choice of
+    U+FE0E, U+FE0F or none after each symbol: at most a bit or two per visible symbol (DECISIONS.md, STANCE-SELECTORS)."""
     text = _EMOJI_TAG.sub("\U0001F3F4", text)
     for i, c in enumerate(text):
         if _selector(c):
-            if i == 0 or _selector(text[i - 1]):
-                return True
-            continue
+            if c in _EMOJI_SELECTORS and _presentable(text, i):
+                continue
+            return True
+        if c in _INVISIBLE or (unicodedata.category(c) == "Zs" and c not in _SPACES):
+            return True
         if not unicodedata.category(c).startswith("C"):
             continue
         if c == _ZWJ and 0 < i < len(text) - 1 and _joinable(text[i - 1]) and unicodedata.category(text[i + 1]) == "So":
