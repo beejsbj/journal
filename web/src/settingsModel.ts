@@ -38,6 +38,8 @@ export interface SettingField {
   under?: string;
   /** A choice's values, in order, each with the words the control shows (the server checks the value). */
   options?: readonly { value: string; label: string }[];
+  /** A text with no default to go back to: an emptied box clears it when saved, rather than leaving it. */
+  clearable?: boolean;
 }
 
 export const FIELDS: SettingField[] = [
@@ -51,8 +53,8 @@ export const FIELDS: SettingField[] = [
   { path: ["margin", "mode"], label: "Her margin notes", group: "prompts", kind: "choice", def: "live",
     options: [{ value: "live", label: "On" }, { value: "off", label: "Off" }],
     hint: "A few short notes beside your words, written when she reads the entry. Off: no new notes; she still answers you in a note's thread." },
-  { path: ["margin", "stance"], label: "How she writes them", group: "prompts", kind: "text",
-    hint: "In your words, such as “just let me vent” or “push back”. She reads it with every note, and when she answers you in one." },
+  { path: ["margin", "stance"], label: "How she writes them", group: "prompts", kind: "text", clearable: true,
+    hint: "In your words, such as “just let me vent” or “push back”. While her notes are on, she reads it with every note and when she answers you in one." },
   { path: ["reflections", "day", "enabled"], label: "Day reflection", group: "reflections", kind: "flag", def: true },
   { path: ["reflections", "day", "fallback_time"], label: "Day reflection, latest time", group: "reflections", kind: "clock", def: "04:00", under: "reflections.day.enabled" },
   { path: ["reflections", "week", "enabled"], label: "Week review", group: "reflections", kind: "flag", def: true },
@@ -107,8 +109,8 @@ function parsed(f: SettingField, v: string): Json {
 
 /**
  * The change as the server takes it: nested objects holding only the keys that differ from what was read (an empty
- * box is "leave it", not "clear it": the web app has no way to unset). `location` is sent alone unless the time zone
- * was changed too.
+ * box is "leave it", not "clear it": the web app has no way to unset; a `clearable` text is the exception, sent as ""
+ * to clear it). `location` is sent alone unless the time zone was changed too.
  */
 export function buildPatch(
   settings: Record<string, Json>,
@@ -119,7 +121,7 @@ export function buildPatch(
     const key = keyOf(f);
     if (!(key in edited)) continue;
     const now = edited[key] as string;
-    if (now === shown(f, valueAt(settings, f.path)) || now === "") continue;
+    if (now === shown(f, valueAt(settings, f.path)) || (now === "" && !f.clearable)) continue;
     let node = patch;
     for (const part of f.path.slice(0, -1)) {
       const next = node[part];

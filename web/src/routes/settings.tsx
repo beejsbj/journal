@@ -529,7 +529,7 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
             <>
               {f.hint && <span>{f.hint}</span>}
               {emptied ? (
-                <em class="set-left">Empty: left as it is</em>
+                <em class="set-left">{f.clearable ? "Empty: cleared when you save" : "Empty: left as it is"}</em>
               ) : f.def !== undefined && f.kind !== "text" ? (
                 <DefaultHint isDefault={isDefault(f, current)} value={defWords(f)} onUse={useDefault} />
               ) : null}
@@ -882,7 +882,8 @@ export function SettingsRoute() {
   const value = (f: SettingField) => live[keyOf(f)] ?? shown(f, valueAt(settings, f.path));
   const patch = ready ? buildPatch(settings, live) : {};
   // what the bar counts is fields changed (the patch nests them under their top-level keys)
-  const changes = ready ? FIELDS.filter((f) => Object.keys(buildPatch(settings, { [keyOf(f)]: live[keyOf(f)] ?? "" })).length > 0).length : 0;
+  // (an unedited field is no change: "" would read as clearing a clearable one)
+  const changes = ready ? FIELDS.filter((f) => keyOf(f) in live && Object.keys(buildPatch(settings, { [keyOf(f)]: live[keyOf(f)] as string })).length > 0).length : 0;
   const invalid = FIELDS.some((f) => problem(f, value(f)) !== null);
   const setField = (key: string, v: string | undefined) => {
     setEdited((now) => {
