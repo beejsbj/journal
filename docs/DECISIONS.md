@@ -6151,11 +6151,12 @@ the decided case.
     digit, `#` or `*` before U+20E3. The other selectors are refused, ideographic variants (U+E0100 up) included:
     he writes his stance to be read, and no install has needed one;
   - the invisible characters outside `C…` are refused (`config._INVISIBLE`: the combining grapheme joiner, the Hangul
-    fillers, the Khmer inherent vowels, the Mongolian free variation selectors, the blank Braille pattern), and every
-    space but the ordinary and the no-break one;
-  - each run of spaces reaches her as one ordinary space (`config.margin_stance`), so a pattern of ordinary and
-    no-break blanks carries nothing (the third round). The file and Settings keep what he typed.
+    fillers, the Khmer inherent vowels, the Mongolian free variation selectors, the blank Braille pattern);
+  - each run of spaces, of any kind, reaches her as one ordinary space (`config.margin_stance`), so a pattern of
+    blanks carries nothing (the third round), and the off-the-record and `%% journal` checks read the line that way.
+    Every space character passes (French and CJK typing use them); the file and Settings keep what he typed.
   - **Left open, stated:** the choice of U+FE0E, U+FE0F or none after each visible symbol, and of a joiner or none
     between two emoji, still carries a bit or two per visible symbol, so a sentence would need dozens of visible symbols, which he would see. *Recommend:* leave it; the
-    line is his own, set by him, and a denylist of look-alike blanks has no end: what reaches the model is what
+    line is his own, set by him, and a denylist of look-alike blanks has no end (U+1D159,
+    a musical null notehead some fonts draw blank, is one left in): what reaches the model is what
     closes a channel, as the space runs show.

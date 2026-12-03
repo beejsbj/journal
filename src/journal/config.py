@@ -1015,7 +1015,6 @@ _EMOJI_SELECTORS = "\ufe0e\ufe0f"   # text and emoji presentation: the only vari
 # combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the Mongolian free variation selectors,
 # the blank Braille pattern
 _INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3164\uffa0")
-_SPACES = " \u00a0"   # the space characters his stance may hold; the other ``Zs`` are blanks that can encode
 
 
 def _selector(c: str) -> bool:
@@ -1043,8 +1042,8 @@ def _hidden_characters(text: str) -> bool:
     characters of England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag). Refused too
     (#120): every variation selector except the text and emoji presentation selectors (U+FE0E, U+FE0F), and those
     except directly after a character an emoji puts one after (``_presentable``); the invisible characters outside
-    ``C…`` and the blank Braille pattern (``_INVISIBLE``); and any space but the ordinary and the no-break one, whose
-    runs ``margin_stance`` makes one space. What is left is the choice of U+FE0E, U+FE0F or none after each symbol, and
+    ``C…`` and the blank Braille pattern (``_INVISIBLE``). Spaces of every kind pass: ``margin_stance`` makes each run
+    of them one ordinary space, so a pattern of blanks never reaches the model. What is left is the choice of U+FE0E, U+FE0F or none after each symbol, and
     of a joiner or none between two emoji: a bit or two per visible symbol (DECISIONS.md, STANCE-SELECTORS)."""
     text = _EMOJI_TAG.sub("\U0001F3F4", text)
     for i, c in enumerate(text):
@@ -1052,7 +1051,7 @@ def _hidden_characters(text: str) -> bool:
             if c in _EMOJI_SELECTORS and _presentable(text, i):
                 continue
             return True
-        if c in _INVISIBLE or (unicodedata.category(c) == "Zs" and c not in _SPACES):
+        if c in _INVISIBLE:
             return True
         if not unicodedata.category(c).startswith("C"):
             continue
@@ -1075,6 +1074,7 @@ def stance_problem(value, opt_out: str = DEFAULTS["conversations"]["opt_out_pref
         return "it must be one line, with no control or invisible characters"
     if len(text) > STANCE_LIMIT:
         return f"it must be at most {STANCE_LIMIT} characters"
+    text = " ".join(text.split())   # as it reaches her (``margin_stance``), so a doubled or odd space hides no marker
     if text.lower().startswith(opt_out.lower()):
         return f"it can't start with {opt_out}: that marks words off the record"
     if "%% journal" in text:

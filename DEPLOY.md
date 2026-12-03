@@ -20,8 +20,8 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 
 **What changes.** Issue #120. `config.stance_problem` refuses the invisible characters that could carry a hidden
 sentence into the annotation request: every variation selector except U+FE0E/U+FE0F after a symbol (as an emoji
-uses them), the invisible fillers outside the control and format categories, and spaces other than the ordinary and
-no-break one. DECISIONS.md, STANCE-SELECTORS.
+uses them) and the invisible fillers outside the control and format categories; each run of spaces reaches her as
+one ordinary space. DECISIONS.md, STANCE-SELECTORS.
 
 **Side and restart.** `config.py` only: **`hermes gateway restart`** in a window (it rides the same restart as
 MARGIN-STANCE-POLISH); serve reinstall at the merge sha for the Settings refusal. No state, no migration.
