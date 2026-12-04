@@ -4120,7 +4120,7 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
        unfinished run holds the one-program slot, (b) whether and when an unfinished run expires, (c) whether a
        finished run compiles insights. No behaviour is derived from how many sessions a program has.
     3. **A — a program holds the slot only when its file says so.** The shipped one-off programs (conversation prep,
-       the post-session debrief, later ones such as a thought record) are set not to hold it, so they always work
+       the post-session debrief, later ones such as a thought record (dropped 2026-12-03, ONE-SESSION-PROGRAMS)) are set not to hold it, so they always work
        while fix-life is unfinished.
     4. **B — a phase that a one-off interrupted is not sent again by the engine.** He types `/start fix-life`.
        Manual, as a program is taken up everywhere else.
@@ -4266,7 +4266,7 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
     6. **One `settle:` notion shared by practices and runs.** Today the word names only a program's advance
        (`advance: settle`, `programs.settle_minutes`); a practice has `collapse_hours` and the annotation wait, a
        run `expires_hours`. Which of those it gathers is that package's to say; `expires_hours` stays until then.
-    7. **Issue #1's content,** a thought record (CBT reframing), boundary setting and conflict resolution first:
+    7. **Issue #1's content,** a thought record (CBT reframing; later dropped by the owner, ONE-SESSION-PROGRAMS), boundary setting and conflict resolution first:
        written fresh and neutral, each one's lineage in its `sources:` line. It needs package 1 only (one file,
        `kind: program`, `sources:`); the issue's longer candidates wait on 2 and 3 where they are timed (a prompt a
        day, a revisit after three months).
@@ -6326,3 +6326,55 @@ the decided case.
   - **Not changed, noted:** `prompts.OPENER_REQUEST`'s example ("what simple joys touched you today?" turned into
     "what was cozy about today?") names a question the evening no longer has. It is an example of the move, not a
     question to ask, and changing it would rewrite every opener request; left as it is.
+
+- **ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict
+  ship as one-file programs (issue #1; PROGRAM-KINDS, package 7, content only); the thought record does not.**
+  *The owner's read (2026-12-03):* boundary and conflict ship as written; the thought record is dropped, in his words
+  "Thought makes sense to be imbued by default than like a thing", asking whether she already does it: testing a
+  thought against the evidence should be part of how the companion talks with him, not a program he has to start.
+  Its file is removed; the rest of this entry is the record as built, and its lines about the thought record stay as
+  history. *Open, for the owner:* nothing in the engine's skill asks her to do it. Whether her persona does is in his
+  Hermes profile, outside this repo; if it doesn't and he wants it, it is a line there (her persona), not the
+  engine's.
+  As built, three new built-in definitions in
+  `library/situational/`: `thought-record` (`/start thought`), `boundary-setting` (`/start boundary`) and
+  `conflict-resolution` (`/start conflict`). Each is four phases of two questions, `advance: next`, ends with a
+  summary filled from his words, and is written fresh: the structure of each method, none of any book's text.
+  - **Written in today's spelling, `kind: situational`.** PROGRAM-KINDS package 1 (the `kind: program` one-file
+    layout, `sources:` in it, `one_at_a_time`) is not built, so a one-file `kind: program` would be refused today.
+    The alias stays for good (PROGRAM-KINDS open point 7), and package 1 respells the built-ins with the rest. What
+    they get from it as built: never refused, never refusing (they start while fix-life is unfinished, as conversation
+    prep does), no insights by themselves, entries named `<date>-<id>.md`, and `expires_hours: 24` (a day to come back
+    to one before it closes).
+  - **The lineage is in `framework:`, not `sources:`.** `sources:` is an unknown key in a one-file definition until
+    package 1; `framework:` is a session key such a file already takes, it names the method a session follows (as
+    fix-life's sessions use it), and nothing sends it for a one-file run (`programs` passes it on for a session file
+    only). Package 1 can move each line to `sources:`. Thought record: the CBT thought record, after Aaron Beck, in
+    the columns Greenberger and Padesky's *Mind Over Mood* made common (situation, feelings rated 0–100, the hot
+    thought, evidence for and against, a balanced thought, the feelings re-rated). Boundary: boundary setting as
+    commonly practised (a limit said as one's own action, plainly, with a plan for its being crossed), pointing to
+    Nedra Glover Tawwab's *Set Boundaries, Find Peace*. Conflict: needs under positions, after Marshall Rosenberg's
+    *Nonviolent Communication* and Fisher and Ury's *Getting to Yes*.
+  - **Each carries `role:` and `mission:`,** the companion's stance on the turns that answer a phase (the program
+    block), since a guide's default ("a careful guide") would reassure where these methods ask: the thought record
+    asks what the evidence shows instead of arguing him out of a feeling; the boundary leaves whether a limit is fair
+    to him; the conflict takes no side. Stance, not persona (PRACTICES.md, Decision 12).
+  - **Where the method stops (added on review).** Both the conflict and the boundary assume he is safe with the
+    other person. The conflict's first phase says it is for people on fairly even footing, and that if this person
+    has hurt or frightened him he can skip the questions about his part and their side, owes them nothing, and
+    someone he trusts can help; its mission makes the same exception (no sides, unless he describes being harmed:
+    then his safety comes first and she does not ask him to see the other side). The boundary's first phase says a
+    limit that would be risky to say can be one he keeps without announcing it. One line each, in the phase he reads
+    first; no screening questions, and nothing in the engine changes.
+  - **One summary line per phase.** He answers a phase in one message, and a summary slot takes the whole phase's
+    words; a second slot from the same phase would only print "_(in the answer above)_" (PRACTICES.md §4.7). So each
+    summary has four lines, one per phase, labelled for what the phase asked.
+  - **Kept apart from conversation prep, linked once.** Working through a conflict ends at a first step; its last
+    phase says that if the step is a conversation, `/start prep` readies it. Nothing starts one from the other.
+  - **Ids and words.** The ids are long and plain (`thought-record`), the `/start` words short (`thought`,
+    `boundary`, `conflict`); none is a reserved id or a Hermes command (an alias is a `/start` word, not a command).
+    No golden changes: no practice changed, and no golden covers a one-off's text.
+  - **Tests.** `tests/test_builtin_programs.py`: each loads with no problem, by its alias; every summary slot names a
+    question in its file; each has its lineage and stance; and each runs from `/start` to a completed run whose
+    summary holds his answer to every phase (nothing skipped, nothing "above"), beside a fix-life run left
+    mid-session; and no summary takes two slots from one phase.

@@ -540,6 +540,7 @@ class StartCommandTest(CleanEnv):
                                 "/start weekly (Weekly pattern scan), /start check-in (Weekly check-in), "
                                 "/start finitude (Finitude), /start storyworthy (Homework for Life), "
                                 "/start fix-life (Fix your entire life in 1 day), "
+                                "/start boundary (Setting a boundary), /start conflict (Working through a conflict), "
                                 "/start prep (Conversation prep), /start five (Five questions), /start sweep (Mind sweep), "
                                 "/start debrief (Post-session debrief), /start shadow (3-2-1 shadow process), "
                                 "/start values (Values).")
