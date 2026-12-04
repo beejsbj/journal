@@ -19,6 +19,9 @@ Every face that saves his words calls here, so the rules hold in one place:
 * **Opening is a view** (``view``): what the web app's *Write now*, ``journal open`` and MCP's ``journal_start`` show
   is read here and writes nothing, so there is no "opened but not answered" record and an accidental tap changes
   nothing.
+* **A reply in a margin note's thread is his words too** (``margin_reply``, MARGIN-WEB): the same refusals, then
+  ``capture.write_margin_reply``, which refuses a line starting ``## `` as well. ``margin_state`` resolves,
+  dismisses or opens a note again: the engine's two lines of it, never words.
 * **More words for an entry go through that entry** (``add``: ``journal write --entry``), not through the practice,
   which would fill the next slot (OPEN-PROMPTS, *Adding more words to an entry already written*).
 
@@ -32,11 +35,13 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from . import audio, capture, channel, compose, entries, ledger, library, slots
+from . import audio, capture, channel, compose, entries, ledger, library, margin, slots
 from .config import Config
 
 FACES = tuple(entries.FACES)  # web, cli, mcp
+TEXT_LIMIT = 50_000       # characters of any text field a face sends (API.md Decision 7; serve and MCP)
 FUTURE_SLACK = timedelta(minutes=5)  # a face's clock a little ahead of the server's (as ``serve/writes`` allows)
+TIMES_MAX = 2000                     # paragraph times one write may bring; past it the times drop, never the words
 
 
 class Refused(ValueError):
@@ -95,6 +100,38 @@ def when(cfg: Config, at: datetime | None, now: datetime) -> datetime:
     return at
 
 
+def paragraph_times(cfg: Config, raw, text: str, at: datetime, *, media: str | None = None) -> list[str]:
+    """When each paragraph of a typed piece was begun, as the block keeps them (``entries.TIMES_LINE``: local
+    ``HH:MM``), from what a face sent: one ISO time with its offset per paragraph (``entries.paragraph_count``), in
+    the paragraphs' order. ``at`` is the time the block carries (its heading).
+
+    Anything that does not hold is dropped whole, never a refusal: his words are saved with the block's one time, as
+    before. That is: not a list, a count other than the paragraphs', a time that does not parse or has no offset, one
+    after the block's own time (a face's clock a little ahead, ``FUTURE_SLACK``, is taken as the block's time), or one
+    before the start of the block's journal day (``slots.journal_day``: a piece begun at 23:50 and saved at 00:10 is
+    one day's and keeps its times; one begun yesterday would show as an hour that reads as later today); and any piece with a recording (its words are a caption, or a transcript to
+    come). Times need not rise: a paragraph he went back and added above others was begun later, and says so."""
+    if media or not isinstance(raw, list) or not raw or len(raw) > TIMES_MAX:
+        return []
+    if len(raw) != entries.paragraph_count((text or "").strip()):
+        return []
+    out = []
+    try:
+        day = slots.journal_day(cfg, at)
+        for value in raw:
+            if not isinstance(value, str) or len(value) > 64:
+                return []
+            t = datetime.fromisoformat(value)
+            if t.tzinfo is None or t.utcoffset() is None:
+                return []
+            if t > at + FUTURE_SLACK or slots.journal_day(cfg, t) < day:
+                return []
+            out.append(min(t, at).astimezone(cfg.tz).strftime("%H:%M"))
+    except (ValueError, OverflowError, OSError):   # (a year-1 time cannot be moved to another offset)
+        return []
+    return out
+
+
 def _via(via: str) -> str:
     if via not in FACES:
         raise ValueError(f"via must be one of {', '.join(FACES)} (got {via!r})")
@@ -114,7 +151,7 @@ def _practice(cfg: Config, practice) -> library.Practice:
 def _face_fields(cfg: Config, at: datetime, via: str) -> dict:
     """When and where his first words on a face were written: ``sent_at`` (the many readers that need a time keep
     working; nothing that reads the chat reads a record without ``message_id``), and ``opened_*``, which a later
-    delivery (``tick.send_prompt``'s attach) leaves as they are."""
+    delivery (``chat.send.send_prompt``'s attach) leaves as they are."""
     return {"sent_at": at.isoformat(), "opened_via": via, "opened_at": at.isoformat(),
             "opened_at_local": at.astimezone(cfg.tz).strftime("%H:%M %Z")}
 
@@ -139,15 +176,17 @@ def _record_for(cfg: Config, data: dict, slot: slots.Slot, p: library.Practice, 
 
 def answer(cfg: Config, practice, text: str | None, at: datetime | None = None, *, via: str,
            now: datetime | None = None, client_id: str | None = None, media: str | None = None, ext: str = ".ogg",
-           meta: dict | None = None, key_of: Callable[[Path], str | None] | None = None) -> dict:
+           meta: dict | None = None, key_of: Callable[[Path], str | None] | None = None, times=None) -> dict:
     """His words for ``practice``, written at ``at`` (default now; a face may let him backdate them), into the slot
     ``slots.resolve`` gives, read at ``now`` (the server's clock). ``via``: the face (``web``, ``cli``, ``mcp``),
     which is the capture's rule, source and via. ``media``: an audio file kept beside the entry and transcribed by
-    the tick, as the web app's upload is. Raises ``Refused`` (nothing written)."""
+    the tick, as the web app's upload is. ``times``: when each paragraph was begun, as a face sent them
+    (``paragraph_times``: kept when they hold, dropped when not). Raises ``Refused`` (nothing written)."""
     via = _via(via)
     words = _words(cfg, text)
     now = now or datetime.now(timezone.utc)
     at = when(cfg, at, now)
+    kept = paragraph_times(cfg, times, words, at, media=media)
     p = _practice(cfg, practice)
     with ledger.locked(cfg.ledger_path) as data:
         done = ledger.capture_of_client(data, client_id)
@@ -157,35 +196,37 @@ def answer(cfg: Config, practice, text: str | None, at: datetime | None = None, 
         _not_empty(words, media)
         slot = slots.resolve(cfg, p, at, now=now, data=data)
         rec = _record_for(cfg, data, slot, p, at, via)
-        info = capture._web_record(cfg, data, rec, via, words, at, client_id, media, ext, meta, key_of, via=via)
+        info = capture._web_record(cfg, data, rec, via, words, at, client_id, media, ext, meta, key_of, via=via,
+                                   times=kept)
         return {**info, "slot": slot.id, "step": slot.step}
 
 
 def note(cfg: Config, text: str | None, at: datetime | None = None, *, via: str, now: datetime | None = None,
          client_id: str | None = None, media: str | None = None, ext: str = ".ogg",
-         meta: dict | None = None) -> dict:
-    """His words as a note of their own (a /j note: ``<date>-j``, ``-j-2`` …), stamped ``at`` (default now). Raises
-    ``Refused`` (nothing written)."""
+         meta: dict | None = None, times=None) -> dict:
+    """His words as a note of their own (a /j note: ``<date>-j``, ``-j-2`` …), stamped ``at`` (default now), with
+    ``times`` as for ``answer``. Raises ``Refused`` (nothing written)."""
     via = _via(via)
     words = _words(cfg, text)
     now = now or datetime.now(timezone.utc)
     at = when(cfg, at, now)
+    kept = paragraph_times(cfg, times, words, at, media=media)
     with ledger.locked(cfg.ledger_path) as data:
         done = ledger.capture_of_client(data, client_id)
         if done:
             return {**capture.planned_info(cfg, done[0]), "rule": done[1].get("rule", ""), "duplicate": True}
         _not_empty(words, media)
         rec = capture.new_note_prompt(data, cfg, at)
-        return capture._web_record(cfg, data, rec, "/j", words, at, client_id, media, ext, meta, via=via)
+        return capture._web_record(cfg, data, rec, "/j", words, at, client_id, media, ext, meta, via=via, times=kept)
 
 
 def add(cfg: Config, stem: str, text: str | None, at: datetime | None = None, *, via: str,
         now: datetime | None = None, client_id: str | None = None, media: str | None = None, ext: str = ".ogg",
-        meta: dict | None = None, key_of: Callable[[Path], str | None] | None = None) -> dict:
+        meta: dict | None = None, key_of: Callable[[Path], str | None] | None = None, times=None) -> dict:
     """More of his words for the entry ``stem``, appended as a block of their own (``capture.add_web_block``, the web
-    app's *Add*), stamped ``at`` (default now; not before the entry's day). Only an entry the engine wrote, and not a
-    program session's (its answers belong to a phase, which the chat and the web app keep). Raises ``Refused``
-    (nothing written)."""
+    app's *Add*), stamped ``at`` (default now; not before the entry's day), with ``times`` as for ``answer``. Only an
+    entry the engine wrote, and not a program session's (its answers belong to a phase, which the chat and the web
+    app keep). Raises ``Refused`` (nothing written)."""
     via = _via(via)
     words = _words(cfg, text)
     _not_empty(words, media)   # (a retry of a block is answered by ``add_web_block``; only the CLI adds this way)
@@ -193,7 +234,7 @@ def add(cfg: Config, stem: str, text: str | None, at: datetime | None = None, *,
     at = when(cfg, at, now)
     entry_for(cfg, stem, at)
     info = capture.add_web_block(cfg, stem, words, at, media=media, ext=ext, meta=meta, client_id=client_id,
-                                 key_of=key_of, via=via)
+                                 key_of=key_of, via=via, times=paragraph_times(cfg, times, words, at, media=media))
     return {**info, "stem": stem}
 
 
@@ -213,6 +254,50 @@ def entry_for(cfg: Config, stem: str, at: datetime) -> Path:
     if at.astimezone(cfg.tz).date().isoformat() < stem[:10]:
         raise Refused("bad-time", "the time on these words is before the day of this entry: nothing was saved")
     return path
+
+
+# ── the margin: his reply in a note's thread, a note's state ─────────────────
+
+def _margin_entry(cfg: Config, stem: str) -> Path:
+    if entries.entry_file(cfg.root, stem) is None:
+        raise Refused("not-an-entry", f"no journal entry {stem!r}: nothing was saved")
+    path = entries.engine_file(cfg.root, stem)
+    if path is None:
+        raise Refused("not-engine-entry", "this file is his own, not one the journal wrote, so no face writes to it: "
+                                          "nothing was saved")
+    return path
+
+
+def margin_reply(cfg: Config, stem: str, note_id: str, text: str | None, *, via: str,
+                 now: datetime | None = None, client_id: str | None = None) -> dict:
+    """His reply in the thread of margin note ``note_id`` of entry ``stem``, written now: the refusals every face has
+    (``refuse``), then ``capture.write_margin_reply`` (``client_id``: the face's id for the draft, so a retry is not
+    saved twice). Returns ``{key, mtime}`` (and ``duplicate: True`` for a retry); raises ``Refused`` (also
+    ``empty``, ``heading-line``, ``no-such-note``, ``ambiguous-text``), nothing written."""
+    via = _via(via)
+    words = _words(cfg, text)
+    if not words.strip():
+        raise Refused("empty", "a reply needs words: nothing was saved")
+    path = _margin_entry(cfg, stem)
+    try:
+        return capture.write_margin_reply(cfg, path, note_id, words, now or datetime.now(timezone.utc), via=via,
+                                          client_id=client_id)
+    except margin.Unchanged as e:
+        raise Refused(e.code, str(e)) from None
+
+
+def margin_state(cfg: Config, stem: str, note_id: str, state: str, *, now: datetime | None = None,
+                 was: str | None = None) -> dict:
+    """Resolve (``resolved``), dismiss (``dismissed``) or open again (``open``) margin note ``note_id`` of entry
+    ``stem`` (``capture.write_margin_state``). Returns ``{state, closed, mtime}``; raises ``Refused``
+    (``no-such-note``, ``changed``, ``ambiguous-text``, ``bad-state``), nothing written."""
+    if state not in margin.STATES:
+        raise Refused("bad-state", f"a note is {', '.join(margin.STATES)}: nothing was saved")
+    path = _margin_entry(cfg, stem)
+    try:
+        return capture.write_margin_state(cfg, path, note_id, state, now or datetime.now(timezone.utc), was)
+    except margin.Unchanged as e:
+        raise Refused(e.code, str(e)) from None
 
 
 # ── opening a practice: a view ───────────────────────────────────────────────

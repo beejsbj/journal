@@ -1,0 +1,361 @@
+// The web app's linter (CI: test.yml, job `lint`; pre-commit hook). Lint only: the web app has no formatter. From web/:
+//   npx --yes @biomejs/biome@2.6.9 lint --error-on-warnings .
+// That fails on errors and warnings; Biome's info-level findings are printed and do not fail. The version is the one in
+// "$schema" below (the hook reads it there): bump it and test.yml together. Biome is deliberately not in package.json,
+// which the committed build's fingerprint covers.
+//
+// THE BASELINE, 2026-11-29: 185 errors and warnings the code already had when Biome was added.
+// Each override below exempts one rule in the files that already broke it (80 (rule, file) pairs,
+// 22 rules), so every rule stays on in every other file. Only shrink the list: fix a file, delete its path.
+// Never add one to get a new finding through. Known gap: a new finding of the same rule in a listed file passes.
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "root": true,
+  "files": {
+    "includes": [
+      "**",
+      "!**/node_modules",
+      "!test-results",
+      "!playwright-report",
+      "!screenshots",
+      "!shots/out",
+      "!.vite"
+    ]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "assist": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "src/app.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noAriaHiddenOnFocusable": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/Document.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noRedundantAlt": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/WriteRoom.tsx",
+        "src/ui/Sheet.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noRedundantRoles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/Document.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noStaticElementInteractions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "public/icons/favicon.svg",
+        "public/icons/mark.svg",
+        "src/icons.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noSvgWithoutTitle": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/routes/entry.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useAnchorContent": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/ui/Menu.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useAriaPropsSupportedByRole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/Composer.tsx",
+        "src/ui/AudioPlayer.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useMediaCaption": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/BlockActions.tsx",
+        "src/components/ConfirmButton.tsx",
+        "src/components/Document.tsx",
+        "src/routes/design.tsx",
+        "src/routes/entries.tsx",
+        "src/routes/insights.tsx",
+        "src/routes/library.tsx",
+        "src/ui/Segmented.tsx",
+        "src/ui/Stepper.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "useSemanticElements": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/routes/library.tsx",
+        "tests/swcore.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noCommaOperator": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/routes/settings.css",
+        "src/shell/shell.css",
+        "src/styles/base.css",
+        "src/ui/Disclosure.css"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "noImportantStyles": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/WriteRoom.tsx",
+        "src/routes/settings.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "complexity": {
+            "useOptionalChain": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "e2e/mobile.spec.ts",
+        "e2e/writes.spec.ts"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noEmptyPattern": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "tests/editor.test.tsx",
+        "tests/quickline.test.tsx",
+        "tests/writes.test.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnsafeOptionalChaining": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/components/Composer.css",
+        "src/components/Document.css",
+        "src/components/EntryRow.css",
+        "src/components/Recorder.css",
+        "src/routes/design.css",
+        "src/routes/entries.css",
+        "src/routes/entry.css",
+        "src/routes/library.css",
+        "src/routes/pair.css",
+        "src/routes/settings.css",
+        "src/routes/today.css",
+        "src/ui/Button.css",
+        "src/ui/Field.css",
+        "src/ui/Menu.css",
+        "src/ui/Segmented.css",
+        "src/ui/Status.css",
+        "src/ui/Stepper.css"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDescendingSpecificity": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/labels.ts",
+        "src/routes/editor.tsx",
+        "src/routes/insights.tsx",
+        "tests/blocks.test.tsx",
+        "tests/review.test.tsx",
+        "tests/routes.test.tsx",
+        "tests/settings.test.ts",
+        "tests/swcore.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noNonNullAssertion": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "tests/pages.test.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "useImportType": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/drafts.ts",
+        "src/editorModel.ts",
+        "src/markdown.ts",
+        "src/settingsModel.ts",
+        "src/ui/AudioPlayer.tsx",
+        "tests/swcore.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noAssignInExpressions": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/routes/design.css"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noDuplicateProperties": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/sw.ts",
+        "tests/api.test.ts",
+        "tests/killswitch.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "tests/writes.test.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noShadowRestrictedNames": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "shots/lib.ts",
+        "src/components/Recorder.tsx",
+        "src/components/WriteRoom.tsx",
+        "src/events.ts",
+        "src/routes/design.tsx",
+        "src/shell/mode.ts",
+        "src/shell/write.ts",
+        "src/sw.ts",
+        "src/ui/Sheet.tsx"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "useIterableCallbackReturn": "off"
+          }
+        }
+      }
+    }
+  ]
+}

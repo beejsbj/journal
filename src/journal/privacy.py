@@ -19,10 +19,21 @@ For each row the pass decides whether it is private:
   ``[start, end)``: a message exactly at the end is public. A bare ``/x`` inside an open window keeps it; ``/j``
   is never private (an explicit note). A cron delivery does not end a window. A message queued while she was
   busy is stored after rows with later times and carries the time he sent it: that time is activity of the
-  window, and the row is private when it falls inside a window, the open one or one already closed.
+  window, and the row is private when it falls inside a window, the open one or one already closed. A bare ``/x``
+  stored as a row opens its window at its own time (known before the walk, as the hook's are) and again where the
+  walk reaches it, so a message he sent after it is inside the window whichever of the two was stored first.
+* **A row's own mark, whatever its kind**: a photo, document or video row that holds the hook's marker (a ``/x``
+  with no words, or its caption after the marker: ``caption`` in the transcript reads past it) or an id the hook
+  recorded is private, inside a window or not (#93).
 * **A tainted turn**: once a private row of his is taken in (a message, or a captionless photo inside a window),
   her rows are private until his next message after her turn ended (a text reply, a failed turn, an
   interruption): a public message steered into the same turn does not clear it, since her answer covers both.
+  One exception, decided by the owner (#10, DECISIONS X-PHOTO-REPLY): when all she took in is captionless pictures
+  inside a window (``_captionless``: a picture's row holding nothing but Hermes' notes and the hook's window marker)
+  and she wrote no row after them, the mark clears for her rows at his next public message sent after them and outside
+  every window (not steered into a running turn), so her reply to that message is saved, though it may describe the
+  picture. The pictures stay private, and the tool guard still refuses the journal's writes in that turn
+  (``View.held``: ``tainted`` stays true until her turn on the message ends and he sends another).
 
 ``View`` holds the result: private row ids (both roles), the windows, and the end state (an open window, a
 tainted turn), with ``row``, ``at``, ``open_at`` and ``tainted``. ``view(cfg)`` recomputes the last
@@ -44,6 +55,10 @@ view already began that far back. Only the hook's end state (the last ``RECOMPUT
 ``view`` itself; the sweep, the writer and the others ask ``covering``. A compaction copy of a row (the transcript
 finds it in the same session, with a new time, or in a rotation's child session: ``Row.copy``) is private when its
 original is; a copy of her reply with no original private is still private inside an open window or tainted turn.
+A view that holds a copy whose original it did not read, and that no saved answer names private, answers that
+original by a pass over a slice around it, from ``RECOMPUTE`` before it to ``RECOMPUTE`` after (saved answers age out,
+and are a floor, never proof that a row is public): ``_originals``. What a slice finds private is added to the view,
+never taken from it, and the cost is the slices', never a read back to the oldest original.
 
 The pass reads the chat as ``ports.Row``s from ``cfg.transcript()``; what a row is (his words, a notice, a frame,
 the end of her turn) the transcript decided, what is private is decided here and only here.
@@ -134,6 +149,40 @@ def row_marked(cfg: Config, row: Row, off_ids: set[str]) -> bool:
     return bool(mid) and str(mid) in off_ids
 
 
+def _carries_private(row: Row, originals: dict, private: dict) -> bool:
+    """Whether ``row`` holds again a message of his that this pass found private: a request Hermes restated after a
+    compaction (``Row.meta["restated"]``: a copy of the in-flight message, its ``message_uid`` and Telegram id kept), or
+    a row that took another message in (``Row.meta["absorbed"]``: a restatement merged onto a compaction carrier), tied
+    by those to a row of his read earlier in this pass (``originals``, by ``Row.links``). Such a row is private too, and
+    her turn after it takes it in, as after any private message of his. A row tied to no row read here is answered by
+    its own words and time, as before (#113, point 8)."""
+    keys = list(row.links()) if row.meta.get("restated") else []
+    keys += [("uid", str(u)) for u in row.meta.get("absorbed") or ()]
+    return any(originals.get(k) in private for k in keys)
+
+
+def _captionless(cfg: Config, row: Row, off_ids: set[str]) -> bool:
+    """A picture with no words of his, by what its row holds (#10): a picture's row (Hermes' picture notes in text
+    image mode, ``Row.meta["after_pictures"]``; the picture lines of native image mode, ``Row.meta["images"]``) whose
+    stored text holds nothing beyond those and the hook's window marker (``capture.off_record_note(thread=True)``).
+    A caption after the marker, the hook's one-message (``/x``) marker, an opt-out cut off after the placeholders, a
+    document, a video, a gateway note, a withheld row, or any other words: not captionless. A row with no marker whose
+    id the hook recorded is not either (the hook marked it, and its marker is not there to say which way)."""
+    if row.copy or row.meta.get("withheld") or row.meta.get("notice") or _in_cut(cfg, row):
+        return False
+    if row.kind in ("his", "empty") and row.meta.get("native") and row.meta.get("images"):
+        held = row.text  # what is in front of the picture lines, Hermes' stand-in read as nothing
+    elif row.kind == "system" and row.meta.get("after_pictures") is not None:
+        held = row.meta["after_pictures"]
+    else:
+        return False
+    held = held.strip()
+    if not held:
+        mid = row.platform_message_id
+        return not (mid and str(mid) in off_ids)
+    return held == capture.off_record_note(cfg, thread=True).strip()
+
+
 @dataclass
 class View:
     private: dict = field(default_factory=dict)    # row id → time (both roles)
@@ -141,11 +190,16 @@ class View:
     window: dict | None = None                     # the open window at the end: {"since", "last"}
     taint: bool = False                            # his last message taken in was private …
     answered: bool = False                         # … and her turn on it has ended
+    bare: datetime | None = None                   # … it is only captionless pictures in a window, no row of hers
+                                                   #   after them: the newest one's time (#10)
+    held: bool = False                             # her turn on the message that cleared ``bare``: her rows are saved,
+    held_answered: bool = False                    #   the guard still refuses (``tainted``) until it ends and he writes
     quiet: timedelta = timedelta(minutes=45)
     sends: list = field(default_factory=list)
     closed: bool = False                           # the pass couldn't run: everything is private
     start: datetime | None = None                  # rows from here were recomputed; older ones: saved results only
     copies: dict = field(default_factory=dict)     # a compaction copy's row id → its original's
+    retake: dict | None = None                     # originals answered from older slices (#4): counts, for the log
 
     def row(self, row_id) -> bool:
         return self.closed or int(row_id) in self.private
@@ -172,8 +226,10 @@ class View:
         return not any(w["since"] < s <= now for s in self.sends)
 
     def tainted(self) -> bool:
-        """Her current turn took in something private (or the pass couldn't tell)."""
-        return self.closed or self.taint
+        """Her current turn took in something private (or the pass couldn't tell), for the tool guard: also her turn
+        on the message that cleared a captionless picture's mark (``held``), whose rows are saved (#10) but which may
+        still describe the picture, so the journal's writes stay refused in it."""
+        return self.closed or self.taint or self.held
 
 
 class Closed(View):
@@ -190,9 +246,12 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
     inside an off-the-record window or turn)."""
     from . import conversations
     v = View(quiet=conversations.quiet(cfg), sends=sorted(sends))
-    pending = sorted(hook_starts)
+    # a bare /x stored as a row opens its window at its own time too: one queued behind a message he sent after it
+    # is stored later, and that message is his private words (#5); the walk still opens one at the stored-order clock
+    pending = sorted([*hook_starts, *_busy_starts(cfg, rows)])
     seen = None  # the latest time handled: a queued row can carry an older one
     late = _late(rows)  # the own times of his queued rows, stored after rows with later times
+    originals: dict = {}  # his rows by ``Row.links`` (the first under each, a restated copy never): ``_carries_private``
 
     def close(end: datetime) -> None:
         v.windows.append((v.window["since"], end))
@@ -241,10 +300,31 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
     def private(rid: int, t: datetime) -> None:
         v.private[int(rid)] = t
 
+    def took_in(row: Row, t: datetime) -> None:
+        """A private row of his that her next turn takes in. Only captionless pictures inside a window, with nothing
+        else private waiting for her turn, may clear at his next public message (#10): ``bare``."""
+        if inside(t) and _captionless(cfg, row, off_ids):
+            if not v.taint or v.answered:
+                v.bare = t  # the first private thing her next turn takes in
+            elif v.bare is not None:
+                v.bare = max(v.bare, t)  # another picture of the same kind
+        else:
+            v.bare = None
+        v.taint, v.answered = True, False
+
+    def next_message() -> None:
+        """A message of his after her turn on the message that cleared ``bare`` ended: a new turn."""
+        if v.held and v.held_answered:
+            v.held, v.held_answered = False, False
+
     for row in rows:
         rid, t = row.id, row.at
         while pending and pending[0] <= t:
             start(pending.pop(0))
+        if row.role == "user" and not row.copy and not row.meta.get("restated"):
+            for key in row.links():
+                originals.setdefault(key, rid)
+        again = row.role == "user" and _carries_private(row, originals, v.private)
         if row.copy:
             v.copies[rid] = row.copy
             if row.copy in v.private:
@@ -259,52 +339,82 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
         seen = now_t
         lapse(now_t)
         if row.role == "assistant":
+            v.bare = None  # her turn took the pictures in: her reply may describe them
             if v.window:
                 v.window["last"] = max(v.window["last"], now_t)  # her activity keeps the window going
-            if v.taint or inside(t):
+            if v.taint or inside(t) or (v.held and v.held_answered):
+                # (a row of hers after her turn on the message that cleared ``bare`` ended, before he writes again:
+                # no reply to that message, and the pictures are still in her context: private, as before #10)
                 private(rid, t)
             if row.meta.get("ends_turn") and v.taint:
                 v.answered = True
+            if row.meta.get("ends_turn") and v.held:
+                v.held_answered = True
             continue
         if row.meta.get("notice"):
             continue  # notifications, process completions: not his words, no activity of his
         said = _said(row)
         if row.kind in ("mirror", "empty", "system", "boundary") and said is None:
-            if row.kind in ("empty", "system") and (inside(t) or _in_cut(cfg, row)):
+            if row.kind in ("empty", "system") and (inside(t) or row_marked(cfg, row, off_ids) or again):
                 # a captionless photo (Hermes' image placeholder, or an empty row in native image mode) inside a
                 # window: no words to mark, but the picture, its stash and the vision note are his private
                 # message, and it keeps the window going as any message of his does: else her reply to it, or his next
                 # message, more than ``quiet_minutes`` after the activity before it, would read as outside the window
                 # and be saved. (A gateway row of these kinds extends it too: that errs toward more privacy.) Her
                 # turn took it in, as any private message of his: her reply describing it is private, also when the
-                # photo was queued and stored after the window ended. (The same for a row with no words in front of
-                # a picture's placeholders and an opt-out in what was cut off after them: ``_in_cut``.)
+                # photo was queued and stored after the window ended. The same, inside a window or not, for a row
+                # that holds its own mark (``row_marked``, #93): a /x photo, document or video with no words (the
+                # hook's marker after Hermes' notes, or an id the hook recorded), or a row with no words in front of a
+                # picture's placeholders and an opt-out in what was cut off after them (``_in_cut``). What a row
+                # holds decides, not its kind or where it falls.
                 private(rid, t)
-                v.taint, v.answered = True, False
+                next_message()
+                took_in(row, t)
                 if v.window:
                     v.window["last"] = max(v.window["last"], now_t)
             continue
         rest = capture.opt_out(cfg, said) if said is not None else None
         explicit = said is not None and capture.strip_command(said) is not None  # /j: never private
         if rest is not None and not rest.strip() and row.kind == "his":
-            start(now_t)  # a bare /x that came in on the busy path
+            start(now_t)  # a bare /x that came in on the busy path (its own time is in ``pending``: _busy_starts)
             hidden = True
         else:
             # in a window by its own time: a queued message he sent before the /x stays public, and one he sent
             # inside a window that had already closed when it was stored is private
-            hidden = row_marked(cfg, row, off_ids) or (inside(t) and not explicit)
+            hidden = row_marked(cfg, row, off_ids) or (inside(t) and not explicit) or again
         if v.window:
             v.window["last"] = max(v.window["last"], now_t)
+        next_message()
         if hidden:
             private(rid, t)
-            v.taint, v.answered = True, False
+            took_in(row, t)
         elif v.taint and v.answered:
-            v.taint, v.answered = False, False  # a new turn of his: her private one is over
+            v.taint, v.answered, v.bare = False, False, None  # a new turn of his: her private one is over
+        elif v.taint and v.bare is not None and t > v.bare and not inside(t) and not row.meta.get("steer"):
+            # the owner's decision (#10): captionless pictures in a window she wrote nothing after are no turn of hers
+            # yet; his next public message after them and the window starts one, and her reply to it is saved. The
+            # guard still refuses the journal's writes in that turn (``held``): it may describe the pictures
+            v.taint, v.answered, v.bare = False, False, None
+            v.held, v.held_answered = True, False
     while pending:
         start(pending.pop(0))
     if v.window:
         v.windows.append((v.window["since"], None))
     return v
+
+
+def _busy_bare(cfg: Config, row: Row) -> bool:
+    """A bare /x that came in on the busy path: a stored row of his words that is the opt-out command alone."""
+    if row.copy or row.role == "assistant" or row.kind != "his" or row.meta.get("notice"):
+        return False
+    rest = capture.opt_out(cfg, row.text)
+    return rest is not None and not rest.strip()
+
+
+def _busy_starts(cfg: Config, rows: list[Row]) -> list[datetime]:
+    """The own times of the bare /x rows (``_busy_bare``): a start known before the walk, as the hook's are, so a
+    message he sent after the /x is inside its window whatever order the two were stored in."""
+    return [row.at for row in rows if _busy_bare(cfg, row)]
 
 
 def _late(rows: list[Row]) -> list[datetime]:
@@ -363,11 +473,21 @@ def view(cfg: Config, now: datetime | None = None, since: datetime | None = None
         if hit and time.time() - hit[0] < CACHE_SECONDS:
             return hit[1]
         starts, off_ids = _inputs(cfg, state)
-        found = chat.rows(since=start) if chat.source is not None and chat.available() else []
-        v = compute(cfg, found, [h for h in starts if h >= start], send_times(cfg), off_ids)
-        read = {r.id: r.at for r in found}
+        sends = send_times(cfg)
+        saved = {}
         for rid, t in (frozen.get("private") or {}).items():
-            rid, t = int(rid), datetime.fromisoformat(t)
+            saved[int(rid)] = datetime.fromisoformat(t)
+        readable = chat.source is not None and chat.available()
+        found = chat.rows(since=start) if readable else []
+        v = compute(cfg, found, [h for h in starts if h >= start], sends, off_ids)
+        read = {r.id: r.at for r in found}
+        # a compaction copy whose original this view did not read (it is older than ``start``) is answered by the
+        # original, and a saved answer is only a floor that ages out (#4): answer those originals from a slice each
+        missing = sorted({o for o in v.copies.values() if o not in read and o not in saved})
+        uncertain: set[int] = set()
+        if missing:
+            v.retake = _originals(cfg, chat, missing, start, starts, sends, off_ids, frozen, v.private, uncertain)
+        for rid, t in saved.items():
             if rid in read and read[rid] != t:
                 continue  # another row under this id (a replaced database): the saved answer was not about it
             v.private.setdefault(rid, t)
@@ -378,6 +498,8 @@ def view(cfg: Config, now: datetime | None = None, since: datetime | None = None
         for c, o in v.copies.items():  # (an original private by a saved result only)
             if o in v.private:
                 v.private.setdefault(c, read.get(c, v.private[o]))
+            elif o in uncertain:  # a window begun before its slice may cover it: the copy, never the original
+                v.private.setdefault(c, read[c])
         v.start = start
         for old, (at, _v) in list(_CACHE.items()):  # (a copy: the gateway asks from several threads)
             if time.time() - at >= CACHE_SECONDS:
@@ -386,6 +508,69 @@ def view(cfg: Config, now: datetime | None = None, since: datetime | None = None
         return v
     except Exception as e:  # noqa: BLE001 - privacy fails closed
         return Closed(f"{type(e).__name__}: {e}"[:200])
+
+
+SAME_LOOKUP = 64  # two originals this few ids apart are looked up in one read (a compaction carries a run of rows)
+
+
+def _originals(cfg: Config, chat, missing: list[int], start: datetime, starts: list[datetime],
+               sends: list[datetime], off_ids: set[str], frozen: dict, into: dict, uncertain: set) -> dict:
+    """Answer the originals of compaction copies the view did not read (#4), adding every private row found to
+    ``into`` (a re-take only adds). Each original's time comes from a read of its id (originals a few ids apart
+    share one read); then the pass runs over a slice from ``RECOMPUTE`` before it (a window or turn begun in
+    those hours) to ``RECOMPUTE`` after it (a row he sent before it but queued is stored after it: ``_late``,
+    ``_busy_starts``), originals whose slices meet sharing one, a saved window still open at a slice's start
+    widening it back to that window's start. So the cost is bounded by the slices, never a read back to the oldest
+    original.
+
+    A slice cannot see a window begun before it and kept open into it (his messages less than ``quiet_minutes``
+    apart, no prompt send): so the pass runs over the slice a second time with a window opened at its start, the
+    widest one that could be open there. An original private in that run but public in the real one could be
+    covered by an earlier window, and goes into ``uncertain``: the view makes its copies private, never the
+    original's id (``update`` would save that old row as private). Raises (the view fails closed) when an
+    original can't be read, is read as newer than ``start`` (the view's own read should then have held it: two
+    reads that disagree answer nothing), or is missing from its slice."""
+    want, when, i = set(missing), {}, 0
+    while i < len(missing):
+        j = i
+        while j + 1 < len(missing) and missing[j + 1] - missing[j] <= SAME_LOOKUP:
+            j += 1
+        when.update((r.id, r.at) for r in chat.rows(after_id=missing[i] - 1, upto_id=missing[j]) if r.id in want)
+        i = j + 1
+    if len(when) < len(want):  # an original gone between two reads: its copies can't be answered
+        raise LookupError("a compaction copy's original could not be read")
+    if any(t >= start for t in when.values()):
+        raise LookupError("a compaction copy's original is newer than the view's start, but the view did not read it")
+    spans: list[list] = []  # [lo, hi, the originals in it]
+    for oid, t in sorted(when.items(), key=lambda kv: kv[1]):
+        lo, hi = t - RECOMPUTE, t + RECOMPUTE
+        for s, e in frozen.get("windows") or []:  # begin at a saved window still open then, as ``view`` does
+            if datetime.fromisoformat(s) < lo and (e is None or datetime.fromisoformat(e) > lo):
+                lo = datetime.fromisoformat(s)
+        if spans and lo <= spans[-1][1]:
+            # (a no-op as the starts come in order: a saved window that takes a later original's start back before an
+            # earlier one's covers that one too; kept so a merged span can never start later than a member's)
+            spans[-1][0] = min(spans[-1][0], lo)
+            spans[-1][1] = max(spans[-1][1], hi)
+            spans[-1][2].append(oid)
+        else:
+            spans.append([lo, hi, [oid]])
+    total = 0
+    for lo, hi, oids in spans:
+        first, past = chat.first_id(lo), chat.first_id(hi)
+        after = min(oids) - 1 if first is None else min(first - 1, min(oids) - 1)
+        upto = None if past is None else max(past - 1, max(oids))
+        rows = chat.rows(after_id=after, since=lo, upto_id=upto)
+        if not set(oids) <= {r.id for r in rows}:
+            raise LookupError("a compaction copy's original was not in its slice")
+        total += len(rows)
+        hooks = [h for h in starts if lo <= h < hi]
+        got = compute(cfg, rows, hooks, sends, off_ids).private
+        for rid, t in got.items():
+            into.setdefault(rid, t)
+        wide = compute(cfg, rows, [lo, *hooks], sends, off_ids).private
+        uncertain.update(o for o in oids if o in wide and o not in got)
+    return {"originals": len(want), "slices": len(spans), "rows": total, "uncertain": len(uncertain)}
 
 
 def covering(cfg: Config, oldest: datetime | None, now: datetime | None = None, db: Path | None = None) -> View:
@@ -458,6 +643,11 @@ def update(cfg: Config, now: datetime, log: list[str] | None = None) -> View:
         if log is not None:
             log.append(f"privacy pass not saved: no sessions database at {chat.source}")
         return v
+    if v.retake and log is not None:  # (counts only: never a row's words)
+        log.append("privacy: answered {originals} compaction-copy original(s) older than the view from {slices} "
+                   "slice(s) of {rows} rows".format(**v.retake)
+                   + ("; the copies of {uncertain} read private (a window begun before the slice may cover them)"
+                      .format(**v.retake) if v.retake.get("uncertain") else ""))
     keep = now - timedelta(days=KEEP_DAYS)
     with conversations.locked(cfg) as st:
         st["privacy"] = {

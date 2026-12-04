@@ -43,6 +43,20 @@ describe("the design system's primitives", () => {
     expect(radios()[0]?.getAttribute("aria-checked")).toBe("true");
   });
 
+  it("Segmented holding a value it does not offer keeps the first option as its tab stop, and can be disabled", async () => {
+    const seen: string[] = [];
+    const opts = [{ value: "live", label: "On" }, { value: "off", label: "Off" }] as const;
+    const host = mount(<Segmented label="Her margin notes" value={"ask" as "live"} onChange={(v) => seen.push(v)} options={opts} describedBy="hint" />);
+    const radios = () => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    expect(radios().map((r) => r.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(radios().map((r) => r.getAttribute("tabindex"))).toEqual(["0", "-1"]);
+    expect(host.querySelector('[role="radiogroup"]')?.getAttribute("aria-describedby")).toBe("hint");
+    await key(radios()[0], "ArrowRight");
+    expect(seen).toEqual(["live"]);
+    const off = mount(<Segmented label="Locked" value="live" onChange={() => {}} options={opts} disabled />);
+    expect([...off.querySelectorAll<HTMLButtonElement>('[role="radio"]')].every((r) => r.disabled)).toBe(true);
+  });
+
   it("Stepper moves by its step, stops at its ends, and its value is a spinbutton", async () => {
     function S() {
       const [v, set] = useState(2);
