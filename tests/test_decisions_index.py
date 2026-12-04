@@ -40,11 +40,11 @@ class DecisionsIndexTest(unittest.TestCase):
     def test_every_entry_is_in_the_index_once_with_a_status(self):
         text = gen.DOC.read_text(encoding="utf-8")
         a, b = text.index(gen.START), text.index(gen.END)
-        listed = [l for l in text[a:b].split("\n") if l.startswith("- [")]
-        bullets = [l for l in text[b:].split("\n") if gen.BULLET.match(l)]
-        rows = [l for l in text.split("\n") if gen.ROW.match(l)]
+        listed = [line for line in text[a:b].split("\n") if line.startswith("- [")]
+        bullets = [line for line in text[b:].split("\n") if gen.BULLET.match(line)]
+        rows = [line for line in text.split("\n") if gen.ROW.match(line)]
         self.assertEqual(len(listed), len(bullets) + len(rows))
-        self.assertTrue(all(l.rsplit(" · ", 1)[1] in ("open", "decided", "superseded") for l in listed))
+        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("open", "decided", "superseded") for line in listed))
 
     def test_a_sample_gets_anchors_an_index_and_its_statuses(self):
         new, problems = gen.build(SAMPLE)

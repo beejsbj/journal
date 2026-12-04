@@ -91,11 +91,11 @@ def build(text: str) -> tuple[str, list[str]]:
         body = lines[:a] + ["@@INDEX@@"] + lines[b + 1:]
     else:
         problems.append("the index markers are missing")
-        at = next((n for n, l in enumerate(lines) if l.startswith("| # |")), None)
+        at = next((n for n, line in enumerate(lines) if line.startswith("| # |")), None)
         if at is None:
             raise SystemExit("gen_decisions_index: no numbered-decisions table to put the index above")
         body = lines[:at] + ["@@INDEX@@", ""] + lines[at:]
-    taken = {m.group(1) for l in body for m in ANCHOR.finditer(l)}
+    taken = {m.group(1) for line in body for m in ANCHOR.finditer(line)}
     rows: list[tuple[str, str, str, str]] = []   # (section, anchor, title, status)
     section = "table"
     for n, line in enumerate(body):
