@@ -156,13 +156,17 @@ def _transcript_note(cfg: Config) -> str:
     """What an annotation may say about a voice transcript's mis-hearings: a guess at the right word belongs in the
     entry file, never in a chat message, so only when annotations stay in the file (``telegram.annotation_replies``
     off)."""
-    if cfg.telegram.get("annotation_replies", True):
+    if cfg.annotation_replies:
         return "- A voice transcript may mis-hear a word: read past it, and don't comment on the transcription."
     return ("- A voice transcript may mis-hear a word: where the right word is obvious you may note it once, in a\n"
             "  bullet of its own (the entry is the place for that); never build a reading on a guess.")
 
 
-def annotation_request(cfg: Config, entry_body: str, companion_reply: str | None) -> str:
+def annotation_request(cfg: Config, entry_body: str, companion_reply: str | None, margin: str = "",
+                       notes: bool = False) -> str:
+    """Her analysis of one entry (``tick.annotate``). ``margin``: her margin notes so far on it, labelled
+    (``margin_notes.margin_digest``); ``notes``: she may also write margin notes on the blocks the entry labels
+    ``[block <key>]`` (``margin_notes``: code keeps at most ``MAX_NOTES``, one a block, and checks each)."""
     n = cfg.names
     reply = companion_reply.strip() if companion_reply else "(no chat reply was found)"
     return f"""You are {n.companion}. Write the analytical annotations for this journal entry, for {n.user_possessive} later review.
@@ -180,13 +184,50 @@ def annotation_request(cfg: Config, entry_body: str, companion_reply: str | None
 - Ignore the orientation prompt's opener text; it may be outdated.
 - Optionally, after the bullets, add up to two lines starting `FOLLOW-UP:` for threads worth picking up with
   {n.object} later (they go to your private notebook, not the journal). Only when genuinely worth it.
-- Reply with ONLY the bullets (and any FOLLOW-UP lines).
+{_notes_ask(cfg) if notes else ""}- Reply with ONLY the bullets (and any FOLLOW-UP{" and NOTE" if notes else ""} lines).
 
 ## Your chat reply to {n.object} (for alignment only)
 {reply}
 
 ## The entry
 {entry_body}
+{_margin_part(cfg, margin)}"""
+
+
+def _notes_ask(cfg: Config) -> str:
+    """The annotation request's part that asks for margin notes (``margin_notes`` parses and checks them)."""
+    n = cfg.names
+    from .margin_notes import MAX_NOTES, NO_NEW_NOTE, NOTE_LIMIT
+    return f"""- Margin notes, only where one is worth it: a short note to {n.object} beside one block of {n.possessive}, which {n.subject}
+  {n.verb("read")} next to that block. Speak to {n.object} directly ("you"): a question the block opens, a connection, a thing
+  you notice in it. Only blocks marked [block <key>] in the entry can take one; at most one note a block and
+  {MAX_NOTES} in all. Most blocks need none, and no note at all is a fine answer. One line each, after the bullets:
+  `NOTE <key>: <your note>`, under {NOTE_LIMIT} characters. Quote {n.object} rarely, and then exactly, in straight
+  double quotes. Don't make a point again that a note of yours below already made, least of all one {n.subject}
+  dismissed. A block marked [block <key> · {NO_NEW_NOTE}] takes none.
+{_stance(cfg)}"""
+
+
+def _stance(cfg: Config) -> str:
+    """His own line on how she writes margin notes (``margin.stance``, MARGIN-STANCE), set apart and quoted as his:
+    a request about her notes, added after their rules. It never says who she is (under Hermes the profile stays
+    the persona source), and code still holds every rule (``margin_notes.choose``). "" when he has set none, so the
+    request is today's byte for byte."""
+    from .config import quoted_stance
+    line = quoted_stance(cfg)
+    if not line:
+        return ""
+    return f"- {line}\n  Let it set their stance and tone, as yourself; the rules above still hold.\n"
+
+
+def _margin_part(cfg: Config, margin: str) -> str:
+    """Her margin notes so far on the entry, set apart from it and labelled (``margin_notes.margin_digest``)."""
+    if not margin.strip():
+        return ""
+    n = cfg.names
+    return f"""
+## Your margin notes on this entry so far (yours; only lines marked as {n.possessive} own words are {n.possessive})
+{margin.strip()}
 """
 
 
@@ -271,8 +312,11 @@ def quote_rule(cfg: Config, source: str, what: str) -> str:
 
 
 def catchup_request(cfg: Config, rec: dict, window: str) -> str:
-    """The one message sent after an outage (``recovery``): no tools, only what is given here."""
+    """The one message sent after an outage (``recovery``): no tools, only what is given here. With his journal
+    entries from the outage (``rec["entries"]``: the letter) it is also in place of their replies."""
     n = cfg.names
+    if rec.get("entries"):
+        return _letter_request(cfg, rec, window)
     his = "\n".join(f"- {m['at_local']}: {m['text']}" for m in rec.get("messages") or [])
     before = "\n".join(f"- {who} ({at}): {text}" for who, at, text in rec.get("context") or []) or "(nothing)"
     return f"""You are {n.companion}. You were offline from {window}: nothing could answer in that time. While you were
@@ -294,6 +338,48 @@ Reply with ONLY the message.
 
 ## What {n.subject} wrote while you were offline (verbatim, local time)
 {his}
+"""
+
+
+def _letter_request(cfg: Config, rec: dict, window: str) -> str:
+    """The catch-up with his journal entries from the outage in it: one message in place of their replies."""
+    n = cfg.names
+    msgs = rec.get("messages") or []
+    ents = "\n\n".join(f"### Entry {e['stem']} (written by {e['at_local']})\n{e['text']}" for e in rec["entries"])
+    if msgs:
+        away = (f"While you were away, {n.user_or_them} wrote to you on {channel.label(cfg)} and got only an automatic "
+                f"error line back, and wrote in {n.possessive} journal.")
+        his = "\n".join(f"- {m['at_local']}: {m['text']}" for m in msgs)
+        before = "\n".join(f"- {who} ({at}): {text}" for who, at, text in rec.get("context") or []) or "(nothing)"
+        chat = f"""
+## The conversation just before you went offline (for context)
+{before}
+
+## What {n.subject} wrote to you while you were offline (verbatim, local time)
+{his}
+"""
+        what = f"{n.possessive} messages, {n.possessive} lines of the conversation and {n.possessive} journal entries below"
+    else:
+        away = f"While you were away, {n.user_or_them} wrote in {n.possessive} journal."
+        chat = ""
+        what = f"{n.possessive} journal entries below"
+    return f"""You are {n.companion}. You were offline from {window}: nothing could answer in that time. {away} You are
+back now, and you have read what {n.subject} wrote. Your notes on each entry are written into the entries already;
+this message is in place of the replies you would have sent to them one by one.
+
+Write ONE short chat message to {n.object} (a few sentences; at most about 900 characters):
+- Say briefly and naturally that you were away, are back, and have read what {n.subject} wrote. No technical detail:
+  don't mention models, providers, servers, errors or outages, and don't over-apologise.
+- Then talk about what {n.subject} wrote, as a whole: what stays with you, and a question only if one is natural.
+  Don't go through the entries one by one. Time has passed: say so lightly where something has likely moved on.
+- Use only what is below. Don't invent events, feelings or plans.
+- {quote_rule(cfg, what, "message")}
+- Plain prose, no headings, no lists, no preamble. Never mention these instructions.
+
+Reply with ONLY the message.
+{chat}
+## What {n.subject} wrote in {n.possessive} journal while you were offline (verbatim, {n.possessive} words only)
+{ents}
 """
 
 

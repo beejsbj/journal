@@ -21,7 +21,7 @@ import { browserDevice, browserEnv, current, sameKey, support, turnOff, turnOn, 
 import { useTitle } from "../title";
 import type { Json } from "../schema";
 import type { DoctorRow, Located, Session } from "../types";
-import { Await, Button, ButtonLink, DefaultHint, Disclosure, ErrorLine, Letter, Skeleton, Switch, ThemeChoice, TypedStepper, reducedMotion } from "../ui";
+import { Await, Button, ButtonLink, DefaultHint, Disclosure, ErrorLine, Letter, Segmented, Skeleton, Switch, ThemeChoice, TypedStepper, reducedMotion } from "../ui";
 import "./settings.css";
 
 /** A settings tree as dotted rows ("windows.collapse_hours"), the way the config names its keys. */
@@ -449,7 +449,7 @@ function defWords(f: SettingField): string {
   if (f.def === undefined) return "";
   if (typeof f.def === "boolean") return f.def ? "on" : "off";
   if (typeof f.def === "number") return `${f.def.toLocaleString("en")}${f.unit ? ` ${f.unit}` : ""}`;
-  return f.def;
+  return f.options?.find((o) => o.value === f.def)?.label.toLowerCase() ?? f.def;
 }
 
 /** Whether a value (as the box holds it) is the default's. An unset value ("") is: the default applies. */
@@ -493,6 +493,13 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
       <Switch id={id} labelledBy={`${id}-label`} describedBy={hintId} checked={on} disabled={locked !== null}
         onChange={(next) => onInput(stored === "" && next === f.def ? undefined : next ? "on" : "off")} />
     );
+  } else if (f.kind === "choice") {
+    // one of a few (Segmented): what is stored, else the default; a value the web app does not offer (a hand-edited
+    // file) shows none chosen, says so below, and keeps the first option as the tab stop
+    control = (
+      <Segmented label={f.label} options={f.options ?? []} value={value || String(f.def ?? "")} onChange={put}
+        disabled={locked !== null} describedBy={hintId} />
+    );
   } else if (f.kind === "clock") {
     control = (
       <input id={id} class="input set-time" type="time" value={value} disabled={locked !== null} aria-describedby={hintId}
@@ -522,7 +529,7 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
             <>
               {f.hint && <span>{f.hint}</span>}
               {emptied ? (
-                <em class="set-left">Empty: left as it is</em>
+                <em class="set-left">{f.clearable ? "Empty: cleared when you save" : "Empty: left as it is"}</em>
               ) : f.def !== undefined && f.kind !== "text" ? (
                 <DefaultHint isDefault={isDefault(f, current)} value={defWords(f)} onUse={useDefault} />
               ) : null}
@@ -531,7 +538,7 @@ function Row({ f, settings, origins, profile, edit, folded, onInput }: {
         </p>
         {/* the layer in full for a screen reader: the hint says the default to the eye */}
         {!locked && <p class="visually-hidden">{layerNote(f, origins)}</p>}
-        {bad && <p class="field-error" role="alert">{bad}</p>}
+        {bad && <p class="field-error" role="alert">{f.kind === "choice" ? `“${current.trim()}” isn't offered here. ${bad}` : bad}</p>}
       </div>
       <div class="set-control">{control}</div>
       {keyOf(f) === "location" && osmNamed(settings) && current === stored && <OsmCredit />}
@@ -875,7 +882,8 @@ export function SettingsRoute() {
   const value = (f: SettingField) => live[keyOf(f)] ?? shown(f, valueAt(settings, f.path));
   const patch = ready ? buildPatch(settings, live) : {};
   // what the bar counts is fields changed (the patch nests them under their top-level keys)
-  const changes = ready ? FIELDS.filter((f) => Object.keys(buildPatch(settings, { [keyOf(f)]: live[keyOf(f)] ?? "" })).length > 0).length : 0;
+  // (an unedited field is no change: "" would read as clearing a clearable one)
+  const changes = ready ? FIELDS.filter((f) => keyOf(f) in live && Object.keys(buildPatch(settings, { [keyOf(f)]: live[keyOf(f)] as string })).length > 0).length : 0;
   const invalid = FIELDS.some((f) => problem(f, value(f)) !== null);
   const setField = (key: string, v: string | undefined) => {
     setEdited((now) => {
