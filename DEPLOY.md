@@ -31,8 +31,9 @@ uses the practice's own, as before. DECISIONS.md, BOOKENDS.
 the packaged files whenever their names, sizes or mtimes change (`library._stamp`). The entry change is in
 `entries.py` and `library.py`, which the gateway imports (the capture hook writes entries): **restart the gateway
 with the pin move** (`hermes gateway restart`), in a window. The tick (a fresh process) runs the new code at its next
-run; serve after `uv tool install --force` and the usual unit restart. The ids are unchanged, so the commands Hermes
-registered at load (`/morning`, `/evening`) stay right.
+run; serve after `uv tool install --force` and the usual unit restart. The practice ids are unchanged, so the commands Hermes
+registered at load (`/morning`, `/evening`) stay right. Question ids within them move (the evening's 2.5 and 5.2 are
+new, its close is now 5.3); records already sent keep the questions they were sent with.
 **When.** Deploy when no morning or evening prompt is open and unanswered: best after he has answered the evening
 and before the next morning goes out, and at least an hour from either ritual (the gateway restart's window rule),
 so no send reads half a reinstall. With the entry change this is belt and braces: between the pin move and the gateway restart the gateway
@@ -48,7 +49,9 @@ evening`); *Reset to default* takes the new one.
 `journal practices show evening` opens "1. Arriving" and ends "[5.3] You have lived this day. What do you want to
 carry into sleep?" `journal doctor` has no library problem.
 **Rollback.** `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the
-previous sha), then `hermes gateway restart`. Nothing to undo: entries written meanwhile keep what they folded.
+previous sha), then `hermes gateway restart`, at the same quiet time as the deploy: when no morning or evening prompt
+is open. The older code folds the practice's current questions, so a prompt sent with the new questions and answered
+after a rollback would fold the old ones. Nothing else to undo: entries written meanwhile keep what they folded.
 
 ## PROMPT-DECKS — seven prompt decks, none scheduled (2026-11-24; content plus one library function; **no gateway restart needed**, the next one names them in the companion's skill; no config or state change)
 
