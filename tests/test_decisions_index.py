@@ -27,10 +27,22 @@ Intro.
 - **BETA (2026-11-01) — a decision with a
   wrapped lead.** Words.
 - **BETA (2026-11-01) — a decision with a wrapped lead.** Same lead again.
+- **GAMMA (2026-11-02) — replaced later.**
+  *Superseded by DELTA (below): read that one.* Words.
+- **DELTA (2026-11-03) — the one that stands.** It says *Superseded* only mid-entry, so it stands.
 """
 
 
 class DecisionsIndexTest(unittest.TestCase):
+    def test_a_superseded_line_after_the_lead_and_no_counts(self):
+        # the review of #71: ONE-PROGRAM says it was replaced on the line after its lead; and a per-section count
+        # would go wrong when two PRs each add an entry and merge cleanly
+        new, _ = gen.build(SAMPLE)
+        index = new[new.index(gen.START):new.index(gen.END)]
+        self.assertIn("(#gamma-2026-11-02-replaced-later) · superseded", index)
+        self.assertIn("(#delta-2026-11-03-the-one-that-stands) · taken", index)
+        self.assertNotRegex(index, r"\*\*[^*]+\*\* \(\d+\)")
+
     def test_the_index_in_the_document_is_current(self):
         text = gen.DOC.read_text(encoding="utf-8")
         new, problems = gen.build(text)
@@ -44,7 +56,7 @@ class DecisionsIndexTest(unittest.TestCase):
         bullets = [line for line in text[b:].split("\n") if gen.BULLET.match(line)]
         rows = [line for line in text.split("\n") if gen.ROW.match(line)]
         self.assertEqual(len(listed), len(bullets) + len(rows))
-        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("open", "decided", "superseded") for line in listed))
+        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("raised", "taken", "superseded") for line in listed))
 
     def test_a_sample_gets_anchors_an_index_and_its_statuses(self):
         new, problems = gen.build(SAMPLE)
@@ -55,8 +67,8 @@ class DecisionsIndexTest(unittest.TestCase):
         index = new[new.index(gen.START):new.index(gen.END)]
         self.assertIn("· superseded", index)                    # row 2 is struck through
         self.assertIn("(#decision-2) · superseded", index)
-        self.assertIn("[ALPHA — an open point](#alpha-an-open-point) · open", index)
-        self.assertIn("a decision with a wrapped lead](#beta-2026-11-01-a-decision-with-a-wrapped-lead) · decided", index)
+        self.assertIn("[ALPHA — an open point](#alpha-an-open-point) · raised", index)
+        self.assertIn("a decision with a wrapped lead](#beta-2026-11-01-a-decision-with-a-wrapped-lead) · taken", index)
         ids = [m.group(1) for m in gen.ANCHOR.finditer(new)]
         self.assertEqual(len(ids), len(set(ids)))              # the repeated lead got its own anchor
         self.assertIn("-2", "".join(ids))

@@ -10,360 +10,360 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
 
 ## Index
 
-Read this, then only the entries your change touches. *open*: listed under "Raised by packages" (a title may say it was decided since: read the lead); *decided*: taken (the number table first, then the packages' entries); *superseded*: kept for the record, replaced by a later one.
+Read this, then only the entries your change touches. Each status says where an entry sits, not a reading of it: *raised*: listed under "Raised by packages", which holds open points and some since settled (read the entry); *taken*: in the number table or "Taken by packages"; *superseded*: struck through, or its lead or the line after it says it was replaced.
 
-**Numbered decisions** (12)
+**Numbered decisions**
 
-- [1. Program advance = settle, then advance](#decision-1) · decided
-- [2. Notebook injection stays per turn; the today block is a separate once-per-thread block](#decision-2) · decided
-- [3. practices_dir defaults to <state_dir>/practices, outside the vault](#decision-3) · decided
-- [4. The engine only ever appends his words; the web app is one more editor for him](#decision-4) · decided
-- [5. fix-life drops the Russian sessions, the intro image, inline buttons, and session 10's "create reminders?" question](#decision-5) · decided
-- [6. No AI titles and no mood/people chips in v1: no model calls from the UI](#decision-6) · decided
-- [7. Serve unit: MemoryHigh=384M, MemoryMax=768M, to be measured](#decision-7) · decided
-- [8. serve.bind and every firewall, reverse-proxy, local-DNS and tunnel step are the operator's at deploy time, not a package agent's](#decision-8) · decided
-- [9. WP14 (plainchat) is deferred](#decision-9) · decided
+- [1. Program advance = settle, then advance](#decision-1) · taken
+- [2. Notebook injection stays per turn; the today block is a separate once-per-thread block](#decision-2) · taken
+- [3. practices_dir defaults to <state_dir>/practices, outside the vault](#decision-3) · taken
+- [4. The engine only ever appends his words; the web app is one more editor for him](#decision-4) · taken
+- [5. fix-life drops the Russian sessions, the intro image, inline buttons, and session 10's "create reminders?" question](#decision-5) · taken
+- [6. No AI titles and no mood/people chips in v1: no model calls from the UI](#decision-6) · taken
+- [7. Serve unit: MemoryHigh=384M, MemoryMax=768M, to be measured](#decision-7) · taken
+- [8. serve.bind and every firewall, reverse-proxy, local-DNS and tunnel step are the operator's at deploy time, not a package agent's](#decision-8) · taken
+- [9. WP14 (plainchat) is deferred](#decision-9) · taken
 - [10. A responsive web app, not a PWA (the owner, 2026-10-19: a web app, not a phone app)](#decision-10) · superseded
-- [11. The front end is a PWA with a phone-first UX (the owner, 2026-10-20: yes to the PWA layer and a mobile UI; only a native app was ruled out)](#decision-11) · decided
-- [12. What gets journaled is configurable: capture.mode everything (default) or arm (the owner, 2026-10-20)](#decision-12) · decided
+- [11. The front end is a PWA with a phone-first UX (the owner, 2026-10-20: yes to the PWA layer and a mobile UI; only a native app was ruled out)](#decision-11) · taken
+- [12. What gets journaled is configurable: capture.mode everything (default) or arm (the owner, 2026-10-20)](#decision-12) · taken
 
-**Open points (raised by packages)** (66)
+**Open points (raised by packages)**
 
-- [OPEN-PROMPTS — a practice can be done without a chat message (design agreed, building; issues #13, #14)](#open-prompts-a-practice-can-be-done-without-a-ch) · open
-- [PROGRAM-KINDS — two kinds, practice and program (the owner's decisions taken 2026-11-10, the open points 2026-11-15; not built; issue #1)](#program-kinds-two-kinds-practice-and-program-the) · open
-- [SCRUB-PERSONAL — the source adapters and brain: (open, the owner's)](#scrub-personal-the-source-adapters-and-brain-ope) · open
-- [CHANNELS — one journal channel, or several (open; reframed by the owner 2026-11-15, issue #9)](#channels-one-journal-channel-or-several-open-ref) · open
-- [CHANNELS — /x in a chat that is not the journal's (open)](#channels-x-in-a-chat-that-is-not-the-journal-s-o) · open
-- [CHANNELS — a group chat or a thread as the journal's chat (open)](#channels-a-group-chat-or-a-thread-as-the-journal) · open
-- [CHANNELS — no fold, reply or keyboard off Telegram (open)](#channels-no-fold-reply-or-keyboard-off-telegram) · open
-- [IDENTITY — the entry's questions: folded or in full (decided 2026-11-15: folded)](#identity-the-entry-s-questions-folded-or-in-full) · open
-- [SENT-AS-SENT — program phases keep no question snapshot (open; see the decided entry at the end)](#sent-as-sent-program-phases-keep-no-question-sna) · open
-- [PRIV3 — the tool guard can be walked around by a shell, and the faces it leaves open reach the journal's writes (finding 1 of the window-D seam…](#priv3-the-tool-guard-can-be-walked-around-by-a-s) · open
-- [PRIV2 — a scheduled ritual still ends a bare-/x window](#priv2-a-scheduled-ritual-still-ends-a-bare-x-win) · open
-- [WP12 review — today.sources and coordinates are not in the settings form](#wp12-review-today-sources-and-coordinates-are-no) · open
-- [WP12 review — a meta PATCH on a key whose value the server cannot parse still replaces it](#wp12-review-a-meta-patch-on-a-key-whose-value-th) · open
-- [WP4 follow-up — a /next or /skip that lands just after the settle moved the run on still moves it once more](#wp4-follow-up-a-next-or-skip-that-lands-just-aft) · open
-- [WP4 — the runs routes of journal serve are still the WP9 stubs](#wp4-the-runs-routes-of-journal-serve-are-still-t) · open
-- [WP0 — kind_of keeps returning a string](#wp0-kind-of-keeps-returning-a-string) · open
-- [WP1 — midweek opener.shape](#wp1-midweek-opener-shape) · open
-- [WP1 — standalone practices_dir default](#wp1-standalone-practices-dir-default) · open
-- [WP1 → WP2 — three things the files now say that the engine still reads from elsewhere](#wp1-wp2-three-things-the-files-now-say-that-the) · open
-- [WP2 — /start is Hermes' own command](#wp2-start-is-hermes-own-command) · open
-- [WP2 — the opener request does not fold in practice.companion](#wp2-the-opener-request-does-not-fold-in-practice) · open
-- [WP2 — an entry's bank is the practice as it is at the first reply](#wp2-an-entry-s-bank-is-the-practice-as-it-is-at) · open
-- [WP2 — three existing assertions changed on purpose](#wp2-three-existing-assertions-changed-on-purpose) · open
-- [WP2 review — a ritual's name alone still makes a file an entry for the readers](#wp2-review-a-ritual-s-name-alone-still-makes-a-f) · open
-- [WP3 — .github/workflows/test.yml ran only on pushes to main and on PRs,](#wp3-github-workflows-test-yml-ran-only-on-pushes) · open
-- [WP3 — thread_started takes the stamps, not the turn](#wp3-thread-started-takes-the-stamps-not-the-turn) · open
-- [WP3 — today_injected_at cannot be inside the current thread,](#wp3-today-injected-at-cannot-be-inside-the-curre) · open
-- [WP3 — the programs source and the "program:" line wait for WP4](#wp3-the-programs-source-and-the-program-line-wai) · open
-- [WP3 — today.collect's shape is not API.md's GET /today](#wp3-today-collect-s-shape-is-not-api-md-s-get-to) · open
-- [WP3 → WP9 — three fixed-date tests aged out (2026-10-17); and what they showed about the conversation writer](#wp3-wp9-three-fixed-date-tests-aged-out-2026-10) · open
-- [WP9 — the overlay carries serve. but not serve.bind](#wp9-the-overlay-carries-serve-but-not-serve-bind) · open
-- [WP12 — programs are listed and run in the app, but their files are not edited there](#wp12-programs-are-listed-and-run-in-the-app-but) · open
-- [WP12 — drag to reorder is up/down buttons](#wp12-drag-to-reorder-is-up-down-buttons) · open
-- [WP11 — practice emoji](#wp11-practice-emoji) · open
-- [WP11 — node and the artifact](#wp11-node-and-the-artifact) · open
-- [WP4 — session 10's interrupts are listed, not scheduled](#wp4-session-10-s-interrupts-are-listed-not-sched) · open
-- [WP4 — no program block yet; a phase answer can carry the today block](#wp4-no-program-block-yet-a-phase-answer-can-carr) · open
-- [WP4 — a program file cannot be rendered back yet, and §7's "refuse a phase edit under an active run" is not in library.problems](#wp4-a-program-file-cannot-be-rendered-back-yet-a) · open
-- [WP4 — the ledger grows by about 3.6 KB per phase sent](#wp4-the-ledger-grows-by-about-3-6-kb-per-phase-s) · open
-- [WP4 — main's CI has been red since 2026-10-17](#wp4-main-s-ci-has-been-red-since-2026-10-17) · open
-- [WP5 — the interrupt's reply is a gateway-side write, though the package is tick-side](#wp5-the-interrupt-s-reply-is-a-gateway-side-writ) · open
-- [WP5 — the web app's entry document does not carry the interrupt](#wp5-the-web-app-s-entry-document-does-not-carry) · open
-- [WP5 — a repeat run of session 10 shares the interrupt keys](#wp5-a-repeat-run-of-session-10-shares-the-interr) · open
-- [WP5 — the insights document is compiled at the end of the run, before the protocol day](#wp5-the-insights-document-is-compiled-at-the-end) · open
-- [WP5 — a definition that goes away between the run and its protocol day](#wp5-a-definition-that-goes-away-between-the-run) · open
-- [WP10 follow-up — a reply to a session-10 interrupt from the web](#wp10-follow-up-a-reply-to-a-session-10-interrupt) · open
-- [WP10 follow-up — program definitions in the library routes](#wp10-follow-up-program-definitions-in-the-librar) · open
-- [WP6 — a phase answer the hook missed gets no program block](#wp6-a-phase-answer-the-hook-missed-gets-no-progr) · open
-- [WP6 — the block for a voice phase answer is unverified until live](#wp6-the-block-for-a-voice-phase-answer-is-unveri) · open
-- [WP6 — an interrupt's reply gets no program block](#wp6-an-interrupt-s-reply-gets-no-program-block) · open
-- [WP7 — the chat readers' row definitions still differ; WP7 kept them, it did not unify them](#wp7-the-chat-readers-row-definitions-still-diffe) · open
-- [WP7 — audio.py still imports Hermes' speech-to-text in the core](#wp7-audio-py-still-imports-hermes-speech-to-text) · open
-- [WP7 — the transcript's last_activity exists but nothing reads it yet](#wp7-the-transcript-s-last-activity-exists-but-no) · open
-- [WP8 — left as they were, not WP8's brief:](#wp8-left-as-they-were-not-wp8-s-brief) · open
-- [WP8 — the seam is Telegram-keyed, and tools.call does not run the guard](#wp8-the-seam-is-telegram-keyed-and-tools-call-do) · open
-- [MCP — a note from an MCP client is filed as the companion's](#mcp-a-note-from-an-mcp-client-is-filed-as-the-co) · open
-- [MCP — journal_save takes no client id, so a client's retry of a save that did land saves it twice](#mcp-journal-save-takes-no-client-id-so-a-client) · open
-- [MCP — no block on an existing entry, no program answer](#mcp-no-block-on-an-existing-entry-no-program-ans) · open
-- [CAPMODE — under capture.mode: arm, the first message after a prompt is still taken as its answer (rule 2), so ordinary chat can still be journaled…](#capmode-under-capture-mode-arm-the-first-message) · open
-- [CAPMODE — capture.mode is not in the web app's settings form (config.WEB_WRITABLE)](#capmode-capture-mode-is-not-in-the-web-app-s-set) · open
-- [TSAUTH — the live journal-serve unit's sandbox is not in effect](#tsauth-the-live-journal-serve-unit-s-sandbox-is) · open
-- [TSAUTH — the example overlay shows the reverse-proxy route, not tailscale serve](#tsauth-the-example-overlay-shows-the-reverse-pro) · open
-- [WEB-DESIGN — whether an opener can carry what was said off the record has not been verified](#web-design-whether-an-opener-can-carry-what-was) · open
-- [BACKLOG-BACKFILL — older unannotated files, and unannotated program sessions, keep the old boundary](#backlog-backfill-older-unannotated-files-and-una) · open
-- [OWN-WORDS — four things around a queued picture and her context, left open](#own-words-four-things-around-a-queued-picture-an) · open
-- [TICK-LOCK-WAIT (2026-11-24) — a /next or journal send waits behind a tick's model calls; measured; fixed by option (b), the owner's choice of…](#tick-lock-wait-2026-11-24-a-next-or-journal-send) · open
+- [OPEN-PROMPTS — a practice can be done without a chat message (design agreed, building; issues #13, #14)](#open-prompts-a-practice-can-be-done-without-a-ch) · raised
+- [PROGRAM-KINDS — two kinds, practice and program (the owner's decisions taken 2026-11-10, the open points 2026-11-15; not built; issue #1)](#program-kinds-two-kinds-practice-and-program-the) · raised
+- [SCRUB-PERSONAL — the source adapters and brain: (open, the owner's)](#scrub-personal-the-source-adapters-and-brain-ope) · raised
+- [CHANNELS — one journal channel, or several (open; reframed by the owner 2026-11-15, issue #9)](#channels-one-journal-channel-or-several-open-ref) · raised
+- [CHANNELS — /x in a chat that is not the journal's (open)](#channels-x-in-a-chat-that-is-not-the-journal-s-o) · raised
+- [CHANNELS — a group chat or a thread as the journal's chat (open)](#channels-a-group-chat-or-a-thread-as-the-journal) · raised
+- [CHANNELS — no fold, reply or keyboard off Telegram (open)](#channels-no-fold-reply-or-keyboard-off-telegram) · raised
+- [IDENTITY — the entry's questions: folded or in full (decided 2026-11-15: folded)](#identity-the-entry-s-questions-folded-or-in-full) · raised
+- [SENT-AS-SENT — program phases keep no question snapshot (open; see the decided entry at the end)](#sent-as-sent-program-phases-keep-no-question-sna) · raised
+- [PRIV3 — the tool guard can be walked around by a shell, and the faces it leaves open reach the journal's writes (finding 1 of the window-D seam…](#priv3-the-tool-guard-can-be-walked-around-by-a-s) · raised
+- [PRIV2 — a scheduled ritual still ends a bare-/x window](#priv2-a-scheduled-ritual-still-ends-a-bare-x-win) · raised
+- [WP12 review — today.sources and coordinates are not in the settings form](#wp12-review-today-sources-and-coordinates-are-no) · raised
+- [WP12 review — a meta PATCH on a key whose value the server cannot parse still replaces it](#wp12-review-a-meta-patch-on-a-key-whose-value-th) · raised
+- [WP4 follow-up — a /next or /skip that lands just after the settle moved the run on still moves it once more](#wp4-follow-up-a-next-or-skip-that-lands-just-aft) · raised
+- [WP4 — the runs routes of journal serve are still the WP9 stubs](#wp4-the-runs-routes-of-journal-serve-are-still-t) · raised
+- [WP0 — kind_of keeps returning a string](#wp0-kind-of-keeps-returning-a-string) · raised
+- [WP1 — midweek opener.shape](#wp1-midweek-opener-shape) · raised
+- [WP1 — standalone practices_dir default](#wp1-standalone-practices-dir-default) · raised
+- [WP1 → WP2 — three things the files now say that the engine still reads from elsewhere](#wp1-wp2-three-things-the-files-now-say-that-the) · raised
+- [WP2 — /start is Hermes' own command](#wp2-start-is-hermes-own-command) · raised
+- [WP2 — the opener request does not fold in practice.companion](#wp2-the-opener-request-does-not-fold-in-practice) · raised
+- [WP2 — an entry's bank is the practice as it is at the first reply](#wp2-an-entry-s-bank-is-the-practice-as-it-is-at) · raised
+- [WP2 — three existing assertions changed on purpose](#wp2-three-existing-assertions-changed-on-purpose) · raised
+- [WP2 review — a ritual's name alone still makes a file an entry for the readers](#wp2-review-a-ritual-s-name-alone-still-makes-a-f) · raised
+- [WP3 — .github/workflows/test.yml ran only on pushes to main and on PRs,](#wp3-github-workflows-test-yml-ran-only-on-pushes) · raised
+- [WP3 — thread_started takes the stamps, not the turn](#wp3-thread-started-takes-the-stamps-not-the-turn) · raised
+- [WP3 — today_injected_at cannot be inside the current thread,](#wp3-today-injected-at-cannot-be-inside-the-curre) · raised
+- [WP3 — the programs source and the "program:" line wait for WP4](#wp3-the-programs-source-and-the-program-line-wai) · raised
+- [WP3 — today.collect's shape is not API.md's GET /today](#wp3-today-collect-s-shape-is-not-api-md-s-get-to) · raised
+- [WP3 → WP9 — three fixed-date tests aged out (2026-10-17); and what they showed about the conversation writer](#wp3-wp9-three-fixed-date-tests-aged-out-2026-10) · raised
+- [WP9 — the overlay carries serve. but not serve.bind](#wp9-the-overlay-carries-serve-but-not-serve-bind) · raised
+- [WP12 — programs are listed and run in the app, but their files are not edited there](#wp12-programs-are-listed-and-run-in-the-app-but) · raised
+- [WP12 — drag to reorder is up/down buttons](#wp12-drag-to-reorder-is-up-down-buttons) · raised
+- [WP11 — practice emoji](#wp11-practice-emoji) · raised
+- [WP11 — node and the artifact](#wp11-node-and-the-artifact) · raised
+- [WP4 — session 10's interrupts are listed, not scheduled](#wp4-session-10-s-interrupts-are-listed-not-sched) · raised
+- [WP4 — no program block yet; a phase answer can carry the today block](#wp4-no-program-block-yet-a-phase-answer-can-carr) · raised
+- [WP4 — a program file cannot be rendered back yet, and §7's "refuse a phase edit under an active run" is not in library.problems](#wp4-a-program-file-cannot-be-rendered-back-yet-a) · raised
+- [WP4 — the ledger grows by about 3.6 KB per phase sent](#wp4-the-ledger-grows-by-about-3-6-kb-per-phase-s) · raised
+- [WP4 — main's CI has been red since 2026-10-17](#wp4-main-s-ci-has-been-red-since-2026-10-17) · raised
+- [WP5 — the interrupt's reply is a gateway-side write, though the package is tick-side](#wp5-the-interrupt-s-reply-is-a-gateway-side-writ) · raised
+- [WP5 — the web app's entry document does not carry the interrupt](#wp5-the-web-app-s-entry-document-does-not-carry) · raised
+- [WP5 — a repeat run of session 10 shares the interrupt keys](#wp5-a-repeat-run-of-session-10-shares-the-interr) · raised
+- [WP5 — the insights document is compiled at the end of the run, before the protocol day](#wp5-the-insights-document-is-compiled-at-the-end) · raised
+- [WP5 — a definition that goes away between the run and its protocol day](#wp5-a-definition-that-goes-away-between-the-run) · raised
+- [WP10 follow-up — a reply to a session-10 interrupt from the web](#wp10-follow-up-a-reply-to-a-session-10-interrupt) · raised
+- [WP10 follow-up — program definitions in the library routes](#wp10-follow-up-program-definitions-in-the-librar) · raised
+- [WP6 — a phase answer the hook missed gets no program block](#wp6-a-phase-answer-the-hook-missed-gets-no-progr) · raised
+- [WP6 — the block for a voice phase answer is unverified until live](#wp6-the-block-for-a-voice-phase-answer-is-unveri) · raised
+- [WP6 — an interrupt's reply gets no program block](#wp6-an-interrupt-s-reply-gets-no-program-block) · raised
+- [WP7 — the chat readers' row definitions still differ; WP7 kept them, it did not unify them](#wp7-the-chat-readers-row-definitions-still-diffe) · raised
+- [WP7 — audio.py still imports Hermes' speech-to-text in the core](#wp7-audio-py-still-imports-hermes-speech-to-text) · raised
+- [WP7 — the transcript's last_activity exists but nothing reads it yet](#wp7-the-transcript-s-last-activity-exists-but-no) · raised
+- [WP8 — left as they were, not WP8's brief:](#wp8-left-as-they-were-not-wp8-s-brief) · raised
+- [WP8 — the seam is Telegram-keyed, and tools.call does not run the guard](#wp8-the-seam-is-telegram-keyed-and-tools-call-do) · raised
+- [MCP — a note from an MCP client is filed as the companion's](#mcp-a-note-from-an-mcp-client-is-filed-as-the-co) · raised
+- [MCP — journal_save takes no client id, so a client's retry of a save that did land saves it twice](#mcp-journal-save-takes-no-client-id-so-a-client) · raised
+- [MCP — no block on an existing entry, no program answer](#mcp-no-block-on-an-existing-entry-no-program-ans) · raised
+- [CAPMODE — under capture.mode: arm, the first message after a prompt is still taken as its answer (rule 2), so ordinary chat can still be journaled…](#capmode-under-capture-mode-arm-the-first-message) · raised
+- [CAPMODE — capture.mode is not in the web app's settings form (config.WEB_WRITABLE)](#capmode-capture-mode-is-not-in-the-web-app-s-set) · raised
+- [TSAUTH — the live journal-serve unit's sandbox is not in effect](#tsauth-the-live-journal-serve-unit-s-sandbox-is) · raised
+- [TSAUTH — the example overlay shows the reverse-proxy route, not tailscale serve](#tsauth-the-example-overlay-shows-the-reverse-pro) · raised
+- [WEB-DESIGN — whether an opener can carry what was said off the record has not been verified](#web-design-whether-an-opener-can-carry-what-was) · raised
+- [BACKLOG-BACKFILL — older unannotated files, and unannotated program sessions, keep the old boundary](#backlog-backfill-older-unannotated-files-and-una) · raised
+- [OWN-WORDS — four things around a queued picture and her context, left open](#own-words-four-things-around-a-queued-picture-an) · raised
+- [TICK-LOCK-WAIT (2026-11-24) — a /next or journal send waits behind a tick's model calls; measured; fixed by option (b), the owner's choice of…](#tick-lock-wait-2026-11-24-a-next-or-journal-send) · raised
 
-**Taken by packages** (266)
+**Taken by packages**
 
-- [WP0 — an unknown entry id is recognised only with the engine's authorship marker](#wp0-an-unknown-entry-id-is-recognised-only-with) · decided
-- [WP0 — one set of ids per lookup](#wp0-one-set-of-ids-per-lookup) · decided
-- [WP0 — a name that reads two ways is settled by the known ids, longest id first](#wp0-a-name-that-reads-two-ways-is-settled-by-the) · decided
-- [WP1 — the facade reflects the packaged built-ins only](#wp1-the-facade-reflects-the-packaged-built-ins-o) · decided
-- [WP1 — CLI actions are list | show | validate | render | fork](#wp1-cli-actions-are-list-show-validate-render-fo) · decided
-- [WP1 — source is on the library, not the practice](#wp1-source-is-on-the-library-not-the-practice) · decided
-- [WP1 — Practice.plain_opener(names) renders opener.plain](#wp1-practice-plain-opener-names-renders-opener-p) · decided
-- [WP1 — two parser details for exact round trips](#wp1-two-parser-details-for-exact-round-trips) · decided
-- [WP1 — library ids are reserved against the dated table, not the live registry](#wp1-library-ids-are-reserved-against-the-dated-t) · decided
-- [WP1 — a practice file is read strictly where a mistake would lose a question](#wp1-a-practice-file-is-read-strictly-where-a-mis) · decided
-- [WP1 — config paths](#wp1-config-paths) · decided
-- [WP1 — Practice.schedule and Practice.sections are tuples](#wp1-practice-schedule-and-practice-sections-are) · decided
-- [WP2 — schedule.<id> is an override of the file, and the config no longer has a default for it](#wp2-schedule-id-is-an-override-of-the-file-and-t) · decided
-- [WP2 — the configured window still governs the built-ins](#wp2-the-configured-window-still-governs-the-buil) · decided
-- [WP2 — entries.known_ids is not widened to the library](#wp2-entries-known-ids-is-not-widened-to-the-libr) · decided
-- [WP2 — the skill's Kinds lines are the files' companion: lines as written,](#wp2-the-skill-s-kinds-lines-are-the-files-compan) · decided
-- [WP2 — what closes a period](#wp2-what-closes-a-period) · decided
-- [WP2 — /start <id>](#wp2-start-id) · decided
-- [WP2 — the opt-out verdict reads the dated table only](#wp2-the-opt-out-verdict-reads-the-dated-table-on) · decided
-- [WP2 — opener.mode: plain is honoured:](#wp2-opener-mode-plain-is-honoured) · decided
-- [WP2 — tick.send_prompt(cfg, record, log, , retry, refold, label)](#wp2-tick-send-prompt-cfg-record-log-retry-refold) · decided
-- [WP2 review — a first reply never writes into a file that is not that practice's entry](#wp2-review-a-first-reply-never-writes-into-a-fil) · decided
-- [WP2 review — prompt ids are unique by construction of the library](#wp2-review-prompt-ids-are-unique-by-construction) · decided
-- [WP2 review — a fork folds as the built-in did](#wp2-review-a-fork-folds-as-the-built-in-did) · decided
-- [WP2 review — an override that shadows a file is said where he edits](#wp2-review-an-override-that-shadows-a-file-is-sa) · decided
-- [WP2 review — /journal-start under Hermes' slash gating](#wp2-review-journal-start-under-hermes-slash-gati) · decided
-- [WP2 review — a schedule that is not an object](#wp2-review-a-schedule-that-is-not-an-object) · decided
-- [WP3 — a chat turn now writes hook-state.json (its last_his stamp)](#wp3-a-chat-turn-now-writes-hook-state-json-its-l) · decided
-- [WP3 — only the journal's chat platform has threads](#wp3-only-the-journal-s-chat-platform-has-threads) · decided
-- [WP3 — the tick stamps last_send in tick.send_prompt,](#wp3-the-tick-stamps-last-send-in-tick-send-promp) · decided
-- [WP3 — what the cache holds and how stale it may be](#wp3-what-the-cache-holds-and-how-stale-it-may-be) · decided
-- [WP3 — when a thread starts](#wp3-when-a-thread-starts) · decided
-- [WP3 — line rules](#wp3-line-rules) · decided
-- [WP3 — config sanity](#wp3-config-sanity) · decided
-- [WP9 — GET /api/v1/today is today.collect(cfg, now) as it is,](#wp9-get-api-v1-today-is-today-collect-cfg-now-as) · decided
-- [WP9 — /healthz reports code, not commit](#wp9-healthz-reports-code-not-commit) · decided
-- [WP9 — the token and the cookie](#wp9-the-token-and-the-cookie) · decided
-- [WP9 — the session cookie is __Host-journal_session,](#wp9-the-session-cookie-is-host-journal-session) · decided
-- [WP9 — a reply closes the connection when the request's body was not read](#wp9-a-reply-closes-the-connection-when-the-reque) · decided
-- [WP9 — the order of checks](#wp9-the-order-of-checks) · decided
-- [WP9 — the fence is serve's own imports; the reach is fenced by behaviour](#wp9-the-fence-is-serve-s-own-imports-the-reach-i) · decided
-- [WP9 — the document](#wp9-the-document) · decided
-- [WP9 — media](#wp9-media) · decided
-- [WP9 — programs stub](#wp9-programs-stub) · decided
-- [WP9 — doctor's serve rows run in every journal doctor](#wp9-doctor-s-serve-rows-run-in-every-journal-doc) · decided
-- [WP9 — the unit](#wp9-the-unit) · decided
-- [WP9 — serve.allow_write](#wp9-serve-allow-write) · decided
-- [WP4 — program commands: /next, /skip, /back, /break (pause), /program (status); resume is /start <id>](#wp4-program-commands-next-skip-back-break-pause) · decided
-- [WP4 — the open phase takes every message; a phase the run has left takes only direct replies](#wp4-the-open-phase-takes-every-message-a-phase-t) · decided
-- [WP4 — the advance key and the visit](#wp4-the-advance-key-and-the-visit) · decided
-- [WP4 — review fixes: an open phase is the newest prompt, a break closes it, a command knows its phase, a send never closes a private window](#wp4-review-fixes-an-open-phase-is-the-newest-pro) · decided
-- [WP4 — cross-review fixes](#wp4-cross-review-fixes) · decided
-- [WP4 — cross-review fixes, second round](#wp4-cross-review-fixes-second-round) · decided
-- [WP4 — cross-review fixes, third round](#wp4-cross-review-fixes-third-round) · decided
-- [WP4 — cross-review fixes, fourth round](#wp4-cross-review-fixes-fourth-round) · decided
-- [WP4 — the program reply note keeps the journal reply frame](#wp4-the-program-reply-note-keeps-the-journal-rep) · decided
-- [WP4 — the session entry](#wp4-the-session-entry) · decided
-- [WP4 — summary and document slots](#wp4-summary-and-document-slots) · decided
-- [WP4 — reflect and bridges are two settings](#wp4-reflect-and-bridges-are-two-settings) · decided
-- [WP4 — what the port changed](#wp4-what-the-port-changed) · decided
-- [WP4 — annotations once per session; the day reflection does not wait for one](#wp4-annotations-once-per-session-the-day-reflect) · decided
-- [WP4 — a long phase is split on its boundary](#wp4-a-long-phase-is-split-on-its-boundary) · decided
-- [WP10 — serve.allow_write is enforced, and fails closed](#wp10-serve-allow-write-is-enforced-and-fails-clo) · decided
-- [WP10 — a web write is the engine's write](#wp10-a-web-write-is-the-engine-s-write) · decided
-- [WP10 — /x and the engine's marker on the web](#wp10-x-and-the-engine-s-marker-on-the-web) · decided
-- [WP10 — locks are bounded, not changed](#wp10-locks-are-bounded-not-changed) · decided
-- [WP10 — blocks](#wp10-blocks) · decided
-- [WP10 — meta](#wp10-meta) · decided
-- [WP10 — the library](#wp10-the-library) · decided
-- [WP10 — settings](#wp10-settings) · decided
-- [WP10 — uploads](#wp10-uploads) · decided
-- [WP10 — sends and the sandbox](#wp10-sends-and-the-sandbox) · decided
-- [WP10 — programs are stubs](#wp10-programs-are-stubs) · decided
-- [WP10 — the web writes only to files the engine wrote](#wp10-the-web-writes-only-to-files-the-engine-wro) · decided
-- [WP10 — settings have ranges, not just signs](#wp10-settings-have-ranges-not-just-signs) · decided
-- [WP10 — a spawned send carries HERMES_HOME](#wp10-a-spawned-send-carries-hermes-home) · decided
+- [WP0 — an unknown entry id is recognised only with the engine's authorship marker](#wp0-an-unknown-entry-id-is-recognised-only-with) · taken
+- [WP0 — one set of ids per lookup](#wp0-one-set-of-ids-per-lookup) · taken
+- [WP0 — a name that reads two ways is settled by the known ids, longest id first](#wp0-a-name-that-reads-two-ways-is-settled-by-the) · taken
+- [WP1 — the facade reflects the packaged built-ins only](#wp1-the-facade-reflects-the-packaged-built-ins-o) · taken
+- [WP1 — CLI actions are list | show | validate | render | fork](#wp1-cli-actions-are-list-show-validate-render-fo) · taken
+- [WP1 — source is on the library, not the practice](#wp1-source-is-on-the-library-not-the-practice) · taken
+- [WP1 — Practice.plain_opener(names) renders opener.plain](#wp1-practice-plain-opener-names-renders-opener-p) · taken
+- [WP1 — two parser details for exact round trips](#wp1-two-parser-details-for-exact-round-trips) · taken
+- [WP1 — library ids are reserved against the dated table, not the live registry](#wp1-library-ids-are-reserved-against-the-dated-t) · taken
+- [WP1 — a practice file is read strictly where a mistake would lose a question](#wp1-a-practice-file-is-read-strictly-where-a-mis) · taken
+- [WP1 — config paths](#wp1-config-paths) · taken
+- [WP1 — Practice.schedule and Practice.sections are tuples](#wp1-practice-schedule-and-practice-sections-are) · taken
+- [WP2 — schedule.<id> is an override of the file, and the config no longer has a default for it](#wp2-schedule-id-is-an-override-of-the-file-and-t) · taken
+- [WP2 — the configured window still governs the built-ins](#wp2-the-configured-window-still-governs-the-buil) · taken
+- [WP2 — entries.known_ids is not widened to the library](#wp2-entries-known-ids-is-not-widened-to-the-libr) · taken
+- [WP2 — the skill's Kinds lines are the files' companion: lines as written,](#wp2-the-skill-s-kinds-lines-are-the-files-compan) · taken
+- [WP2 — what closes a period](#wp2-what-closes-a-period) · taken
+- [WP2 — /start <id>](#wp2-start-id) · taken
+- [WP2 — the opt-out verdict reads the dated table only](#wp2-the-opt-out-verdict-reads-the-dated-table-on) · taken
+- [WP2 — opener.mode: plain is honoured:](#wp2-opener-mode-plain-is-honoured) · taken
+- [WP2 — tick.send_prompt(cfg, record, log, , retry, refold, label)](#wp2-tick-send-prompt-cfg-record-log-retry-refold) · taken
+- [WP2 review — a first reply never writes into a file that is not that practice's entry](#wp2-review-a-first-reply-never-writes-into-a-fil) · taken
+- [WP2 review — prompt ids are unique by construction of the library](#wp2-review-prompt-ids-are-unique-by-construction) · taken
+- [WP2 review — a fork folds as the built-in did](#wp2-review-a-fork-folds-as-the-built-in-did) · taken
+- [WP2 review — an override that shadows a file is said where he edits](#wp2-review-an-override-that-shadows-a-file-is-sa) · taken
+- [WP2 review — /journal-start under Hermes' slash gating](#wp2-review-journal-start-under-hermes-slash-gati) · taken
+- [WP2 review — a schedule that is not an object](#wp2-review-a-schedule-that-is-not-an-object) · taken
+- [WP3 — a chat turn now writes hook-state.json (its last_his stamp)](#wp3-a-chat-turn-now-writes-hook-state-json-its-l) · taken
+- [WP3 — only the journal's chat platform has threads](#wp3-only-the-journal-s-chat-platform-has-threads) · taken
+- [WP3 — the tick stamps last_send in tick.send_prompt,](#wp3-the-tick-stamps-last-send-in-tick-send-promp) · taken
+- [WP3 — what the cache holds and how stale it may be](#wp3-what-the-cache-holds-and-how-stale-it-may-be) · taken
+- [WP3 — when a thread starts](#wp3-when-a-thread-starts) · taken
+- [WP3 — line rules](#wp3-line-rules) · taken
+- [WP3 — config sanity](#wp3-config-sanity) · taken
+- [WP9 — GET /api/v1/today is today.collect(cfg, now) as it is,](#wp9-get-api-v1-today-is-today-collect-cfg-now-as) · taken
+- [WP9 — /healthz reports code, not commit](#wp9-healthz-reports-code-not-commit) · taken
+- [WP9 — the token and the cookie](#wp9-the-token-and-the-cookie) · taken
+- [WP9 — the session cookie is __Host-journal_session,](#wp9-the-session-cookie-is-host-journal-session) · taken
+- [WP9 — a reply closes the connection when the request's body was not read](#wp9-a-reply-closes-the-connection-when-the-reque) · taken
+- [WP9 — the order of checks](#wp9-the-order-of-checks) · taken
+- [WP9 — the fence is serve's own imports; the reach is fenced by behaviour](#wp9-the-fence-is-serve-s-own-imports-the-reach-i) · taken
+- [WP9 — the document](#wp9-the-document) · taken
+- [WP9 — media](#wp9-media) · taken
+- [WP9 — programs stub](#wp9-programs-stub) · taken
+- [WP9 — doctor's serve rows run in every journal doctor](#wp9-doctor-s-serve-rows-run-in-every-journal-doc) · taken
+- [WP9 — the unit](#wp9-the-unit) · taken
+- [WP9 — serve.allow_write](#wp9-serve-allow-write) · taken
+- [WP4 — program commands: /next, /skip, /back, /break (pause), /program (status); resume is /start <id>](#wp4-program-commands-next-skip-back-break-pause) · taken
+- [WP4 — the open phase takes every message; a phase the run has left takes only direct replies](#wp4-the-open-phase-takes-every-message-a-phase-t) · taken
+- [WP4 — the advance key and the visit](#wp4-the-advance-key-and-the-visit) · taken
+- [WP4 — review fixes: an open phase is the newest prompt, a break closes it, a command knows its phase, a send never closes a private window](#wp4-review-fixes-an-open-phase-is-the-newest-pro) · taken
+- [WP4 — cross-review fixes](#wp4-cross-review-fixes) · taken
+- [WP4 — cross-review fixes, second round](#wp4-cross-review-fixes-second-round) · taken
+- [WP4 — cross-review fixes, third round](#wp4-cross-review-fixes-third-round) · taken
+- [WP4 — cross-review fixes, fourth round](#wp4-cross-review-fixes-fourth-round) · taken
+- [WP4 — the program reply note keeps the journal reply frame](#wp4-the-program-reply-note-keeps-the-journal-rep) · taken
+- [WP4 — the session entry](#wp4-the-session-entry) · taken
+- [WP4 — summary and document slots](#wp4-summary-and-document-slots) · taken
+- [WP4 — reflect and bridges are two settings](#wp4-reflect-and-bridges-are-two-settings) · taken
+- [WP4 — what the port changed](#wp4-what-the-port-changed) · taken
+- [WP4 — annotations once per session; the day reflection does not wait for one](#wp4-annotations-once-per-session-the-day-reflect) · taken
+- [WP4 — a long phase is split on its boundary](#wp4-a-long-phase-is-split-on-its-boundary) · taken
+- [WP10 — serve.allow_write is enforced, and fails closed](#wp10-serve-allow-write-is-enforced-and-fails-clo) · taken
+- [WP10 — a web write is the engine's write](#wp10-a-web-write-is-the-engine-s-write) · taken
+- [WP10 — /x and the engine's marker on the web](#wp10-x-and-the-engine-s-marker-on-the-web) · taken
+- [WP10 — locks are bounded, not changed](#wp10-locks-are-bounded-not-changed) · taken
+- [WP10 — blocks](#wp10-blocks) · taken
+- [WP10 — meta](#wp10-meta) · taken
+- [WP10 — the library](#wp10-the-library) · taken
+- [WP10 — settings](#wp10-settings) · taken
+- [WP10 — uploads](#wp10-uploads) · taken
+- [WP10 — sends and the sandbox](#wp10-sends-and-the-sandbox) · taken
+- [WP10 — programs are stubs](#wp10-programs-are-stubs) · taken
+- [WP10 — the web writes only to files the engine wrote](#wp10-the-web-writes-only-to-files-the-engine-wro) · taken
+- [WP10 — settings have ranges, not just signs](#wp10-settings-have-ranges-not-just-signs) · taken
+- [WP10 — a spawned send carries HERMES_HOME](#wp10-a-spawned-send-carries-hermes-home) · taken
 - [WP11 — a web app, not a PWA (decision 10; superseded 2026-10-20 by decision 11 and the PWA package below)](#wp11-a-web-app-not-a-pwa-decision-10-superseded) · superseded
-- [WP11 — the build and its guard](#wp11-the-build-and-its-guard) · decided
-- [WP11 — /today carries week, added by the route, not by today.collect](#wp11-today-carries-week-added-by-the-route-not-b) · decided
-- [WP11 — two more additive API fields](#wp11-two-more-additive-api-fields) · decided
-- [WP11 — Library lists programs (found by the Codex review)](#wp11-library-lists-programs-found-by-the-codex-r) · decided
-- [WP11 — the week strip's mixed day](#wp11-the-week-strip-s-mixed-day) · decided
-- [WP11 — Codex round 3](#wp11-codex-round-3) · decided
-- [WP11 — Codex round 4](#wp11-codex-round-4) · decided
-- [WP11 — Codex round 5](#wp11-codex-round-5) · decided
-- [WP11 — known, not taken](#wp11-known-not-taken) · decided
-- [WP11 — today.collect(stems=True)](#wp11-today-collect-stems-true) · decided
-- [WP11 — tests/fixtures/api/.json pin the answers the web tests read](#wp11-tests-fixtures-api-json-pin-the-answers-the) · decided
-- [WP11 — the client's boundary](#wp11-the-client-s-boundary) · decided
-- [WP11 — pairing fallback is a pasted pairing code, not a pasted bearer token](#wp11-pairing-fallback-is-a-pasted-pairing-code-n) · decided
-- [WP11 — what Today, Entries and Library do not do yet](#wp11-what-today-entries-and-library-do-not-do-ye) · decided
-- [WP11 — program progress, and the program reads left for WP12 (found by the review)](#wp11-program-progress-and-the-program-reads-left) · decided
-- [WP11 — Insights reads 26 weeks](#wp11-insights-reads-26-weeks) · decided
-- [WP11 — Codex round 6: four points fixed](#wp11-codex-round-6-four-points-fixed) · decided
-- [WP11 — review round (the last): five points fixed, one reading kept](#wp11-review-round-the-last-five-points-fixed-one) · decided
-- [PRIV — coverage is proven by rows read, not by a stamp](#priv-coverage-is-proven-by-rows-read-not-by-a-st) · decided
-- [PRIV — a compaction copy is private when its original is](#priv-a-compaction-copy-is-private-when-its-origi) · decided
-- [PRIV (review) — the wider copy rule](#priv-review-the-wider-copy-rule) · decided
-- [PRIV (review) — covering also re-takes at the edge](#priv-review-covering-also-re-takes-at-the-edge) · decided
-- [PRIV (review) — annotation alignment reads the configured chat only](#priv-review-annotation-alignment-reads-the-confi) · decided
-- [WP5 — what counts as a confirmation](#wp5-what-counts-as-a-confirmation) · decided
-- [WP5 — the interrupt lines come from the phase, the ask line from the engine](#wp5-the-interrupt-lines-come-from-the-phase-the) · decided
-- [WP5 — stored as wall-clock times, read in the current timezone](#wp5-stored-as-wall-clock-times-read-in-the-curre) · decided
-- [WP5 — the grace window, and only the newest of several due](#wp5-the-grace-window-and-only-the-newest-of-seve) · decided
-- [WP5 — an interrupt is a ledger prompt that only a direct reply answers](#wp5-an-interrupt-is-a-ledger-prompt-that-only-a) · decided
-- [WP5 — the insights document](#wp5-the-insights-document) · decided
-- [WP5 follow-up — review points left open after the merge](#wp5-follow-up-review-points-left-open-after-the) · decided
-- [WP5 second review — seven points, each pinned by a test (tests/test_wp5_rev2.py)](#wp5-second-review-seven-points-each-pinned-by-a) · decided
-- [WP5 — existing assertions changed on purpose](#wp5-existing-assertions-changed-on-purpose) · decided
-- [WP9 review fixes — the document requires the summary's mark](#wp9-review-fixes-the-document-requires-the-summa) · decided
-- [WP9 review fixes — search and word counts read his text only](#wp9-review-fixes-search-and-word-counts-read-his) · decided
-- [WP9 review fixes — /api is decided on the decoded path](#wp9-review-fixes-api-is-decided-on-the-decoded-p) · decided
-- [WP4 follow-up — review points that were open after the merge](#wp4-follow-up-review-points-that-were-open-after) · decided
-- [WP10 follow-up (programs wired) — a web block on a program is the open phase's answer](#wp10-follow-up-programs-wired-a-web-block-on-a-p) · decided
-- [WP10 follow-up — the advance follows the program's rule, by spawn](#wp10-follow-up-the-advance-follows-the-program-s) · decided
-- [WP10 review fixes — a phase block takes the server's clock, not at](#wp10-review-fixes-a-phase-block-takes-the-server) · decided
-- [WP10 review fixes — a changed definition does not break the run list](#wp10-review-fixes-a-changed-definition-does-not) · decided
-- [WP10 cross-review — what a run reads as](#wp10-cross-review-what-a-run-reads-as) · decided
-- [WP10 Codex review — a queued transition re-checks its precondition under the lock](#wp10-codex-review-a-queued-transition-re-checks) · decided
-- [WP10 review — settle processes are not coalesced](#wp10-review-settle-processes-are-not-coalesced) · decided
-- [WP10 follow-up — transitions are spawned after a state check](#wp10-follow-up-transitions-are-spawned-after-a-s) · decided
-- [WP10 follow-up — the Run JSON (API.md)](#wp10-follow-up-the-run-json-api-md) · decided
-- [WP6 — the program block is read when the turn starts, from a queued pointer](#wp6-the-program-block-is-read-when-the-turn-star) · decided
-- [WP6 — what is in the block, and how 3,000 characters are spent](#wp6-what-is-in-the-block-and-how-3-000-character) · decided
-- [WP6 — journal_program is a shell in hermes/tools.py over programview](#wp6-journal-program-is-a-shell-in-hermes-tools-p) · decided
-- [WP6 — the skill's Programs section](#wp6-the-skill-s-programs-section) · decided
-- [WP6 — existing assertions changed on purpose](#wp6-existing-assertions-changed-on-purpose) · decided
-- [WP10 review fixes — what the review of the merged WP10 found, and how each was settled](#wp10-review-fixes-what-the-review-of-the-merged) · decided
-- [WP7 — the ports as built](#wp7-the-ports-as-built) · decided
-- [WP7 — cfg.transcript() is the Hermes adapter whenever a sessions database is configured,](#wp7-cfg-transcript-is-the-hermes-adapter-wheneve) · decided
-- [WP7 — the companion](#wp7-the-companion) · decided
-- [WP7 — the old entry points stay, thin](#wp7-the-old-entry-points-stay-thin) · decided
-- [WP7 — what the refactor changes at the edges, on purpose and only where nothing realistic moves](#wp7-what-the-refactor-changes-at-the-edges-on-pu) · decided
-- [WP7 — test_serve_fence's self-check changed on purpose](#wp7-test-serve-fence-s-self-check-changed-on-pur) · decided
-- [WP7 — two runs of the reader suites](#wp7-two-runs-of-the-reader-suites) · decided
-- [WP7 — checked on the live transcript before merge](#wp7-checked-on-the-live-transcript-before-merge) · decided
-- [WP7 — doctor --deep samples the transcript](#wp7-doctor-deep-samples-the-transcript) · decided
-- [WP7 — with adapter: none (no transcript) the edges are explicit](#wp7-with-adapter-none-no-transcript-the-edges-ar) · decided
-- [WP8 — the seam as built](#wp8-the-seam-as-built) · decided
-- [WP8 — tools.call is a second check, not the only one](#wp8-tools-call-is-a-second-check-not-the-only-on) · decided
-- [WP8 — commands.SPECS is a list of Spec(name, description, run(cfg, raw_args, spawn), needs_config, unconfigured)](#wp8-commands-specs-is-a-list-of-spec-name-descri) · decided
-- [WP8 — what the move changes at the edges, on purpose](#wp8-what-the-move-changes-at-the-edges-on-purpos) · decided
-- [WP8 — checked](#wp8-checked) · decided
-- [WP12 — the app writes, and only appends](#wp12-the-app-writes-and-only-appends) · decided
-- [WP12 — the composer: draft, client id, upload](#wp12-the-composer-draft-client-id-upload) · decided
-- [WP12 — voice](#wp12-voice) · decided
-- [WP12 — the editor](#wp12-the-editor) · decided
-- [WP12 — New practice is /new-practice, not /library/new](#wp12-new-practice-is-new-practice-not-library-ne) · decided
-- [WP12 — enabling a built-in forks it](#wp12-enabling-a-built-in-forks-it) · decided
-- [WP12 — program cards, interrupts and progress, from GET /runs](#wp12-program-cards-interrupts-and-progress-from) · decided
-- [WP12 — the run screen](#wp12-the-run-screen) · decided
-- [WP12 — settings are a form over config.WEB_WRITABLE](#wp12-settings-are-a-form-over-config-web-writabl) · decided
-- [WP12 — the "+" sheet](#wp12-the-sheet) · decided
-- [WP12 — tests](#wp12-tests) · decided
-- [WP12 review — what was fixed, and the rules it left](#wp12-review-what-was-fixed-and-the-rules-it-left) · decided
-- [WP12 — no API change](#wp12-no-api-change) · decided
-- [WP13 — the schedule config key is retired, not deprecated](#wp13-the-schedule-config-key-is-retired-not-depr) · decided
-- [WP13 — journal migrate-config is the one way a schedule block moves](#wp13-journal-migrate-config-is-the-one-way-a-sch) · decided
-- [WP13 — the ritual ids are read from the packaged files](#wp13-the-ritual-ids-are-read-from-the-packaged-f) · decided
-- [WP13 — questions.py is deleted, not thinned](#wp13-questions-py-is-deleted-not-thinned) · decided
-- [WP13 — plugin.yaml is the configuration, and a test says so](#wp13-plugin-yaml-is-the-configuration-and-a-test) · decided
-- [WP13 — two dead thin entry points removed, the rest of WP7's left](#wp13-two-dead-thin-entry-points-removed-the-rest) · decided
-- [WP13 — the skill](#wp13-the-skill) · decided
-- [PRIV2 — an automatic send never closes a /x window, including owed sends and sends after a model call](#priv2-an-automatic-send-never-closes-a-x-window) · decided
-- [PRIV2 — three older edges, each now fail closed](#priv2-three-older-edges-each-now-fail-closed) · decided
-- [OFFLOC — journal_set_location is refused in an off-the-record turn (the owner's decision, 2026-10-20)](#offloc-journal-set-location-is-refused-in-an-off) · decided
-- [SERVEPORT (2026-10-20) — the site can sit on a non-default HTTPS port, named by serve.public_port](#serveport-2026-10-20-the-site-can-sit-on-a-non-d) · decided
-- [PWA (2026-10-20) — the layer WP11 removed is back, on the owner's correction](#pwa-2026-10-20-the-layer-wp11-removed-is-back-on) · decided
-- [MCP (2026-10-20) — journal mcp, a fourth face, mirrors the engine and adds no logic](#mcp-2026-10-20-journal-mcp-a-fourth-face-mirrors) · decided
-- [MCP — the SDK is mcp 2.x (MCPServer), the extra journal(mcp) = mcp>=2,<3](#mcp-the-sdk-is-mcp-2-x-mcpserver-the-extra-journ) · decided
-- [MCP — the writes and their names](#mcp-the-writes-and-their-names) · decided
-- [MCP — journal_start sends practices only](#mcp-journal-start-sends-practices-only) · decided
-- [MCP — what the reads return](#mcp-what-the-reads-return) · decided
-- [MCP — configuration per call](#mcp-configuration-per-call) · decided
-- [SETTINGS (2026-10-20) — one settings function for every face; the serve unit can write the config file's directory](#settings-2026-10-20-one-settings-function-for-ev) · decided
-- [TSAUTH (2026-10-20) — on the tailnet, signed in by Tailscale identity; no pairing (the owner's decision)](#tsauth-2026-10-20-on-the-tailnet-signed-in-by-ta) · decided
-- [IMAGES (2026-10-20) — pictures are kept like audio: flat, named after the entry, embedded in his block](#images-2026-10-20-pictures-are-kept-like-audio-f) · decided
-- [IMAGES review (2026-10-20) — what the independent review changed](#images-review-2026-10-20-what-the-independent-re) · decided
-- [WEBEDIT (2026-10-26) — the sacred-ground line in AGENTS.md (and CLAUDE.md, its symlink) amended](#webedit-2026-10-26-the-sacred-ground-line-in-age) · decided
-- [WEBEDIT (2026-10-20) — editing and deleting his own blocks from the web app (Decision 4, amended)](#webedit-2026-10-20-editing-and-deleting-his-own) · decided
-- [SUMMARY-REFRESH (the owner, 2026-10-26) — an edit of a phase answer in a completed session rewrites that session's ## Summary from the edited words](#summary-refresh-the-owner-2026-10-26-an-edit-of) · decided
-- [CAPMODE (2026-10-20) — capture.mode: what the conversation writer journals](#capmode-2026-10-20-capture-mode-what-the-convers) · decided
-- [PRIV3 (2026-10-20) — seam fixes after the window-D review: /x and his-words edge cases](#priv3-2026-10-20-seam-fixes-after-the-window-d-r) · decided
-- [WEB-DESIGN (2026-10-26) — the web app's design pass, Today's prompts in full, "Use my location", and the sign-in screen under Tailscale](#web-design-2026-10-26-the-web-app-s-design-pass) · decided
-- [CONTEXT-PACK (2026-10-26) — the pack knows how long it has been](#context-pack-2026-10-26-the-pack-knows-how-long) · decided
-- [SENT-AS-SENT (2026-10-26) — a prompt's questions are read from what was sent; a fold keeps the opener (closes the WEB-DESIGN open point, Codex on the…](#sent-as-sent-2026-10-26-a-prompt-s-questions-are) · decided
-- [SERVE-UNSANDBOXED (the owner, 2026-10-26) — journal serve's unit has no filesystem sandbox (closes the Tailscale sign-in report and the TSAUTH open…](#serve-unsandboxed-the-owner-2026-10-26-journal-s) · decided
-- [ONE-PROGRAM (2026-10-26) — one program session in progress at a time, across every program and every face](#one-program-2026-10-26-one-program-session-in-pr) · decided
-- [IDENTITY (2026-10-27) — the web app's one visual identity: "Margin × Letters"](#identity-2026-10-27-the-web-app-s-one-visual-ide) · decided
-- [ONE-PROGRAM-RUN (2026-10-27) — one program means one unfinished run; situational sessions are exempt both ways](#one-program-run-2026-10-27-one-program-means-one) · decided
-- [BACKLOG-BACKFILL — backfill and conversation fixes from the review audit](#backlog-backfill-backfill-and-conversation-fixes) · decided
-- [BACKLOG-PRIVACY — the hook's off-the-record records are kept for good](#backlog-privacy-the-hook-s-off-the-record-record) · decided
-- [BACKLOG-PRIVACY — a queued row is private by its own time, and that time is activity of the window](#backlog-privacy-a-queued-row-is-private-by-its-o) · decided
-- [BACKLOG-PRIVACY — a saved private id is checked against its own row](#backlog-privacy-a-saved-private-id-is-checked-ag) · decided
-- [BACKLOG-PRIVACY — the view cache is keyed on every file the pass reads](#backlog-privacy-the-view-cache-is-keyed-on-every) · decided
-- [BACKLOG-PRIVACY — the pack's history limit counts the messages it shows](#backlog-privacy-the-pack-s-history-limit-counts) · decided
-- [WEB-COMMAND (2026-10-27) — /web answers with the web app's address, and never with a secret](#web-command-2026-10-27-web-answers-with-the-web) · decided
-- [CHANNELS (2026-10-27) — the journal's chat is a channel on any Hermes platform (the owner asked for a plugin that is channel-agnostic, usable on any…](#channels-2026-10-27-the-journal-s-chat-is-a-chan) · decided
-- [BUILTIN-EDIT (the owner, 2026-10-26) — a built-in is edited in place, with a way back to the default](#builtin-edit-the-owner-2026-10-26-a-built-in-is) · decided
-- [SCRUB-PERSONAL — the repo holds nothing specific to a deployment (the owner, 2026-10-28, when the repo went public)](#scrub-personal-the-repo-holds-nothing-specific-t) · decided
-- [CHAT-EDITING (the owner, 2026-10-29) — no editing from chat surfaces (Telegram, Discord)](#chat-editing-the-owner-2026-10-29-no-editing-fro) · decided
-- [PHASE-RESEND-MANUAL (the owner, 2026-10-29) — a program's interrupted phase is not resent on its own](#phase-resend-manual-the-owner-2026-10-29-a-progr) · decided
-- [FAVICON (2026-11-04) — the tab has its own mark](#favicon-2026-11-04-the-tab-has-its-own-mark) · decided
-- [X-SCOPE (the owner, 2026-11-09) — /x keeps a message out of the journal, not out of the agent](#x-scope-the-owner-2026-11-09-x-keeps-a-message-o) · decided
-- [NOTEBOOK-NEWEST (2026-11-09) — the notebook block shows due items, then the newest; a repeated item is not added](#notebook-newest-2026-11-09-the-notebook-block-sh) · decided
-- [OPEN-CORE (2026-11-09) — slot states, slot resolution, the engine's write of his words, attach-only delivery and channel.platform: none](#open-core-2026-11-09-slot-states-slot-resolution) · decided
-- [OPEN-PROGRAMS (2026-11-09) — programs and interrupts with no chat](#open-programs-2026-11-09-programs-and-interrupts) · decided
-- [OPEN-FACES (2026-11-09) — a practice done and answered on the web app, the CLI and MCP](#open-faces-2026-11-09-a-practice-done-and-answer) · decided
-- [OPEN-PUSH (2026-11-09) — Web Push from journal serve to the installed PWA](#open-push-2026-11-09-web-push-from-journal-serve) · decided
-- [Owner's decisions 2026-11-09 (OPEN-PROMPTS)](#owner-s-decisions-2026-11-09-open-prompts) · decided
-- [OWN-WORDS (2026-11-09) — what the engine and Hermes add to a turn is never read as his words](#own-words-2026-11-09-what-the-engine-and-hermes) · decided
-- [CONTINUITY (2026-11-09) — reflections read what came before, can search his entries, quote only his words, and share one voice](#continuity-2026-11-09-reflections-read-what-came) · decided
-- [WEB-UX-IDENTITY (2026-11-09) — the web app's design system: round 02, "Folio × Night Room"](#web-ux-identity-2026-11-09-the-web-app-s-design) · decided
-- [WEB-UX-ENTRY-TABS (2026-11-09) — the entry has no Entry/Analysis tabs; her readings unfold at its end](#web-ux-entry-tabs-2026-11-09-the-entry-has-no-en) · decided
-- [WEB-UX-WRITE-ROOM (2026-11-09) — Write opens a room, not the "+" sheet](#web-ux-write-room-2026-11-09-write-opens-a-room) · decided
-- [WEB-UX-INTEGRATION (2026-11-10) — the three route builds as one app](#web-ux-integration-2026-11-10-the-three-route-bu) · decided
-- [WEB-UX-OPEN-FACES (2026-11-10) — main's OPEN-FACES web behaviour, inside the redesign](#web-ux-open-faces-2026-11-10-main-s-open-faces-w) · decided
-- [WEB-UX-OPEN-PUSH (2026-11-10) — main's notifications, inside the redesigned Settings](#web-ux-open-push-2026-11-10-main-s-notifications) · decided
-- [WEB-UX-REVIEW (2026-11-10) — the independent review of the WEB-UX pull request, and what changed](#web-ux-review-2026-11-10-the-independent-review) · decided
-- [X-MEMORY (raised 2026-11-09; the owner, 2026-11-11) — the journal's own model calls load the companion's memory, and her memory tool is not refused…](#x-memory-raised-2026-11-09-the-owner-2026-11-11) · decided
-- [OUTAGES (2026-11-15) — a breaker across ticks, and a paced catch-up (#42, findings 1 and 2)](#outages-2026-11-15-a-breaker-across-ticks-and-a) · decided
-- [PROGRAM-KINDS (the owner, 2026-11-10) — two kinds, practice and program; "situational" is no longer a kind](#program-kinds-the-owner-2026-11-10-two-kinds-pra) · decided
-- [ANNOTATE-QUIET (2026-11-15) — annotations wait for quiet: annotate_after_minutes from his newest words, not his first (#42, finding 3; the owner…](#annotate-quiet-2026-11-15-annotations-wait-for-q) · decided
-- [ESCALATE-WORDING (2026-11-15) — nothing promises an escalation to guard.escalate_to (#42, finding 4, its first half; the owner, 2026-11-15)](#escalate-wording-2026-11-15-nothing-promises-an) · decided
-- [STALE-COUNT (2026-11-15) — the companion is told how many sends were skipped as too late (the owner, 2026-11-15, on the question OUTAGES left open…](#stale-count-2026-11-15-the-companion-is-told-how) · decided
-- [FOLD-RETRY (2026-11-22) — a failed fold heals on its own over a day; one that never can is given up at once, and says so in fold_gave_up](#fold-retry-2026-11-22-a-failed-fold-heals-on-its) · decided
-- [HERMES-TOOLSETS (2026-11-22) — "no tools" is -t no_mcp, and a refused request holds nothing](#hermes-toolsets-2026-11-22-no-tools-is-t-no-mcp) · decided
-- [OPS-NOTICE (2026-11-22) — the journal tells its operator when it breaks, in code, through GitHub issues (the owner: maintenance mode with nobody…](#ops-notice-2026-11-22-the-journal-tells-its-oper) · decided
-- [HERMES-ONESHOT-ENV (2026-11-23) — a one-shot says it is one in its query, and the hook fails closed (review of #62)](#hermes-oneshot-env-2026-11-23-a-one-shot-says-it) · decided
-- [PARAGRAPH-TIMES (2026-11-24; issue #40, the owner said yes) — a typed block keeps when each of its paragraphs was begun, on one hidden line under its…](#paragraph-times-2026-11-24-issue-40-the-owner-sa) · decided
-- [X-FLOOR (2026-11-24) — /x is refused at the bottom of the write path too (issue #46)](#x-floor-2026-11-24-x-is-refused-at-the-bottom-of) · decided
-- [SHARED-READERS (2026-11-24) — the readers the web app and MCP share live in the core (issue #47)](#shared-readers-2026-11-24-the-readers-the-web-ap) · decided
-- [ROUTE-OPENS (2026-11-24) — the faces' fence is held by what they open, and the import fence says it is direct (issue #44)](#route-opens-2026-11-24-the-faces-fence-is-held-b) · decided
-- [MODEL-WALK (2026-11-24) — "the web app calls no model" is fenced by behaviour at ask, not at building a companion (issue #3)](#model-walk-2026-11-24-the-web-app-calls-no-model) · decided
-- [AUDIT-LEFTOVERS (2026-11-24) — what issue #50 took, and what it left](#audit-leftovers-2026-11-24-what-issue-50-took-an) · decided
-- [INVISIBLE-PY (2026-11-24) — the invisible-character guard covers the Python source](#invisible-py-2026-11-24-the-invisible-character) · decided
-- [DOCTOR-STUB (2026-11-24) — the doctor judges the cron stub by what it runs, not by the install that asks (issue #7)](#doctor-stub-2026-11-24-the-doctor-judges-the-cro) · decided
-- [CATCH-UP-LETTER (2026-11-24) — one message after an outage, in place of late replies (#42, the owner's decision 1 of 2026-11-15, its last open item)](#catch-up-letter-2026-11-24-one-message-after-an) · decided
-- [PRIV4 (2026-11-24) — an old compaction copy and a queued bare /x (#4, #5)](#priv4-2026-11-24-an-old-compaction-copy-and-a-qu) · decided
-- [PLATFORM-FIELDS (2026-11-24) — release 1 of 2: the platform-named fields are read under their neutral names too (issue #50, the owner's choice of…](#platform-fields-2026-11-24-release-1-of-2-the-pl) · decided
-- [TICK-LOCK-YIELD (2026-11-24) — the tick lets a waiting send or program step go first, between steps (issue #45, TICK-LOCK-WAIT's option (b), the…](#tick-lock-yield-2026-11-24-the-tick-lets-a-waiti) · decided
-- [NOTES-JOURNAL-DAY (2026-11-25) — notes are filed by the journal day, and Today shows it (issue #82, part 2)](#notes-journal-day-2026-11-25-notes-are-filed-by) · decided
-- [DAY-VIEW (2026-11-25) — a day as one log, read from the files as they are (issue #82, part 1)](#day-view-2026-11-25-a-day-as-one-log-read-from-t) · decided
-- [TODAY-QUICK-J (2026-11-25) — a line put down from Today is a /j note (issue #82, part 3)](#today-quick-j-2026-11-25-a-line-put-down-from-to) · decided
-- [CHAT-1 (2026-11-25) — the chat face's first step: the tick's send, fold and annotation replies move into journal/chat/ (issue #43, step 1 of its…](#chat-1-2026-11-25-the-chat-face-s-first-step-the) · decided
-- [CHAT-2 (2026-11-25) — chat.deliver: one send operation for every message the engine sends on its own (issue #43, step 2 of its order)](#chat-2-2026-11-25-chat-deliver-one-send-operatio) · decided
-- [MARGIN-FORMAT (2026-11-25; issue #31, its first step) — the entry format margin notes stand on: a stable key on every block of his, and a margin note…](#margin-format-2026-11-25-issue-31-its-first-step) · decided
-- [MARGIN-NOTES (2026-11-25; issue #31, its second step) — the annotation step writes margin notes, sparingly, into the file only](#margin-notes-2026-11-25-issue-31-its-second-step) · decided
-- [MARGIN-WEB (2026-11-29; issue #31, its third step) — the web app draws her margin notes beside his blocks, takes his replies in their threads, and…](#margin-web-2026-11-29-issue-31-its-third-step-th) · decided
-- [MARGIN-CHAT (2026-11-30; issue #31, its fourth step) — her margin notes go to the chat as replies, and his replies to them come back into the note's…](#margin-chat-2026-11-30-issue-31-its-fourth-step) · decided
-- [X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape)](#x-photo-mark-2026-11-25-a-row-s-own-mark-decides) · decided
-- [X-PHOTO-REPLY (2026-11-24, reworked 2026-11-25 after review) — her reply after an unanswered captionless photo is saved (#10; a deliberate weakening…](#x-photo-reply-2026-11-24-reworked-2026-11-25-aft) · decided
-- [PLATFORM-FIELDS-R2 (2026-11-30) — release 2 of 2: the platform-neutral names are written (issue #50, which closes with it)](#platform-fields-r2-2026-11-30-release-2-of-2-the) · decided
-- [COMPACTION-READERS (2026-12-01) — what compaction still confused in the chat readers (#113 points 1, 2, 3, 5, 6, 7, 8; more private, nothing made…](#compaction-readers-2026-12-01-what-compaction-st) · decided
-- [STILL-IN-PROGRESS (2026-11-30) — a request Hermes restates after a compaction is no message of his for any reader (#113 point 4; more private…](#still-in-progress-2026-11-30-a-request-hermes-re) · decided
-- [COMPACTION-SUMMARY (2026-11-30) — a compaction summary is never model input, wherever it falls (#96; more private, nothing made public)](#compaction-summary-2026-11-30-a-compaction-summa) · decided
-- [CHECKS (2026-11-29): lint, hooks and PR gates](#checks-2026-11-29-lint-hooks-and-pr-gates) · decided
-- [MARGIN-STANCE (2026-11-30; issue #31, its fifth step) — how often she writes margin notes and how, in his words: margin.mode (live / off) and…](#margin-stance-2026-11-30-issue-31-its-fifth-step) · decided
-- [CHECKS-GAPS (2026-12-01; issue #109) — the two gaps #98's last review left in the CI checks](#checks-gaps-2026-12-01-issue-109-the-two-gaps-98) · decided
-- [CONFIG-DRIFT (2026-12-01; issue #112) — the live config file is the source of truth; drift from an overlay is shown by journal config diff --overlay…](#config-drift-2026-12-01-issue-112-the-live-confi) · decided
-- [MARGIN-STANCE-POLISH (2026-12-01; issue #115) — the small things the reviews of #111 left, fixed; one question left for the owner](#margin-stance-polish-2026-12-01-issue-115-the-sm) · decided
-- [STANCE-SELECTORS (2026-12-03; issue #120, from the reviews of #119 and of #121, three rounds) — invisible characters carry almost no words](#stance-selectors-2026-12-03-issue-120-from-the-r) · decided
-- [PROMPT-DECKS (2026-11-24) — the prompt decks of #58 §2 ship as built-ins, none scheduled; a packaged practice with no schedule is not a ritual](#prompt-decks-2026-11-24-the-prompt-decks-of-58-2) · decided
-- [BOOKENDS (2026-11-24) — the built-in morning and evening fold in the questions of #58 §1 (the owner's choices, 2026-11-24)](#bookends-2026-11-24-the-built-in-morning-and-eve) · decided
-- [ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict ship as one-file programs (issue…](#one-session-programs-2026-11-24-the-owner-s-read) · decided
-- [DECISIONS-INDEX (2026-11-24) — DECISIONS.md has an index, generated, and CI keeps it current (issue #49)](#decisions-index-2026-11-24-decisions-md-has-an-i) · decided
+- [WP11 — the build and its guard](#wp11-the-build-and-its-guard) · taken
+- [WP11 — /today carries week, added by the route, not by today.collect](#wp11-today-carries-week-added-by-the-route-not-b) · taken
+- [WP11 — two more additive API fields](#wp11-two-more-additive-api-fields) · taken
+- [WP11 — Library lists programs (found by the Codex review)](#wp11-library-lists-programs-found-by-the-codex-r) · taken
+- [WP11 — the week strip's mixed day](#wp11-the-week-strip-s-mixed-day) · taken
+- [WP11 — Codex round 3](#wp11-codex-round-3) · taken
+- [WP11 — Codex round 4](#wp11-codex-round-4) · taken
+- [WP11 — Codex round 5](#wp11-codex-round-5) · taken
+- [WP11 — known, not taken](#wp11-known-not-taken) · taken
+- [WP11 — today.collect(stems=True)](#wp11-today-collect-stems-true) · taken
+- [WP11 — tests/fixtures/api/.json pin the answers the web tests read](#wp11-tests-fixtures-api-json-pin-the-answers-the) · taken
+- [WP11 — the client's boundary](#wp11-the-client-s-boundary) · taken
+- [WP11 — pairing fallback is a pasted pairing code, not a pasted bearer token](#wp11-pairing-fallback-is-a-pasted-pairing-code-n) · taken
+- [WP11 — what Today, Entries and Library do not do yet](#wp11-what-today-entries-and-library-do-not-do-ye) · taken
+- [WP11 — program progress, and the program reads left for WP12 (found by the review)](#wp11-program-progress-and-the-program-reads-left) · taken
+- [WP11 — Insights reads 26 weeks](#wp11-insights-reads-26-weeks) · taken
+- [WP11 — Codex round 6: four points fixed](#wp11-codex-round-6-four-points-fixed) · taken
+- [WP11 — review round (the last): five points fixed, one reading kept](#wp11-review-round-the-last-five-points-fixed-one) · taken
+- [PRIV — coverage is proven by rows read, not by a stamp](#priv-coverage-is-proven-by-rows-read-not-by-a-st) · taken
+- [PRIV — a compaction copy is private when its original is](#priv-a-compaction-copy-is-private-when-its-origi) · taken
+- [PRIV (review) — the wider copy rule](#priv-review-the-wider-copy-rule) · taken
+- [PRIV (review) — covering also re-takes at the edge](#priv-review-covering-also-re-takes-at-the-edge) · taken
+- [PRIV (review) — annotation alignment reads the configured chat only](#priv-review-annotation-alignment-reads-the-confi) · taken
+- [WP5 — what counts as a confirmation](#wp5-what-counts-as-a-confirmation) · taken
+- [WP5 — the interrupt lines come from the phase, the ask line from the engine](#wp5-the-interrupt-lines-come-from-the-phase-the) · taken
+- [WP5 — stored as wall-clock times, read in the current timezone](#wp5-stored-as-wall-clock-times-read-in-the-curre) · taken
+- [WP5 — the grace window, and only the newest of several due](#wp5-the-grace-window-and-only-the-newest-of-seve) · taken
+- [WP5 — an interrupt is a ledger prompt that only a direct reply answers](#wp5-an-interrupt-is-a-ledger-prompt-that-only-a) · taken
+- [WP5 — the insights document](#wp5-the-insights-document) · taken
+- [WP5 follow-up — review points left open after the merge](#wp5-follow-up-review-points-left-open-after-the) · taken
+- [WP5 second review — seven points, each pinned by a test (tests/test_wp5_rev2.py)](#wp5-second-review-seven-points-each-pinned-by-a) · taken
+- [WP5 — existing assertions changed on purpose](#wp5-existing-assertions-changed-on-purpose) · taken
+- [WP9 review fixes — the document requires the summary's mark](#wp9-review-fixes-the-document-requires-the-summa) · taken
+- [WP9 review fixes — search and word counts read his text only](#wp9-review-fixes-search-and-word-counts-read-his) · taken
+- [WP9 review fixes — /api is decided on the decoded path](#wp9-review-fixes-api-is-decided-on-the-decoded-p) · taken
+- [WP4 follow-up — review points that were open after the merge](#wp4-follow-up-review-points-that-were-open-after) · taken
+- [WP10 follow-up (programs wired) — a web block on a program is the open phase's answer](#wp10-follow-up-programs-wired-a-web-block-on-a-p) · taken
+- [WP10 follow-up — the advance follows the program's rule, by spawn](#wp10-follow-up-the-advance-follows-the-program-s) · taken
+- [WP10 review fixes — a phase block takes the server's clock, not at](#wp10-review-fixes-a-phase-block-takes-the-server) · taken
+- [WP10 review fixes — a changed definition does not break the run list](#wp10-review-fixes-a-changed-definition-does-not) · taken
+- [WP10 cross-review — what a run reads as](#wp10-cross-review-what-a-run-reads-as) · taken
+- [WP10 Codex review — a queued transition re-checks its precondition under the lock](#wp10-codex-review-a-queued-transition-re-checks) · taken
+- [WP10 review — settle processes are not coalesced](#wp10-review-settle-processes-are-not-coalesced) · taken
+- [WP10 follow-up — transitions are spawned after a state check](#wp10-follow-up-transitions-are-spawned-after-a-s) · taken
+- [WP10 follow-up — the Run JSON (API.md)](#wp10-follow-up-the-run-json-api-md) · taken
+- [WP6 — the program block is read when the turn starts, from a queued pointer](#wp6-the-program-block-is-read-when-the-turn-star) · taken
+- [WP6 — what is in the block, and how 3,000 characters are spent](#wp6-what-is-in-the-block-and-how-3-000-character) · taken
+- [WP6 — journal_program is a shell in hermes/tools.py over programview](#wp6-journal-program-is-a-shell-in-hermes-tools-p) · taken
+- [WP6 — the skill's Programs section](#wp6-the-skill-s-programs-section) · taken
+- [WP6 — existing assertions changed on purpose](#wp6-existing-assertions-changed-on-purpose) · taken
+- [WP10 review fixes — what the review of the merged WP10 found, and how each was settled](#wp10-review-fixes-what-the-review-of-the-merged) · taken
+- [WP7 — the ports as built](#wp7-the-ports-as-built) · taken
+- [WP7 — cfg.transcript() is the Hermes adapter whenever a sessions database is configured,](#wp7-cfg-transcript-is-the-hermes-adapter-wheneve) · taken
+- [WP7 — the companion](#wp7-the-companion) · taken
+- [WP7 — the old entry points stay, thin](#wp7-the-old-entry-points-stay-thin) · taken
+- [WP7 — what the refactor changes at the edges, on purpose and only where nothing realistic moves](#wp7-what-the-refactor-changes-at-the-edges-on-pu) · taken
+- [WP7 — test_serve_fence's self-check changed on purpose](#wp7-test-serve-fence-s-self-check-changed-on-pur) · taken
+- [WP7 — two runs of the reader suites](#wp7-two-runs-of-the-reader-suites) · taken
+- [WP7 — checked on the live transcript before merge](#wp7-checked-on-the-live-transcript-before-merge) · taken
+- [WP7 — doctor --deep samples the transcript](#wp7-doctor-deep-samples-the-transcript) · taken
+- [WP7 — with adapter: none (no transcript) the edges are explicit](#wp7-with-adapter-none-no-transcript-the-edges-ar) · taken
+- [WP8 — the seam as built](#wp8-the-seam-as-built) · taken
+- [WP8 — tools.call is a second check, not the only one](#wp8-tools-call-is-a-second-check-not-the-only-on) · taken
+- [WP8 — commands.SPECS is a list of Spec(name, description, run(cfg, raw_args, spawn), needs_config, unconfigured)](#wp8-commands-specs-is-a-list-of-spec-name-descri) · taken
+- [WP8 — what the move changes at the edges, on purpose](#wp8-what-the-move-changes-at-the-edges-on-purpos) · taken
+- [WP8 — checked](#wp8-checked) · taken
+- [WP12 — the app writes, and only appends](#wp12-the-app-writes-and-only-appends) · taken
+- [WP12 — the composer: draft, client id, upload](#wp12-the-composer-draft-client-id-upload) · taken
+- [WP12 — voice](#wp12-voice) · taken
+- [WP12 — the editor](#wp12-the-editor) · taken
+- [WP12 — New practice is /new-practice, not /library/new](#wp12-new-practice-is-new-practice-not-library-ne) · taken
+- [WP12 — enabling a built-in forks it](#wp12-enabling-a-built-in-forks-it) · taken
+- [WP12 — program cards, interrupts and progress, from GET /runs](#wp12-program-cards-interrupts-and-progress-from) · taken
+- [WP12 — the run screen](#wp12-the-run-screen) · taken
+- [WP12 — settings are a form over config.WEB_WRITABLE](#wp12-settings-are-a-form-over-config-web-writabl) · taken
+- [WP12 — the "+" sheet](#wp12-the-sheet) · taken
+- [WP12 — tests](#wp12-tests) · taken
+- [WP12 review — what was fixed, and the rules it left](#wp12-review-what-was-fixed-and-the-rules-it-left) · taken
+- [WP12 — no API change](#wp12-no-api-change) · taken
+- [WP13 — the schedule config key is retired, not deprecated](#wp13-the-schedule-config-key-is-retired-not-depr) · taken
+- [WP13 — journal migrate-config is the one way a schedule block moves](#wp13-journal-migrate-config-is-the-one-way-a-sch) · taken
+- [WP13 — the ritual ids are read from the packaged files](#wp13-the-ritual-ids-are-read-from-the-packaged-f) · taken
+- [WP13 — questions.py is deleted, not thinned](#wp13-questions-py-is-deleted-not-thinned) · taken
+- [WP13 — plugin.yaml is the configuration, and a test says so](#wp13-plugin-yaml-is-the-configuration-and-a-test) · taken
+- [WP13 — two dead thin entry points removed, the rest of WP7's left](#wp13-two-dead-thin-entry-points-removed-the-rest) · taken
+- [WP13 — the skill](#wp13-the-skill) · taken
+- [PRIV2 — an automatic send never closes a /x window, including owed sends and sends after a model call](#priv2-an-automatic-send-never-closes-a-x-window) · taken
+- [PRIV2 — three older edges, each now fail closed](#priv2-three-older-edges-each-now-fail-closed) · taken
+- [OFFLOC — journal_set_location is refused in an off-the-record turn (the owner's decision, 2026-10-20)](#offloc-journal-set-location-is-refused-in-an-off) · taken
+- [SERVEPORT (2026-10-20) — the site can sit on a non-default HTTPS port, named by serve.public_port](#serveport-2026-10-20-the-site-can-sit-on-a-non-d) · taken
+- [PWA (2026-10-20) — the layer WP11 removed is back, on the owner's correction](#pwa-2026-10-20-the-layer-wp11-removed-is-back-on) · taken
+- [MCP (2026-10-20) — journal mcp, a fourth face, mirrors the engine and adds no logic](#mcp-2026-10-20-journal-mcp-a-fourth-face-mirrors) · taken
+- [MCP — the SDK is mcp 2.x (MCPServer), the extra journal(mcp) = mcp>=2,<3](#mcp-the-sdk-is-mcp-2-x-mcpserver-the-extra-journ) · taken
+- [MCP — the writes and their names](#mcp-the-writes-and-their-names) · taken
+- [MCP — journal_start sends practices only](#mcp-journal-start-sends-practices-only) · taken
+- [MCP — what the reads return](#mcp-what-the-reads-return) · taken
+- [MCP — configuration per call](#mcp-configuration-per-call) · taken
+- [SETTINGS (2026-10-20) — one settings function for every face; the serve unit can write the config file's directory](#settings-2026-10-20-one-settings-function-for-ev) · taken
+- [TSAUTH (2026-10-20) — on the tailnet, signed in by Tailscale identity; no pairing (the owner's decision)](#tsauth-2026-10-20-on-the-tailnet-signed-in-by-ta) · taken
+- [IMAGES (2026-10-20) — pictures are kept like audio: flat, named after the entry, embedded in his block](#images-2026-10-20-pictures-are-kept-like-audio-f) · taken
+- [IMAGES review (2026-10-20) — what the independent review changed](#images-review-2026-10-20-what-the-independent-re) · taken
+- [WEBEDIT (2026-10-26) — the sacred-ground line in AGENTS.md (and CLAUDE.md, its symlink) amended](#webedit-2026-10-26-the-sacred-ground-line-in-age) · taken
+- [WEBEDIT (2026-10-20) — editing and deleting his own blocks from the web app (Decision 4, amended)](#webedit-2026-10-20-editing-and-deleting-his-own) · taken
+- [SUMMARY-REFRESH (the owner, 2026-10-26) — an edit of a phase answer in a completed session rewrites that session's ## Summary from the edited words](#summary-refresh-the-owner-2026-10-26-an-edit-of) · taken
+- [CAPMODE (2026-10-20) — capture.mode: what the conversation writer journals](#capmode-2026-10-20-capture-mode-what-the-convers) · taken
+- [PRIV3 (2026-10-20) — seam fixes after the window-D review: /x and his-words edge cases](#priv3-2026-10-20-seam-fixes-after-the-window-d-r) · taken
+- [WEB-DESIGN (2026-10-26) — the web app's design pass, Today's prompts in full, "Use my location", and the sign-in screen under Tailscale](#web-design-2026-10-26-the-web-app-s-design-pass) · taken
+- [CONTEXT-PACK (2026-10-26) — the pack knows how long it has been](#context-pack-2026-10-26-the-pack-knows-how-long) · taken
+- [SENT-AS-SENT (2026-10-26) — a prompt's questions are read from what was sent; a fold keeps the opener (closes the WEB-DESIGN open point, Codex on the…](#sent-as-sent-2026-10-26-a-prompt-s-questions-are) · taken
+- [SERVE-UNSANDBOXED (the owner, 2026-10-26) — journal serve's unit has no filesystem sandbox (closes the Tailscale sign-in report and the TSAUTH open…](#serve-unsandboxed-the-owner-2026-10-26-journal-s) · taken
+- [ONE-PROGRAM (2026-10-26) — one program session in progress at a time, across every program and every face](#one-program-2026-10-26-one-program-session-in-pr) · superseded
+- [IDENTITY (2026-10-27) — the web app's one visual identity: "Margin × Letters"](#identity-2026-10-27-the-web-app-s-one-visual-ide) · taken
+- [ONE-PROGRAM-RUN (2026-10-27) — one program means one unfinished run; situational sessions are exempt both ways](#one-program-run-2026-10-27-one-program-means-one) · taken
+- [BACKLOG-BACKFILL — backfill and conversation fixes from the review audit](#backlog-backfill-backfill-and-conversation-fixes) · taken
+- [BACKLOG-PRIVACY — the hook's off-the-record records are kept for good](#backlog-privacy-the-hook-s-off-the-record-record) · taken
+- [BACKLOG-PRIVACY — a queued row is private by its own time, and that time is activity of the window](#backlog-privacy-a-queued-row-is-private-by-its-o) · taken
+- [BACKLOG-PRIVACY — a saved private id is checked against its own row](#backlog-privacy-a-saved-private-id-is-checked-ag) · taken
+- [BACKLOG-PRIVACY — the view cache is keyed on every file the pass reads](#backlog-privacy-the-view-cache-is-keyed-on-every) · taken
+- [BACKLOG-PRIVACY — the pack's history limit counts the messages it shows](#backlog-privacy-the-pack-s-history-limit-counts) · taken
+- [WEB-COMMAND (2026-10-27) — /web answers with the web app's address, and never with a secret](#web-command-2026-10-27-web-answers-with-the-web) · taken
+- [CHANNELS (2026-10-27) — the journal's chat is a channel on any Hermes platform (the owner asked for a plugin that is channel-agnostic, usable on any…](#channels-2026-10-27-the-journal-s-chat-is-a-chan) · taken
+- [BUILTIN-EDIT (the owner, 2026-10-26) — a built-in is edited in place, with a way back to the default](#builtin-edit-the-owner-2026-10-26-a-built-in-is) · taken
+- [SCRUB-PERSONAL — the repo holds nothing specific to a deployment (the owner, 2026-10-28, when the repo went public)](#scrub-personal-the-repo-holds-nothing-specific-t) · taken
+- [CHAT-EDITING (the owner, 2026-10-29) — no editing from chat surfaces (Telegram, Discord)](#chat-editing-the-owner-2026-10-29-no-editing-fro) · taken
+- [PHASE-RESEND-MANUAL (the owner, 2026-10-29) — a program's interrupted phase is not resent on its own](#phase-resend-manual-the-owner-2026-10-29-a-progr) · taken
+- [FAVICON (2026-11-04) — the tab has its own mark](#favicon-2026-11-04-the-tab-has-its-own-mark) · taken
+- [X-SCOPE (the owner, 2026-11-09) — /x keeps a message out of the journal, not out of the agent](#x-scope-the-owner-2026-11-09-x-keeps-a-message-o) · taken
+- [NOTEBOOK-NEWEST (2026-11-09) — the notebook block shows due items, then the newest; a repeated item is not added](#notebook-newest-2026-11-09-the-notebook-block-sh) · taken
+- [OPEN-CORE (2026-11-09) — slot states, slot resolution, the engine's write of his words, attach-only delivery and channel.platform: none](#open-core-2026-11-09-slot-states-slot-resolution) · taken
+- [OPEN-PROGRAMS (2026-11-09) — programs and interrupts with no chat](#open-programs-2026-11-09-programs-and-interrupts) · taken
+- [OPEN-FACES (2026-11-09) — a practice done and answered on the web app, the CLI and MCP](#open-faces-2026-11-09-a-practice-done-and-answer) · taken
+- [OPEN-PUSH (2026-11-09) — Web Push from journal serve to the installed PWA](#open-push-2026-11-09-web-push-from-journal-serve) · taken
+- [Owner's decisions 2026-11-09 (OPEN-PROMPTS)](#owner-s-decisions-2026-11-09-open-prompts) · taken
+- [OWN-WORDS (2026-11-09) — what the engine and Hermes add to a turn is never read as his words](#own-words-2026-11-09-what-the-engine-and-hermes) · taken
+- [CONTINUITY (2026-11-09) — reflections read what came before, can search his entries, quote only his words, and share one voice](#continuity-2026-11-09-reflections-read-what-came) · taken
+- [WEB-UX-IDENTITY (2026-11-09) — the web app's design system: round 02, "Folio × Night Room"](#web-ux-identity-2026-11-09-the-web-app-s-design) · taken
+- [WEB-UX-ENTRY-TABS (2026-11-09) — the entry has no Entry/Analysis tabs; her readings unfold at its end](#web-ux-entry-tabs-2026-11-09-the-entry-has-no-en) · taken
+- [WEB-UX-WRITE-ROOM (2026-11-09) — Write opens a room, not the "+" sheet](#web-ux-write-room-2026-11-09-write-opens-a-room) · taken
+- [WEB-UX-INTEGRATION (2026-11-10) — the three route builds as one app](#web-ux-integration-2026-11-10-the-three-route-bu) · taken
+- [WEB-UX-OPEN-FACES (2026-11-10) — main's OPEN-FACES web behaviour, inside the redesign](#web-ux-open-faces-2026-11-10-main-s-open-faces-w) · taken
+- [WEB-UX-OPEN-PUSH (2026-11-10) — main's notifications, inside the redesigned Settings](#web-ux-open-push-2026-11-10-main-s-notifications) · taken
+- [WEB-UX-REVIEW (2026-11-10) — the independent review of the WEB-UX pull request, and what changed](#web-ux-review-2026-11-10-the-independent-review) · taken
+- [X-MEMORY (raised 2026-11-09; the owner, 2026-11-11) — the journal's own model calls load the companion's memory, and her memory tool is not refused…](#x-memory-raised-2026-11-09-the-owner-2026-11-11) · taken
+- [OUTAGES (2026-11-15) — a breaker across ticks, and a paced catch-up (#42, findings 1 and 2)](#outages-2026-11-15-a-breaker-across-ticks-and-a) · taken
+- [PROGRAM-KINDS (the owner, 2026-11-10) — two kinds, practice and program; "situational" is no longer a kind](#program-kinds-the-owner-2026-11-10-two-kinds-pra) · taken
+- [ANNOTATE-QUIET (2026-11-15) — annotations wait for quiet: annotate_after_minutes from his newest words, not his first (#42, finding 3; the owner…](#annotate-quiet-2026-11-15-annotations-wait-for-q) · taken
+- [ESCALATE-WORDING (2026-11-15) — nothing promises an escalation to guard.escalate_to (#42, finding 4, its first half; the owner, 2026-11-15)](#escalate-wording-2026-11-15-nothing-promises-an) · taken
+- [STALE-COUNT (2026-11-15) — the companion is told how many sends were skipped as too late (the owner, 2026-11-15, on the question OUTAGES left open…](#stale-count-2026-11-15-the-companion-is-told-how) · taken
+- [FOLD-RETRY (2026-11-22) — a failed fold heals on its own over a day; one that never can is given up at once, and says so in fold_gave_up](#fold-retry-2026-11-22-a-failed-fold-heals-on-its) · taken
+- [HERMES-TOOLSETS (2026-11-22) — "no tools" is -t no_mcp, and a refused request holds nothing](#hermes-toolsets-2026-11-22-no-tools-is-t-no-mcp) · taken
+- [OPS-NOTICE (2026-11-22) — the journal tells its operator when it breaks, in code, through GitHub issues (the owner: maintenance mode with nobody…](#ops-notice-2026-11-22-the-journal-tells-its-oper) · taken
+- [HERMES-ONESHOT-ENV (2026-11-23) — a one-shot says it is one in its query, and the hook fails closed (review of #62)](#hermes-oneshot-env-2026-11-23-a-one-shot-says-it) · taken
+- [PARAGRAPH-TIMES (2026-11-24; issue #40, the owner said yes) — a typed block keeps when each of its paragraphs was begun, on one hidden line under its…](#paragraph-times-2026-11-24-issue-40-the-owner-sa) · taken
+- [X-FLOOR (2026-11-24) — /x is refused at the bottom of the write path too (issue #46)](#x-floor-2026-11-24-x-is-refused-at-the-bottom-of) · taken
+- [SHARED-READERS (2026-11-24) — the readers the web app and MCP share live in the core (issue #47)](#shared-readers-2026-11-24-the-readers-the-web-ap) · taken
+- [ROUTE-OPENS (2026-11-24) — the faces' fence is held by what they open, and the import fence says it is direct (issue #44)](#route-opens-2026-11-24-the-faces-fence-is-held-b) · taken
+- [MODEL-WALK (2026-11-24) — "the web app calls no model" is fenced by behaviour at ask, not at building a companion (issue #3)](#model-walk-2026-11-24-the-web-app-calls-no-model) · taken
+- [AUDIT-LEFTOVERS (2026-11-24) — what issue #50 took, and what it left](#audit-leftovers-2026-11-24-what-issue-50-took-an) · taken
+- [INVISIBLE-PY (2026-11-24) — the invisible-character guard covers the Python source](#invisible-py-2026-11-24-the-invisible-character) · taken
+- [DOCTOR-STUB (2026-11-24) — the doctor judges the cron stub by what it runs, not by the install that asks (issue #7)](#doctor-stub-2026-11-24-the-doctor-judges-the-cro) · taken
+- [CATCH-UP-LETTER (2026-11-24) — one message after an outage, in place of late replies (#42, the owner's decision 1 of 2026-11-15, its last open item)](#catch-up-letter-2026-11-24-one-message-after-an) · taken
+- [PRIV4 (2026-11-24) — an old compaction copy and a queued bare /x (#4, #5)](#priv4-2026-11-24-an-old-compaction-copy-and-a-qu) · taken
+- [PLATFORM-FIELDS (2026-11-24) — release 1 of 2: the platform-named fields are read under their neutral names too (issue #50, the owner's choice of…](#platform-fields-2026-11-24-release-1-of-2-the-pl) · taken
+- [TICK-LOCK-YIELD (2026-11-24) — the tick lets a waiting send or program step go first, between steps (issue #45, TICK-LOCK-WAIT's option (b), the…](#tick-lock-yield-2026-11-24-the-tick-lets-a-waiti) · taken
+- [NOTES-JOURNAL-DAY (2026-11-25) — notes are filed by the journal day, and Today shows it (issue #82, part 2)](#notes-journal-day-2026-11-25-notes-are-filed-by) · taken
+- [DAY-VIEW (2026-11-25) — a day as one log, read from the files as they are (issue #82, part 1)](#day-view-2026-11-25-a-day-as-one-log-read-from-t) · taken
+- [TODAY-QUICK-J (2026-11-25) — a line put down from Today is a /j note (issue #82, part 3)](#today-quick-j-2026-11-25-a-line-put-down-from-to) · taken
+- [CHAT-1 (2026-11-25) — the chat face's first step: the tick's send, fold and annotation replies move into journal/chat/ (issue #43, step 1 of its…](#chat-1-2026-11-25-the-chat-face-s-first-step-the) · taken
+- [CHAT-2 (2026-11-25) — chat.deliver: one send operation for every message the engine sends on its own (issue #43, step 2 of its order)](#chat-2-2026-11-25-chat-deliver-one-send-operatio) · taken
+- [MARGIN-FORMAT (2026-11-25; issue #31, its first step) — the entry format margin notes stand on: a stable key on every block of his, and a margin note…](#margin-format-2026-11-25-issue-31-its-first-step) · taken
+- [MARGIN-NOTES (2026-11-25; issue #31, its second step) — the annotation step writes margin notes, sparingly, into the file only](#margin-notes-2026-11-25-issue-31-its-second-step) · taken
+- [MARGIN-WEB (2026-11-29; issue #31, its third step) — the web app draws her margin notes beside his blocks, takes his replies in their threads, and…](#margin-web-2026-11-29-issue-31-its-third-step-th) · taken
+- [MARGIN-CHAT (2026-11-30; issue #31, its fourth step) — her margin notes go to the chat as replies, and his replies to them come back into the note's…](#margin-chat-2026-11-30-issue-31-its-fourth-step) · taken
+- [X-PHOTO-MARK (2026-11-25) — a row's own mark decides, whatever its kind (#93; more private, but for one misread shape)](#x-photo-mark-2026-11-25-a-row-s-own-mark-decides) · taken
+- [X-PHOTO-REPLY (2026-11-24, reworked 2026-11-25 after review) — her reply after an unanswered captionless photo is saved (#10; a deliberate weakening…](#x-photo-reply-2026-11-24-reworked-2026-11-25-aft) · taken
+- [PLATFORM-FIELDS-R2 (2026-11-30) — release 2 of 2: the platform-neutral names are written (issue #50, which closes with it)](#platform-fields-r2-2026-11-30-release-2-of-2-the) · taken
+- [COMPACTION-READERS (2026-12-01) — what compaction still confused in the chat readers (#113 points 1, 2, 3, 5, 6, 7, 8; more private, nothing made…](#compaction-readers-2026-12-01-what-compaction-st) · taken
+- [STILL-IN-PROGRESS (2026-11-30) — a request Hermes restates after a compaction is no message of his for any reader (#113 point 4; more private…](#still-in-progress-2026-11-30-a-request-hermes-re) · taken
+- [COMPACTION-SUMMARY (2026-11-30) — a compaction summary is never model input, wherever it falls (#96; more private, nothing made public)](#compaction-summary-2026-11-30-a-compaction-summa) · taken
+- [CHECKS (2026-11-29): lint, hooks and PR gates](#checks-2026-11-29-lint-hooks-and-pr-gates) · taken
+- [MARGIN-STANCE (2026-11-30; issue #31, its fifth step) — how often she writes margin notes and how, in his words: margin.mode (live / off) and…](#margin-stance-2026-11-30-issue-31-its-fifth-step) · taken
+- [CHECKS-GAPS (2026-12-01; issue #109) — the two gaps #98's last review left in the CI checks](#checks-gaps-2026-12-01-issue-109-the-two-gaps-98) · taken
+- [CONFIG-DRIFT (2026-12-01; issue #112) — the live config file is the source of truth; drift from an overlay is shown by journal config diff --overlay…](#config-drift-2026-12-01-issue-112-the-live-confi) · taken
+- [MARGIN-STANCE-POLISH (2026-12-01; issue #115) — the small things the reviews of #111 left, fixed; one question left for the owner](#margin-stance-polish-2026-12-01-issue-115-the-sm) · taken
+- [STANCE-SELECTORS (2026-12-03; issue #120, from the reviews of #119 and of #121, three rounds) — invisible characters carry almost no words](#stance-selectors-2026-12-03-issue-120-from-the-r) · taken
+- [PROMPT-DECKS (2026-11-24) — the prompt decks of #58 §2 ship as built-ins, none scheduled; a packaged practice with no schedule is not a ritual](#prompt-decks-2026-11-24-the-prompt-decks-of-58-2) · taken
+- [BOOKENDS (2026-11-24) — the built-in morning and evening fold in the questions of #58 §1 (the owner's choices, 2026-11-24)](#bookends-2026-11-24-the-built-in-morning-and-eve) · taken
+- [ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict ship as one-file programs (issue…](#one-session-programs-2026-11-24-the-owner-s-read) · taken
+- [DECISIONS-INDEX (2026-11-24) — DECISIONS.md has an index, generated, and CI keeps it current (issue #49)](#decisions-index-2026-11-24-decisions-md-has-an-i) · taken
 
 <!-- decisions-index:end -->
 
@@ -6744,10 +6744,13 @@ the decided case.
 - <a id="decisions-index-2026-11-24-decisions-md-has-an-i"></a>**DECISIONS-INDEX (2026-11-24) — DECISIONS.md has an index, generated, and CI keeps it current (issue #49).** The
   file is now over half a megabyte with two `##` headings; an agent told to read it first spent on the order of
   150k tokens before a one-line change. Rule: the top of the file holds an index between `decisions-index` markers
-  (key, one-line title, status *open* / *decided* / *superseded*, link), and each entry carries an anchor
+  (key, one-line title, status *raised* / *taken* / *superseded*, link), and each entry carries an anchor
   (`<a id="…"></a>`) at the start of its bullet or table row. `tools/gen_decisions_index.py` writes both, and
-  `--check` (CI, and `tests/test_decisions_index.py`) fails when either is stale. Status comes from where the entry
-  sits (*Raised* is open, *Taken* is decided; *open* means "listed under Raised", so a title that says "decided" can still read open: the lead is the record) and from a lead that says it is superseded; no decision's words
+  `tests/test_decisions_index.py` (run in CI's suite) fails when either is stale. Status comes from where the entry
+  sits, named for that and not for a reading of it (*raised*: under *Raised*, which also holds points settled since, so the
+  entry is the record; *taken*: the number table or *Taken*), and *superseded* when the entry is struck through or its lead
+  or the line after it says so (ONE-PROGRAM's `*Superseded …` line). No count per section: two PRs that each add an entry
+  merge cleanly but leave a count wrong (the review of #71). No decision's words
   changed. An existing anchor is kept when a title is edited, so links survive. AGENTS.md now says: read the index,
   then the entries a change touches. Not done: an archive file for decided and superseded entries (the issue's
   optional second item); the index already makes the live ones findable, and a split would move text that tests

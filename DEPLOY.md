@@ -19,7 +19,7 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 ## DECISIONS-INDEX — an index at the top of docs/DECISIONS.md (2026-11-24; docs and tooling only; **nothing to deploy**)
 
 `docs/DECISIONS.md` gains a generated index (every decision's key, one line, status, link) and an anchor on each entry;
-`tools/gen_decisions_index.py --check` runs in CI beside `gen_builtins.py --check`. No code the install runs changes: no
+`tests/test_decisions_index.py` (in CI's suite) fails when they are stale; `tools/gen_decisions_index.py` rewrites them. No code the install runs changes: no
 restart, no config, no state. Rollback: none needed.
 
 ## ONE-SESSION-PROGRAMS — a boundary and a conflict, as one-off programs (2026-11-24; content only; **no gateway restart needed**, one in the next window names them in the companion's skill; no config or state change)

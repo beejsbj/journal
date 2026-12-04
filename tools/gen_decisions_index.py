@@ -73,8 +73,12 @@ def slug(text: str, taken: set[str]) -> str:
     return out
 
 
-def superseded(lead: str) -> bool:
-    return lead.startswith("~~") or bool(re.search(r"\bsuperseded\b", lead, re.IGNORECASE))
+def superseded(lead: str, after: list[str] = ()) -> bool:
+    """Whether an entry says it was replaced: struck through, its lead says so, or one of the first lines after its lead
+    opens with ``*Superseded`` (ONE-PROGRAM's form)."""
+    if lead.startswith("~~") or re.search(r"\bsuperseded\b", lead, re.IGNORECASE):
+        return True
+    return any(line.strip().startswith("*Superseded") for line in after)
 
 
 def link_text(text: str) -> str:
@@ -113,7 +117,7 @@ def build(text: str) -> tuple[str, list[str]]:
             lead = rest.strip()
             first = re.match(r"(~~)?\*\*(.*?)\*\*", lead)
             title = f"{number}. {first.group(2)}" if first else f"{number}. {lead}"
-            rows.append(("table", anchor, title, "superseded" if lead.startswith("~~") else "decided"))
+            rows.append(("table", anchor, title, "superseded" if lead.startswith("~~") else "taken"))
             continue
         if section in ("open", "taken") and BULLET.match(line):
             lead = lead_of(body, n)
@@ -125,7 +129,12 @@ def build(text: str) -> tuple[str, list[str]]:
                 taken.add(anchor)
                 problems.append(f"entry without an anchor: {plain(lead)[:70]}")
                 body[n] = f'- <a id="{anchor}"></a>' + line[2:]
-            status = "open" if section == "open" else "superseded" if superseded(lead) else "decided"
+            after = []                       # the lines right after the lead, up to the next bullet or a blank line
+            for line2 in body[n + 1:n + 4]:
+                if not line2.strip() or BULLET.match(line2):
+                    break
+                after.append(line2)
+            status = "raised" if section == "open" else "superseded" if superseded(lead, after) else "taken"
             rows.append((section, anchor, lead, status))
     ids = [r[1] for r in rows]
     problems += [f"anchor used twice: {a}" for a in sorted({a for a in ids if ids.count(a) > 1})]
@@ -134,15 +143,17 @@ def build(text: str) -> tuple[str, list[str]]:
              "",
              "## Index",
              "",
-             "Read this, then only the entries your change touches. *open*: listed under \"Raised by packages\" (a title may "
-             "say it was decided since: read the lead); *decided*: taken (the number table first, then the packages' entries); *superseded*: kept for the record, replaced by a later one.",
+             "Read this, then only the entries your change touches. Each status says where an entry sits, not a reading of it: "
+             "*raised*: listed under \"Raised by packages\", which holds open points and some since settled (read the entry); "
+             "*taken*: in the number table or \"Taken by packages\"; *superseded*: struck through, or its lead or the line "
+             "after it says it was replaced.",
              ""]
     heads = {"table": "Numbered decisions", "open": "Open points (raised by packages)", "taken": "Taken by packages"}
     for key in ("table", "open", "taken"):
         mine = [r for r in rows if r[0] == key]
         if not mine:
             continue
-        index += [f"**{heads[key]}** ({len(mine)})", ""]
+        index += [f"**{heads[key]}**", ""]   # no count: two clean merges would leave it wrong (review of #71)
         index += [f"- [{shorten(link_text(title))}](#{anchor}) · {status}" for _, anchor, title, status in mine]
         index.append("")
     index.append(END)
