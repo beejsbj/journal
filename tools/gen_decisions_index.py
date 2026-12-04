@@ -199,8 +199,9 @@ def build(text: str) -> tuple[str, list[str]]:
              "\"Raised by packages\" with no closing mark (or a `*Still open:*` part left); *marked closed*: raised, with a "
              "`*Closed …*` mark and no `*Still open:*` (the mark may close only part: read the entry); *taken*: in the number table or \"Taken by packages\"; "
              "*superseded*: struck through, or its lead or a `*Superseded …*` mark right after the lead says it was "
-             "replaced; *amended*: taken, with a `*Superseded …*`, `*superseded by`, `*Amended …*` or `**Reversed …**` mark further down (one part replaced: read it). An "
-             "entry that settles in words without a mark still reads *raised*: the entry is the record.",
+             "replaced; *amended*: taken, with a `*Superseded …*`, `*superseded by`, `*Amended …*` or `**Reversed …**` mark further down (one part replaced: read it). A "
+             "`*Still open:*` mark is read only under Raised: a *taken* entry may still hold one. An entry that settles in "
+             "words without a mark still reads *raised*: the entry is the record.",
              ""]
     heads = {"table": "Numbered decisions", "open": "Raised by packages", "taken": "Taken by packages"}
     for key in ("table", "open", "taken"):

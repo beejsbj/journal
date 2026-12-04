@@ -32,6 +32,8 @@ Intro.
   **Closed 2026-10-27 by CHANNELS** for the first thing; the second stands.
 - **PHI — still open wraps.** Words. *Closed by WP4:* one half; the other is *Still
   open:* not done.
+- **RHO — a wrapped code span then a mark.** The route `GET
+  /x` answers. Then `y` and *Closed by WP9:* done, `z`.
 - **PSI — a point closed in part.** Words.
   *Closed by WP4:* one half. *Still open:* the other.
 
@@ -57,6 +59,10 @@ Intro.
 - **MU (2026-11-12) — reversed.** Words. **Reversed by the owner** on one part.
 - **NU (2026-11-13) — a wrapped lowercase mark.** Words, then one part, *superseded
   by MU:* that part.
+- **XI (2026-11-14) — a wrapped span hides no mark.** The route `GET
+  /x` answers. Then `y` and *Superseded by NU:* that part, `z`.
+- **OMICRON (2026-11-15) — a wrapped span exposes no quote.** The route `GET
+  /x` answers; writers use `*Superseded by X:*` for a part.
 """
 
 
@@ -82,6 +88,10 @@ class DecisionsIndexTest(unittest.TestCase):
         # the Sonnet review of 105aa23: a mark split by a line break still counts
         self.assertIn("(#phi-still-open-wraps) · raised", index)
         self.assertIn("(#nu-2026-11-13-a-wrapped-lowercase-mark) · amended", index)
+        # the Opus review of 105aa23: a code span wrapped across a line neither hides a mark nor exposes a quoted one
+        self.assertIn("(#rho-a-wrapped-code-span-then-a-mark) · marked closed", index)
+        self.assertIn("(#xi-2026-11-14-a-wrapped-span-hides-no-mark) · amended", index)
+        self.assertIn("(#omicron-2026-11-15-a-wrapped-span-exposes-no-quo) · taken", index)
         self.assertIn("(#psi-a-point-closed-in-part) · raised", index)             # *Still open:* keeps it raised
         self.assertNotRegex(index, r"\*\*[^*]+\*\* \(\d+\)")
 
