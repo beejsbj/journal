@@ -6235,6 +6235,98 @@ the decided case.
     ones. The web app's API fixtures are regenerated (the Library lists seven more); no golden changes (the four
     rituals are untouched).
 
+- **BOOKENDS (2026-11-24) — the built-in morning and evening fold in the questions of #58 §1 (the owner's choices,
+  2026-11-24).** The first deliberate change to the words of two built-ins since they became files. What he chose: the
+  mentor slot is "the best part of yourself", everywhere (no private variant); the morning intention ends with **no
+  reserve clause** ("fate permitting", "God willing"), in the built-in too; the change comes as a PR he reads.
+  - **Folded, not piled up.** The morning goes from 11 questions to 8 (still a flat list: ids `1`–`8`), the evening
+    from 10 sections and 24 questions to 5 sections and 13 (11 in the first cut; two came back with the five below). Both are answered the same way as before (whatever pulls;
+    the plain opener already says so), so a shorter bank asks less of a tired morning or night. The companion's
+    lines (`companion:`), the opener shapes and limits, the times and every other key are unchanged.
+  - **Where each old question went** (morning): sleep kept (1); "how are you feeling" and "what's on your chest" are
+    now the feelings check (2); "what would make today deeply satisfying" became the heart's desire (3); gratitude
+    kept (4); top priority and the supporting goals are "what matters most today" (5); "any worries, what's the plan"
+    is the rehearsal of the hard moment with the mentor line (6); "who needs your support" kept (7); the values
+    experiment and the centering mantra are the one intention (8). (Evening): "what's spinning, what to release" is
+    1.2, after the feelings check (1.1); "what went well", the wins and "appreciate yourself" are 2.1; the
+    story-worthy, smile and surprise questions are 2.2; energy 2.3; "who showed up", the attention bids and "which
+    connections did you lean into" are 2.4; "what did you learn" and the insights section are 2.5; "what challenged
+    you" is the one moment of the Mindful Review (3.1, 3.2); values and alignment are the mentor line (4.1); gratitude
+    5.1; "what brought you peace" 5.2; "what to carry into sleep" 5.3 with the close. Nothing of the old evening is
+    dropped now. The PR's body has the full before and after.
+  - **The five brought back, better (the owner, 2026-12-03, on #75: "Bring them back better. Like improve on them.
+    Feel free.").** The first cut dropped five evening questions to keep the evening short; he wanted them back, so
+    they came back folded into the shape, not appended (11 questions to 13, the same five sections, the Mindful
+    Review still in the middle and the close still last):
+    - *Attention bids* and *which connections did you lean into* (Gottman's bids for connection behind the first)
+      join *who showed up* (2.4): "Count the small moments too: someone reaching for you with a look, a joke, a
+      question, and how you met it." The old "attention bids" was a term to know; the example names what a bid looks
+      like, and "how you met it" asks him to notice, not to grade himself (no "did you turn toward them?", which
+      reads as a test failed on a bad day). Leaning into a connection is "who did you show up for", already there.
+    - *What did you learn* and the insights section (realizations, new understandings, what you learned about
+      yourself or others) are one question, *What did today teach you?* (2.5), with its reach spelled out:
+      "Something you learned, or saw more clearly, about the world, someone else or yourself." "Saw more clearly"
+      keeps the insight without asking for a revelation; it closes *The Day*, after what happened and who was in it,
+      so the lesson comes from the day, before the one moment (whose own lesson, "what would you do differently",
+      stays in section 3).
+    - *What brought you peace* is its own question in the close (5.2), "Where did you find a moment of peace today,
+      even a short one? What was it like?": "even a short one" lets a hard day answer it, and "what was it like"
+      asks him to stay with it a moment before sleep, rather than list it. Peace is not energy (2.3 is what gave
+      and drained), so it stands alone rather than folded there, and the close now runs gratitude, peace, then what
+      to carry into sleep.
+    Ids moved with them (positional): 2.5 is new, 5.2 is now the peace question and the close is 5.3. Entries and
+    records already written keep the bank they were sent with (below).
+  - **The order** follows the research brief behind #58: the feelings check opens both; the evening looks at what went
+    well before the one moment (the Mindful Review congratulates first), and ends looking forward, not at fault. The
+    review's tone is said in the question itself ("regret what deserves it, and leave out the guilt and the
+    self-blame"), since a nightly review drifts toward self-prosecution unless the words stop it. One moment, not
+    several: the source's own warning is that more becomes a burden.
+  - **Lineage** (structure and ideas adapted, in new wording; the feelings check is the closest, a short attributed
+    paraphrase of its source's steps): the feelings check from Jonice Webb, *Running on Empty* (Identifying and Naming); the heart's desire from *The Book of Joy* (Morning
+    Intention Setting); the rehearsal and the mentor from Donald Robertson, *How to Think Like a Roman Emperor*
+    (ch. 3), with Marcus Aurelius 2.1 behind it; the one moment from *The Mind Illuminated*, Appendix E (Mindful
+    Review: regret, resolve and recompense, no guilt); the close from Seneca, Letter 12 ("I have lived"); the story
+    question from Matthew Dicks, *Storyworthy* (Homework for Life). A practice file has no place for a source line
+    (`library.render` keeps no comments), so the lineage lives here and in the PR.
+  - **Left out on purpose.** The reserve clause (his choice). The Golden Verses' "reprove yourself" (the Mindful
+    Review's no-guilt rule wins, as the brief recommends). Galen's two questions and the imaginal premeditation of
+    adversity (too long for a daily practice). The 3-2-1 insert (its own deck, #58 part 2).
+  - **History and edits.** Ids are positional, so `2.1` now names another question. Nothing already written moves:
+    an entry keeps the bank it was sent with, and a ledger record's `asked` keeps the text it wove in. If he has edited
+    either built-in, his version stays and the Library says the default has changed since (BUILTIN-EDIT).
+  - **A prompt sent before the change and answered after it** (fixed here, found in review): the entry's folded
+    question list was built from the practice as the library had it at the reply (`entries._prompt_md` read
+    `p.bank_lines()`), so such an entry would have folded the new questions under an opener that went out with the old
+    ones. It now folds the send record's snapshot (`library.snapshot_sections`, as `serve/document.prompt_of` and
+    `actions.view` already read it), and the practice's own questions only for a record with none (one sent before
+    snapshots, or over `SNAPSHOT_MAX_CHARS`). `library.bank_lines(sections)` formats either; `Practice.bank_lines`
+    calls it, so the goldens are unchanged. Tests: `tests/test_sent_as_sent.py`, the entry-file cases. One test
+    changes what it pins, on purpose: a practice of his deleted after its prompt went out used to leave the late
+    reply's entry with no question list (`test_practices_engine`, "the bank is gone with the file"); the entry now
+    folds the questions the record kept, as the web page already showed them (SENT-AS-SENT, "a deleted practice
+    still shows what was asked"). The change is
+    in modules the gateway imports, so this package's deploy restarts the gateway (DEPLOY.md, BOOKENDS).
+  - **Goldens.** `tests/golden/morning.*` and `evening.*` are regenerated (`python3 tests/test_golden.py --write`, a
+    switch this change adds beside `test_golden_engine.py --write`; midweek and weekly come out byte-identical, which
+    is the check that the writer reproduces the old goldens). MARGIN-STANCE's pinned annotation request (`tests/golden/margin.annotation_request.txt`, merged from main after this package began) carries the built-in morning's question list; it is regenerated from its test's own fixture, and its diff is that list and nothing else. The tests that pinned an old question (as a sample of
+    the evening's bank) now pin the new one at the same place, except where they read a ledger's `asked` record, which
+    keeps the old text (that is the point of recording it). The web app's API fixtures (`tests/fixtures/api/`,
+    `JOURNAL_UPDATE_FIXTURES=1`) are regenerated, and the web tests that counted the old banks follow; no web
+    source changes, so the committed build stands.
+  - **Raised, not changed: the "asked" mark on a record with no snapshot.** An entry's document carries the questions
+    its send record kept (`prompt.questions`, from `library.snapshot_sections`) and the asked ids as recorded
+    (`prompt.asked`), and the web app marks the bank line whose id was asked (`ui/Letter.tsx`,
+    `components/Prompt.tsx`). Every record a send or a face writes keeps its snapshot, so an evening entry from before
+    this change still shows the old bank with the mark on the question really sent. Only a record with no snapshot
+    (one sent before snapshots existed, one over `SNAPSHOT_MAX_CHARS`, and hand-made test fixtures) falls back to the
+    practice's *current* bank, and there the mark can land on whatever question now has the asked id. The asked
+    line itself is always the text as sent. To close, if it ever matters: mark a bank line only when its text is the
+    asked text. The web app's evening fixture now carries a snapshot (`tests/serve_helpers.py`, `EVENING_SENT`), as
+    a real record does, and `web/tests/document.test.tsx` checks the mark is on the question sent.
+  - **Not changed, noted:** `prompts.OPENER_REQUEST`'s example ("what simple joys touched you today?" turned into
+    "what was cozy about today?") names a question the evening no longer has. It is an example of the move, not a
+    question to ask, and changing it would rewrite every opener request; left as it is.
+
 - **ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict
   ship as one-file programs (issue #1; PROGRAM-KINDS, package 7, content only); the thought record does not.**
   *The owner's read (2026-12-03):* boundary and conflict ship as written; the thought record is dropped, in his words

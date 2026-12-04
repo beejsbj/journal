@@ -59,7 +59,8 @@ describe("Document: two voices, one page", () => {
     expect(letter.querySelector(".letter-asked")?.textContent).toBe("What's spinning in your mind?");
     const questions = must(letter.querySelector(".letter-questions"));
     expect(questions.getAttribute("data-open")).toBe("false");
-    expect(questions.querySelector(".disclosure-head")?.textContent).toContain("All 24 questions, in 10 parts");
+    // the questions are the set the prompt carried (its record's snapshot), so the mark is on the question really sent
+    expect(questions.querySelector(".disclosure-head")?.textContent).toContain("All 5 questions, in 2 parts");
     expect(questions.querySelectorAll("li.asked")).toHaveLength(1);
     expect(questions.querySelector("li.asked")?.textContent).toContain("What's spinning in your mind?");
     // no stamp, clip or tape: the owner's call on round 02
