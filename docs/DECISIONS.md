@@ -4120,7 +4120,7 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
        unfinished run holds the one-program slot, (b) whether and when an unfinished run expires, (c) whether a
        finished run compiles insights. No behaviour is derived from how many sessions a program has.
     3. **A — a program holds the slot only when its file says so.** The shipped one-off programs (conversation prep,
-       the post-session debrief, later ones such as a thought record) are set not to hold it, so they always work
+       the post-session debrief, later ones such as a thought record (dropped 2026-12-03, ONE-SESSION-PROGRAMS)) are set not to hold it, so they always work
        while fix-life is unfinished.
     4. **B — a phase that a one-off interrupted is not sent again by the engine.** He types `/start fix-life`.
        Manual, as a program is taken up everywhere else.
@@ -4266,7 +4266,7 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
     6. **One `settle:` notion shared by practices and runs.** Today the word names only a program's advance
        (`advance: settle`, `programs.settle_minutes`); a practice has `collapse_hours` and the annotation wait, a
        run `expires_hours`. Which of those it gathers is that package's to say; `expires_hours` stays until then.
-    7. **Issue #1's content,** a thought record (CBT reframing), boundary setting and conflict resolution first:
+    7. **Issue #1's content,** a thought record (CBT reframing; later dropped by the owner, ONE-SESSION-PROGRAMS), boundary setting and conflict resolution first:
        written fresh and neutral, each one's lineage in its `sources:` line. It needs package 1 only (one file,
        `kind: program`, `sources:`); the issue's longer candidates wait on 2 and 3 where they are timed (a prompt a
        day, a revisit after three months).
