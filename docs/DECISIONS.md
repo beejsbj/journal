@@ -6238,10 +6238,12 @@ the decided case.
 - **ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict
   ship as one-file programs (issue #1; PROGRAM-KINDS, package 7, content only); the thought record does not.**
   *The owner's read (2026-12-03):* boundary and conflict ship as written; the thought record is dropped, in his words
-  "Thought makes sense to be imbued by default than like a thing": testing a thought against the evidence belongs in
-  how the companion already talks with him, not in a program he has to start. Its file is removed; the rest of this
-  entry is the record as built, and its lines about the thought record stay as history. If it is wanted later as a
-  stance rather than a program, it is the companion's (her persona, under Hermes the profile), not the engine's.
+  "Thought makes sense to be imbued by default than like a thing", asking whether she already does it: testing a
+  thought against the evidence should be part of how the companion talks with him, not a program he has to start.
+  Its file is removed; the rest of this entry is the record as built, and its lines about the thought record stay as
+  history. *Open, for the owner:* nothing in the engine's skill asks her to do it. Whether her persona does is in his
+  Hermes profile, outside this repo; if it doesn't and he wants it, it is a line there (her persona), not the
+  engine's.
   As built, three new built-in definitions in
   `library/situational/`: `thought-record` (`/start thought`), `boundary-setting` (`/start boundary`) and
   `conflict-resolution` (`/start conflict`). Each is four phases of two questions, `advance: next`, ends with a
