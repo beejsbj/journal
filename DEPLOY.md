@@ -16,6 +16,43 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## BOOKENDS — the built-in morning and evening, folded (2026-11-24, the evening's five returned 2026-12-03; the built-ins' words, and the entry's folded questions; **gateway restart required, with the pin move**; no config or state change)
+
+**What changes.** The words of the two built-in practices `morning` and `evening` (`src/journal/library/practices/`):
+the feelings check, the heart's desire, the rehearsal of the hard moment with "the best part of yourself", one
+intention (morning); the feelings check, one moment looked at again (the Mindful Review), the same mentor line and a
+close, with what the day taught, the small moments of connection and a moment of peace folded in (evening). The
+morning has 8 questions, the evening 5 sections and 13. Times, opener shapes, the companion's
+lines and every other key are unchanged; so is midweek and weekly. And a new entry's folded question list (under
+`## Prompt`) is now the set its prompt record carried (`entries._prompt_md` reads `library.snapshot_sections`), so a
+prompt sent before the move and answered after it keeps the questions it was sent with; a record with no snapshot
+uses the practice's own, as before. DECISIONS.md, BOOKENDS.
+**Side and restart.** The words are package data, read by every face through `library.builtins()`, which re-reads
+the packaged files whenever their names, sizes or mtimes change (`library._stamp`). The entry change is in
+`entries.py` and `library.py`, which the gateway imports (the capture hook writes entries): **restart the gateway
+with the pin move** (`hermes gateway restart`), in a window. The tick (a fresh process) runs the new code at its next
+run; serve after `uv tool install --force` and the usual unit restart. The practice ids are unchanged, so the commands Hermes
+registered at load (`/morning`, `/evening`) stay right. Question ids within them move (the evening's 2.5 and 5.2 are
+new, its close is now 5.3); records already sent keep the questions they were sent with.
+**When.** Deploy when no morning or evening prompt is open and unanswered: best after he has answered the evening
+and before the next morning goes out, and at least an hour from either ritual (the gateway restart's window rule),
+so no send reads half a reinstall. With the entry change this is belt and braces: between the pin move and the gateway restart the gateway
+still runs the old `entries.py` over the new words, and a reply to a prompt sent before the move would fold the new
+questions into his entry.
+**How it reaches his schedule.** The next morning and evening prompts after the pin moves carry the new questions.
+Entries already written keep the questions they were sent with, and a prompt sent before the move keeps its record
+and, when answered after it, folds the questions it carried.
+If he has edited either built-in (`<state dir>/practices/morning.md` or `evening.md`), his version keeps going out
+and the Library shows "the default has changed since you edited it", with the diff (`journal practices diff
+evening`); *Reset to default* takes the new one.
+**First checks.** `journal practices show morning` lists 8 questions ending "One intention for today, in a sentence.";
+`journal practices show evening` opens "1. Arriving" and ends "[5.3] You have lived this day. What do you want to
+carry into sleep?" `journal doctor` has no library problem.
+**Rollback.** `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the
+previous sha), then `hermes gateway restart`, at the same quiet time as the deploy: when no morning or evening prompt
+is open. The older code folds the practice's current questions, so a prompt sent with the new questions and answered
+after a rollback would fold the old ones. Nothing else to undo: entries written meanwhile keep what they folded.
+
 ## PROMPT-DECKS — seven prompt decks, none scheduled (2026-11-24; content plus one library function; **no gateway restart needed**, the next one names them in the companion's skill; no config or state change)
 
 **What changes.** Seven built-in definitions in the Library's *Prompt decks* group: three practices in
