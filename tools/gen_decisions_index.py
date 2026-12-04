@@ -73,12 +73,29 @@ def slug(text: str, taken: set[str]) -> str:
     return out
 
 
-def superseded(lead: str, after: list[str] = ()) -> bool:
-    """Whether an entry says it was replaced: struck through, its lead says so, or one of the first lines after its lead
-    opens with ``*Superseded`` (ONE-PROGRAM's form)."""
+# the file's own markers, in italics, never inside backticks (an entry quoting one is not marked by it)
+SUPERSEDED_MARK = re.compile(r"(?<!`)\*Superseded\b")
+CLOSED_MARK = re.compile(r"(?<!`)\*Closed\b")
+STILL_OPEN_MARK = re.compile(r"(?<!`)\*Still open\b")
+
+
+def superseded(lead: str, after: str = "") -> bool:
+    """Whether the whole entry was replaced: struck through, its lead says so, or the line right after its lead opens
+    with the file's ``*Superseded …`` mark (ONE-PROGRAM's form)."""
     if lead.startswith("~~") or re.search(r"\bsuperseded\b", lead, re.IGNORECASE):
         return True
-    return any(line.strip().startswith("*Superseded") for line in after)
+    return bool(SUPERSEDED_MARK.match(after.strip()))
+
+
+def amended(entry: str) -> bool:
+    """Whether a ``*Superseded …`` mark sits further down: one part was replaced (the sandbox paragraph of SETTINGS
+    and TSAUTH, WP12's fork rule) and the rest stands, so the entry must be read."""
+    return bool(SUPERSEDED_MARK.search(entry))
+
+
+def closed(entry: str) -> bool:
+    """Whether a raised point records its own closing (``*Closed by WP4:*``) and nothing left (no ``*Still open:*``)."""
+    return bool(CLOSED_MARK.search(entry)) and not STILL_OPEN_MARK.search(entry)
 
 
 def link_text(text: str) -> str:
@@ -117,7 +134,7 @@ def build(text: str) -> tuple[str, list[str]]:
             lead = rest.strip()
             first = re.match(r"(~~)?\*\*(.*?)\*\*", lead)
             title = f"{number}. {first.group(2)}" if first else f"{number}. {lead}"
-            rows.append(("table", anchor, title, "superseded" if lead.startswith("~~") else "taken"))
+            rows.append(("table", anchor, title, "superseded" if superseded(lead) else "taken"))
             continue
         if section in ("open", "taken") and BULLET.match(line):
             lead = lead_of(body, n)
@@ -129,12 +146,21 @@ def build(text: str) -> tuple[str, list[str]]:
                 taken.add(anchor)
                 problems.append(f"entry without an anchor: {plain(lead)[:70]}")
                 body[n] = f'- <a id="{anchor}"></a>' + line[2:]
-            after = []                       # the lines right after the lead, up to the next bullet or a blank line
-            for line2 in body[n + 1:n + 4]:
-                if not line2.strip() or BULLET.match(line2):
+            span = [line]                    # the whole entry: up to the next top-level bullet or heading
+            for line2 in body[n + 1:]:
+                if BULLET.match(line2) or line2.startswith("#"):
                     break
-                after.append(line2)
-            status = "raised" if section == "open" else "superseded" if superseded(lead, after) else "taken"
+                span.append(line2)
+            entry = "\n".join(span)
+            ends = next((k for k, part in enumerate(span) if part.count("**") % 2 == 1 and k > 0), 0) \
+                if span[0].count("**") % 2 == 1 else 0   # the line the bold lead closes on
+            after = span[ends + 1] if ends + 1 < len(span) else ""
+            if section == "open":
+                status = "closed" if closed(entry) else "raised"
+            elif superseded(lead, after):
+                status = "superseded"
+            else:
+                status = "amended" if amended("\n".join(span[ends + 1:])) else "taken"
             rows.append((section, anchor, lead, status))
     ids = [r[1] for r in rows]
     problems += [f"anchor used twice: {a}" for a in sorted({a for a in ids if ids.count(a) > 1})]
@@ -143,10 +169,12 @@ def build(text: str) -> tuple[str, list[str]]:
              "",
              "## Index",
              "",
-             "Read this, then only the entries your change touches. Each status says where an entry sits, not a reading of it: "
-             "*raised*: listed under \"Raised by packages\", which holds open points and some since settled (read the entry); "
-             "*taken*: in the number table or \"Taken by packages\"; *superseded*: struck through, or its lead or the line "
-             "after it says it was replaced.",
+             "Read this, then only the entries your change touches. Statuses come from the file's own marks: *raised*: under "
+             "\"Raised by packages\" with no closing mark (or a `*Still open:*` part left); *closed*: raised, with a "
+             "`*Closed …*` mark and nothing still open; *taken*: in the number table or \"Taken by packages\"; "
+             "*superseded*: struck through, or its lead or a `*Superseded …*` mark right after the lead says it was "
+             "replaced; *amended*: taken, with a `*Superseded …*` mark further down (one part replaced: read it). An "
+             "entry that settles in words without a mark still reads *raised*: the entry is the record.",
              ""]
     heads = {"table": "Numbered decisions", "open": "Open points (raised by packages)", "taken": "Taken by packages"}
     for key in ("table", "open", "taken"):
@@ -169,7 +197,10 @@ def main(argv: list[str]) -> int:
     new, problems = build(text)
     if check:
         if new != text or problems:
-            print("docs/DECISIONS.md: the index is not current (run `python3 tools/gen_decisions_index.py`):")
+            how = ("delete one of the duplicate `<a id>` tags, then run `python3 tools/gen_decisions_index.py`"
+                   if any(p.startswith("anchor used twice") for p in problems)
+                   else "run `python3 tools/gen_decisions_index.py`")
+            print(f"docs/DECISIONS.md: the index is not current ({how}):")
             for p in problems[:20]:
                 print(f"  - {p}")
             if len(problems) > 20:
@@ -177,6 +208,12 @@ def main(argv: list[str]) -> int:
             return 1
         print("decisions index: current")
         return 0
+    twice = [p for p in problems if p.startswith("anchor used twice")]
+    if twice:
+        print("docs/DECISIONS.md: two entries carry the same anchor; delete one of the duplicate `<a id>` tags, then run this again:")
+        for p in twice:
+            print(f"  - {p}")
+        return 1
     if new != text:
         DOC.write_text(new, encoding="utf-8")
         print(f"rewrote {DOC.relative_to(ROOT)}: {len(problems)} change(s)")

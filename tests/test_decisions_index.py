@@ -1,6 +1,11 @@
 """The index at the top of docs/DECISIONS.md is current, and the generator reads the document the way it says (#49)."""
 import importlib.util
+import io
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from unittest import mock
 
 from helpers import ROOT
 
@@ -21,6 +26,10 @@ Intro.
 
 - **ALPHA — an open point.** Words that go
   on over lines.
+- **OMEGA — a point since closed.** Words.
+  *Closed by WP4:* done.
+- **PSI — a point closed in part.** Words.
+  *Closed by WP4:* one half. *Still open:* the other.
 
 ## Taken by packages (recorded here)
 
@@ -29,7 +38,9 @@ Intro.
 - **BETA (2026-11-01) — a decision with a wrapped lead.** Same lead again.
 - **GAMMA (2026-11-02) — replaced later.**
   *Superseded by DELTA (below): read that one.* Words.
-- **DELTA (2026-11-03) — the one that stands.** It says *Superseded* only mid-entry, so it stands.
+- **DELTA (2026-11-03) — the one that stands.** Words.
+  More words, then one part replaced. *Superseded by GAMMA's rule:* that part only.
+- **EPSILON (2026-11-04) — quotes the mark.** It explains the `*Superseded …` form in backticks, and stands.
 """
 
 
@@ -40,7 +51,10 @@ class DecisionsIndexTest(unittest.TestCase):
         new, _ = gen.build(SAMPLE)
         index = new[new.index(gen.START):new.index(gen.END)]
         self.assertIn("(#gamma-2026-11-02-replaced-later) · superseded", index)
-        self.assertIn("(#delta-2026-11-03-the-one-that-stands) · taken", index)
+        self.assertIn("(#delta-2026-11-03-the-one-that-stands) · amended", index)   # a part replaced, the rest stands
+        self.assertIn("(#epsilon-2026-11-04-quotes-the-mark) · taken", index)      # a quoted mark marks nothing
+        self.assertIn("(#omega-a-point-since-closed) · closed", index)
+        self.assertIn("(#psi-a-point-closed-in-part) · raised", index)             # *Still open:* keeps it raised
         self.assertNotRegex(index, r"\*\*[^*]+\*\* \(\d+\)")
 
     def test_the_index_in_the_document_is_current(self):
@@ -56,7 +70,7 @@ class DecisionsIndexTest(unittest.TestCase):
         bullets = [line for line in text[b:].split("\n") if gen.BULLET.match(line)]
         rows = [line for line in text.split("\n") if gen.ROW.match(line)]
         self.assertEqual(len(listed), len(bullets) + len(rows))
-        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("raised", "taken", "superseded") for line in listed))
+        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("raised", "closed", "taken", "amended", "superseded") for line in listed))
 
     def test_a_sample_gets_anchors_an_index_and_its_statuses(self):
         new, problems = gen.build(SAMPLE)
@@ -71,7 +85,21 @@ class DecisionsIndexTest(unittest.TestCase):
         self.assertIn("a decision with a wrapped lead](#beta-2026-11-01-a-decision-with-a-wrapped-lead) · taken", index)
         ids = [m.group(1) for m in gen.ANCHOR.finditer(new)]
         self.assertEqual(len(ids), len(set(ids)))              # the repeated lead got its own anchor
-        self.assertIn("-2", "".join(ids))
+        self.assertIn("beta-2026-11-01-a-decision-with-a-wrapped-lead-2", ids)   # the exact repeat id (review of #71)
+
+    def test_a_duplicate_anchor_says_how_to_fix_it_and_the_write_fails(self):
+        # the review of #71: rerunning the script cannot fix two equal anchors, so it must not claim to
+        new, _ = gen.build(SAMPLE)
+        doubled = new.replace('<a id="omega-a-point-since-closed"></a>', '<a id="alpha-an-open-point"></a>')
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(gen, "DOC", Path(t) / "DECISIONS.md"), \
+                mock.patch.object(gen, "ROOT", Path(t)):
+            gen.DOC.write_text(doubled, encoding="utf-8")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(gen.main([]), 1)
+                self.assertEqual(gen.main(["--check"]), 1)
+            self.assertIn("delete one of the duplicate `<a id>` tags", out.getvalue())
+            self.assertEqual(gen.DOC.read_text(encoding="utf-8"), doubled)   # nothing written
 
     def test_an_existing_anchor_survives_an_edit_of_the_title(self):
         new, _ = gen.build(SAMPLE)
