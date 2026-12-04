@@ -181,6 +181,26 @@ describe("Settings, the save bar", () => {
   });
 });
 
+describe("Settings, clearing his stance (#115)", () => {
+  it("counts no change on load, says an emptied stance is cleared, and sends it empty", async () => {
+    visit("/settings");
+    const stored = { ...fixtures.settings, settings: { ...fixtures.settings.settings, margin: { mode: "live", stance: "be brutal" } },
+      origins: { ...fixtures.settings.origins, margin: "file" } };
+    const { writes } = stubApi({ ...read, "GET /api/v1/settings": stored, "PATCH /api/v1/settings": { written: { "margin.stance": "file" } } });
+    const host = mount(<App />);
+    const box = await until(() => must(host.querySelector<HTMLInputElement>("#s-margin\\.stance")));
+    expect(box.value).toBe("be brutal");
+    expect(host.querySelector(".save-count")?.textContent).toBe("No changes");
+    await type(box, "");
+    const row = must(box.closest(".setting"));
+    expect(row.textContent).toContain("Empty: cleared when you save");
+    expect(host.querySelector(".save-count")?.textContent).toBe("1 change not saved");
+    await click(byText(host, "button", "Save"));
+    await until(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toEqual({ margin: { stance: "" } });
+  });
+});
+
 describe("Settings, the defaults it says", () => {
   // config.DEFAULTS is the engine's; the page says them beside each field and must not drift from it
   const config = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "..", "src", "journal", "config.py"), "utf-8");
@@ -200,7 +220,7 @@ describe("Settings, the defaults it says", () => {
   }
   it("holds every field's default equal to the engine's", () => {
     const said = FIELDS.filter((f) => f.def !== undefined);
-    expect(said.length).toBe(13);
+    expect(said.length).toBe(14);
     for (const f of said) {
       const v = engine(f.path);
       const want = v === "True" ? true : v === "False" ? false : /^"/.test(v) ? v.slice(1, -1) : Number(v);

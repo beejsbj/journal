@@ -189,13 +189,7 @@ class Practice:
 
     def bank_lines(self) -> list[str]:
         """The bank as numbered plain-text lines, formatted as the original skills were."""
-        if self.flat:
-            return [f"{i}. {q.text}" for i, q in enumerate(self.questions, 1)]
-        lines: list[str] = []
-        for i, (title, qs) in enumerate(self.sections, 1):
-            lines.append(f"{i}. {title or ''}")
-            lines.extend(f"   • {q.text}" for q in qs)
-        return lines
+        return bank_lines(self.sections)
 
     def bank_text(self) -> str:
         return "\n".join(self.bank_lines())
@@ -831,10 +825,16 @@ def _stamp(directory: Path) -> tuple:
 
 def builtin_ids() -> tuple[str, ...]:
     """The ids of the packaged rituals, in library order (morning, evening, midweek, weekly): read from the files,
-    once per process (the package does not change under a running one), so no second list can drift from them."""
+    once per process (the package does not change under a running one), so no second list can drift from them.
+
+    A ritual is a packaged practice that comes on a schedule. A packaged practice with none (the prompt decks:
+    ``storyworthy``, ``check-in``, ``finitude``) is not one: it gets no command of its own (``commands.specs``; it is
+    sent with ``/start <id>``), and its entries are recognised by their front matter, as his own practices' are
+    (``entries.known_ids``), so a hand-written file that shares its name is never taken for the engine's
+    (PROMPT-DECKS)."""
     global _builtin_ids
     if _builtin_ids is None:
-        _builtin_ids = tuple(builtins())
+        _builtin_ids = tuple(pid for pid, p in builtins().items() if p.schedule)
     return _builtin_ids
 
 
@@ -1078,6 +1078,18 @@ def snapshot_sections(record: Mapping | None) -> tuple[tuple[str | None, tuple[Q
             sections.append((title, []))
         sections[-1][1].append(Question(id=qid, text=text, section=title))
     return tuple((title, tuple(qs)) for title, qs in sections)
+
+
+def bank_lines(sections) -> list[str]:
+    """``Practice.bank_lines`` for any sections (a practice's own, or a send record's ``snapshot_sections``): a flat
+    set (one section with no title) as a numbered list, else each section's title numbered with its questions."""
+    if len(sections) == 1 and sections[0][0] is None:
+        return [f"{i}. {q.text}" for i, q in enumerate(sections[0][1], 1)]
+    lines: list[str] = []
+    for i, (title, qs) in enumerate(sections, 1):
+        lines.append(f"{i}. {title or ''}")
+        lines.extend(f"   • {q.text}" for q in qs)
+    return lines
 
 
 def scheduled(cfg: Config) -> list[Practice]:

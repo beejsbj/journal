@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import re
 
-from .. import audio, entries
-from . import document
+from .. import audio, capture, document, entries
+from ..config import Config
 
 # How the engine opens a conversation message whose words would read as Markdown at the start of a line
 # (``conversations._BLOCK_START``; ``tests/test_serve_blocks.py`` pins that the two agree): its words then go under
@@ -42,6 +42,7 @@ class Refused(Exception):
 def clean(text: str) -> str:
     """His new words as they will be stored: no blank lines around them (the document trims the same)."""
     return text.strip("\n").rstrip()
+
 
 
 def _find(body: str, key: str, was: str | None, at: str | None, stem: str | None):
@@ -67,10 +68,10 @@ def _find(body: str, key: str, was: str | None, at: str | None, stem: str | None
 
 def _facts(body: str) -> tuple:
     """What an edit of one block must leave as it was around the blocks: the entry's front matter, the companion's
-    annotations and notes, the program summary."""
+    annotations, margin notes and notes, the program summary."""
     notes = entries.notes_span(body)
-    return (entries.front_matter(body), entries.annotations(body), body[notes[0]:notes[1]] if notes else None,
-            entries.summary_text(body))
+    return (entries.front_matter(body), entries.annotations(body), entries.margin(body),
+            body[notes[0]:notes[1]] if notes else None, entries.summary_text(body))
 
 
 def _same_entry(old: str, new: str, wanted: list[dict], stem: str | None) -> bool:
@@ -83,16 +84,35 @@ def dash_lead(text: str) -> str:
     return "\n\n" if _BLOCK_START.match(text) else " "
 
 
-def edit(body: str, key: str, text: str, *, was: str | None = None, at: str | None = None,
+def edit(body: str, key: str, text: str, *, cfg: Config, was: str | None = None, at: str | None = None,
          stem: str | None = None) -> str:
     """``body`` with the words of block ``key`` replaced by ``text`` (already normalised: ``clean``). ``was`` and
     ``at`` are the words and the time the person was looking at: a block that reads differently now is ``changed``.
-    ``stem`` is the entry's (which pictures a photo block opens with are the engine's own)."""
+    ``stem`` is the entry's (which pictures a photo block opens with are the engine's own). Words that start with
+    the off-the-record command of ``cfg``, or have a line that does, are refused here too (``off-the-record``, 422),
+    under the route's own refusal: the floor of issue #46."""
+    try:
+        capture.refuse_off_record(cfg, text)
+    except capture.OffRecord:
+        raise Refused(422, "off-the-record", "these words start with the off-the-record command, or have a line "
+                                             "that does, so they stay out of the journal: nothing was saved") from None
     i, parts, block, cut = _find(body, key, was, at, stem)
     lead = dash_lead(text) if cut.dash else cut.lead
     new = body[:cut.text[0]] + lead + text + cut.tail + body[cut.text[1]:]
     wanted = [b for b, _c in parts]
     wanted[i] = {**block, "text": text}
+    # The times line stays while the new words have as many paragraphs (the owner's answer, 2026-12-02); an edit
+    # that changes the count takes it out in the same save, so a later edit back to that count never pairs the first
+    # draft's hours with other paragraphs (both reviews of #74).
+    wanted[i].pop("times", None)
+    paired = document.paired_times(cut.times, text)
+    if paired:
+        wanted[i]["times"] = paired
+    elif cut.times:
+        m = entries._TIMES_IN.search(new, cut.unit[0], cut.text[0])
+        if m:
+            end = m.end() + 1 if new[m.end():m.end() + 1] == "\n" else m.end()
+            new = new[:m.start()] + new[end:]
     if not _same_entry(body, new, wanted, stem):
         raise Refused(422, "ambiguous-text", "written like that, these words would be read as something other than "
                                              "your words (a heading, a recording's embed or a line of the "

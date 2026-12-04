@@ -4,8 +4,9 @@ import { BASE } from "../api";
 import { clip, duration } from "../format";
 import { Mic, Reply } from "../icons";
 import type { Block, EntryDoc } from "../types";
-import { AudioPlayer, MarginNote } from "../ui";
+import { AudioPlayer, HourLines, MarginNote } from "../ui";
 import { BlockButtons, BlockEditor, blockIdentity, type BlockTarget } from "./BlockActions";
+import { MarginNoteView, placeNotes, type NoteActions } from "./MarginNotes";
 import { Markdown } from "./Markdown";
 import { PromptLetter } from "./Prompt";
 import "./Document.css";
@@ -39,9 +40,17 @@ export function hourOf(at: string | null | undefined): string {
  * `onChanged` turns on editing his blocks (Edit, Delete): the entry's page passes it, with the reload to run after a
  * change. Without it, or when the entry is not one the web app may write to, the document is read-only. `notify` is
  * where a done action says so (Copied, Deleted).
+ *
+ * Her margin notes (`analysis.margin`, issue #31) stand beside the block they are on, before her chat replies; a note on
+ * the entry as a whole, or on a block that is gone, stands at the end. Open ones show their thread; resolved ones are
+ * folded; dismissed ones leave the margin (Her readings keeps them). With `onChanged` on an entry the web app may
+ * write to, each note takes Reply, Resolve and Dismiss. `justMine` (the page's "Just my words") draws none of hers
+ * beside his words: no margin notes, no chat replies.
  */
-export function Document({ doc, onChanged, notify }: { doc: EntryDoc; onChanged?: () => void; notify?: (said: string) => void }) {
+export function Document({ doc, onChanged, notify, justMine = false }: { doc: EntryDoc; onChanged?: () => void; notify?: (said: string) => void; justMine?: boolean }) {
   const out: ComponentChildren[] = [];
+  const act: NoteActions | undefined = onChanged && doc.writable ? { stem: doc.stem, onChanged, notify } : undefined;
+  const { byAnchor, onEntry } = placeNotes(doc, (n) => !justMine && n.state !== "dismissed");
   let under = "";   // the divider the blocks below belong to: "phase:3", "interrupt:3", or none
   const titles = new Map((doc.prompt?.phases ?? []).map((p) => [p.number, p.title]));
   // a passage of his and the notes of hers that follow it, laid side by side
@@ -51,6 +60,8 @@ export function Document({ doc, onChanged, notify }: { doc: EntryDoc; onChanged?
     const p = passage;
     passage = null;
     const lead = p.his ? blockIdentity(p.his) : `hers:${p.hers[0]?.key}`;
+    const notes = p.his?.anchor ? byAnchor.get(p.his.anchor) ?? [] : [];
+    if (p.his?.anchor) byAnchor.delete(p.his.anchor);   // (a copied key: the note stands by the first block only)
     out.push(
       <div class="passage" key={`p:${lead}`}>
         {p.his && (
@@ -59,8 +70,9 @@ export function Document({ doc, onChanged, notify }: { doc: EntryDoc; onChanged?
               ? { target: { stem: doc.stem, block: p.his, keep: p.his.phase !== null || p.his.interrupt != null, onChanged, notify } }
               : {})} />
         )}
-        {p.hers.length > 0 && (
+        {(notes.length > 0 || p.hers.length > 0) && (
           <div class="passage-notes">
+            {notes.map((n) => <MarginNoteView key={n.id} doc={doc} note={n} act={act} />)}
             {p.hers.map((b) => <HersBlock key={b.key} block={b} name={doc.voices.hers} />)}
           </div>
         )}
@@ -69,6 +81,7 @@ export function Document({ doc, onChanged, notify }: { doc: EntryDoc; onChanged?
   };
   for (const b of doc.blocks) {
     if (b.kind === "hers") {
+      if (justMine) continue;
       if (!passage) passage = { his: null, hers: [] };
       passage.hers.push(b);
       continue;
@@ -90,6 +103,15 @@ export function Document({ doc, onChanged, notify }: { doc: EntryDoc; onChanged?
     passage = { his: b, hers: [] };
   }
   flush();
+  if (onEntry.length > 0) {
+    out.push(
+      <div class="passage" key="p:entry-notes">
+        <div class="passage-notes">
+          {onEntry.map((n) => <MarginNoteView key={n.id} doc={doc} note={n} act={act} onEntry />)}
+        </div>
+      </div>,
+    );
+  }
   return (
     <div class="document">
       {doc.prompt && (doc.prompt.opener || doc.prompt.sent_at_local || doc.prompt.questions.length > 0) && (
@@ -129,6 +151,10 @@ function HisBlock({ block, name, target }: { block: Block; name: string; target?
   const [pressing, setPressing] = useState(false);
   const trimmed = block.text.trim();
   const pending = isPending(block.text);
+  // the hour each paragraph was begun (issue #40): the first beside the block, as its time was; the others beside
+  // their paragraphs where the hour changes. A block without them shows its one time, as it always has.
+  const times = block.times && block.times.length > 0 ? block.times : null;
+  const began = times ? `${times[0]}${(block.at ?? "").replace(/^\d{1,2}:\d{2}/, "")}` : block.at;
   const source = block.source && block.source !== "text" ? block.source : null;
   // a recording still being transcribed is the tick's to fill in; he can change it once the words are there
   const tools = !!target && !editing && trimmed !== PENDING;
@@ -160,9 +186,9 @@ function HisBlock({ block, name, target }: { block: Block; name: string; target?
 
   return (
     <article class={["block", "his", editing && "editing", pressing && "pressing"].filter(Boolean).join(" ")} id={block.key}
-      aria-label={`${name}${block.at ? `, ${block.at}` : ""}`}>
+      aria-label={`${name}${began ? `, ${began}` : ""}`}>
       <div class="margin">
-        {block.at && <Hour at={block.at} />}
+        {began && <Hour at={began} />}
         {source && (
           <span class="source">
             {source === "voice" && <Mic width={13} height={13} />} {source}
@@ -197,6 +223,8 @@ function HisBlock({ block, name, target }: { block: Block; name: string; target?
           <BlockEditor target={target} onClose={() => setEditing(false)} />
         ) : pending ? (
           <p class="transcript-pending">{trimmed === PENDING ? "transcript pending" : "not transcribed"}</p>
+        ) : times ? (
+          trimmed && <HourLines class="words read" text={block.text} times={times} shown={times[0]} />
         ) : (
           trimmed && <p class="words read">{block.text}</p>
         )}

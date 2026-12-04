@@ -17,6 +17,7 @@ from journal import (capture, compose, context, entries, guard, ledger, library,
 from journal import inbound
 from journal.config import Config, load
 from journal.hermes import commands, hooks
+from journal.chat import send as chat_send  # (send_prompt's clock, moved from tick: issue #43)
 
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -59,9 +60,9 @@ class ComposeTest(unittest.TestCase):
         html = compose.telegram_html("morning", datetime(2026, 10, 14, 6, 0, tzinfo=IST), "Tea & <toast>?")
         self.assertIn("<blockquote expandable>1. How did you sleep?", html)
         ev = compose.telegram_html("evening", datetime(2026, 10, 14, 23, 0, tzinfo=IST), "x")
-        self.assertIn("<b>1. Brain Dump &amp; Letting Go</b>\n- What's spinning in your mind?", ev)
+        self.assertIn("<b>1. Arriving</b>\n- What are you feeling right now? Find a word for it, or a few. What might be behind it?", ev)
         self.assertIn("Tea &amp; &lt;toast&gt;?", html)
-        self.assertIn("11. What would make today deeply satisfying?", html)
+        self.assertIn("8. One intention for today, in a sentence.", html)
 
     def test_folded_state_has_no_opener(self):
         html = compose.telegram_html("evening", datetime(2026, 10, 14, 23, 0, tzinfo=IST), None, "missed — reply anytime")
@@ -285,7 +286,7 @@ class TickSendTest(unittest.TestCase):
                 @classmethod
                 def now(cls, tz=None):
                     return now.astimezone(tz) if tz else now
-            with mock.patch.object(telegram, "send_html", boom), mock.patch.object(tick, "datetime", Clock), \
+            with mock.patch.object(telegram, "send_html", boom), mock.patch.object(tick, "datetime", Clock), mock.patch.object(chat_send, "datetime", Clock), \
                     mock.patch.object(tick, "_opener", lambda *a: ("Morning 🌻", "plain:test", [], [])):
                 codes = [tick.run(cfg)[0] for _ in range(4)]
             self.assertEqual(codes, [0, 0, 1, 0])  # alert once, then stop trying
@@ -331,13 +332,13 @@ class TickSendTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             cfg = make_cfg(Path(t))
             raw = json.dumps({"opener": "Evening 🌻 how did the day land?", "citations": [],
-                              "asked": [{"id": "9.2", "as": "cozy?"}]})
+                              "asked": [{"id": "5.1", "as": "cozy?"}]})
             with mock.patch.object(context, "build", lambda c, n, *a: "pack"), \
                     mock.patch("journal.agent.ask", lambda *a, **k: raw):
                 opener, source, _c, asked = tick._opener(cfg, "evening", datetime(2026, 10, 14, 23, 0, tzinfo=IST),
                                                          "2026-10-14-evening")
             self.assertEqual(source, "iris")
-            self.assertEqual([a["id"] for a in asked], ["9.2"])
+            self.assertEqual([a["id"] for a in asked], ["5.1"])
 
 
 class VerifierTest(unittest.TestCase):
@@ -487,11 +488,11 @@ class FoldRetryTest(unittest.TestCase):
 
 class WovenQuestionsTest(unittest.TestCase):
     def test_ids_and_asked_filtering(self):
-        self.assertEqual(library.builtins()["evening"].items()["9.2"], "What simple joys touched you today?")
-        self.assertEqual(library.builtins()["morning"].items()["11"], "What would make today deeply satisfying?")
-        d = {"opener": "x", "asked": [{"id": "9.2", "as": "What was cozy today?"}, {"id": "99", "as": "bogus"}]}
+        self.assertEqual(library.builtins()["evening"].items()["5.1"], "What are you grateful for from today?")
+        self.assertEqual(library.builtins()["morning"].items()["8"], "One intention for today, in a sentence.")
+        d = {"opener": "x", "asked": [{"id": "5.1", "as": "What was cozy today?"}, {"id": "99", "as": "bogus"}]}
         got = validate.asked("evening", d)
-        self.assertEqual([a["id"] for a in got], ["9.2"])
+        self.assertEqual([a["id"] for a in got], ["5.1"])
         self.assertEqual(got[0]["as"], "What was cozy today?")
 
     def test_longer_woven_opener_allowed_but_not_a_pasted_list(self):

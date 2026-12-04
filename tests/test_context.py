@@ -91,7 +91,7 @@ class PackTest(unittest.TestCase):
         rows = {name: ok for name, ok, _ in sources.check(self.cfg)}
         self.assertFalse(rows["scrobbler"])
         self.assertFalse(rows["grimmory"])
-        self.assertTrue(rows["telegram_history"])  # skipped, not failing, outside Hermes
+        self.assertTrue(rows["chat_history"])  # skipped, not failing, outside Hermes
 
 
 if __name__ == "__main__":

@@ -141,7 +141,7 @@ drawing it on the same grid and stroke; show it on `/design`.
   is `.display` at `--t-h1` (only Settings and Insights' week take `--t-display`; Today and an entry, the numeral).
   Lists, forms and settings keep a reading width (about 1000–1060 px max for a whole page).
 - **The margins.** Wherever he writes, the **hours hang in the left margin** (`--margin-l`, 72 px: the time in italic,
-  its source under it), and **her notes stand in the right margin** (`--margin-r`, 200 px) beside the passage they
+  its source under it; beside each paragraph the hour it was begun, where it changes, when the block kept them), and **her notes stand in the right margin** (`--margin-r`, 200 px) beside the passage they
   belong to. The entry grid is a **container query** on its pane: under 840 px of pane the notes move under their
   passage and the hours fold into a running head above it.
 - **The spread** is those three columns: hours, his column, her margin, 28 px apart.
@@ -215,7 +215,7 @@ All in `web/src/ui/` (TSX plus a CSS file each), exported from `web/src/ui/index
 | `IconButton` | 40 px (44 touch) face, `label` required, `pressed` toggle, `small` | icon-only controls | the label is its name and tooltip |
 | `Field`, `TextField`, `TextArea` | label, control, hint, error (filled mark + words); `voice="his"` for his words on a ruled line; `hideLabel` | every form field | ids wire `aria-describedby` and `aria-invalid` |
 | `Switch` | 52 × 32 track in a 44 px target, the lamp when on | something that acts at once | named by `label` or `labelledBy` |
-| `Segmented` | sunk track, paper thumb on the spring; text or `iconOnly`; `wide` on a phone | one of a few | radio group, arrows move, one tab stop |
+| `Segmented` | sunk track, paper thumb on the spring; text or `iconOnly`; `wide` on a phone; `disabled` dims the whole control | one of a few | radio group, arrows move, one tab stop (the first option when the value is none of them); `describedBy` for a row's hint |
 | `Stepper` | − value unit +, ends disable, value nudges | a number with a unit, a time (`format={clockTime}`, step 15) | value is a spinbutton |
 | `TypedStepper` | − [typed value] unit +; steps from what is typed, or from `base` while empty | a number the step is too small to reach (Settings' fields) | holds his text as typed, valid or not; the form says what is wrong |
 | `DefaultHint` | "the default", or "default 6 hours · Use default" | beside a setting's label | defaults are never placeholders |
@@ -224,7 +224,11 @@ All in `web/src/ui/` (TSX plus a CSS file each), exported from `web/src/ui/index
 | `Sheet` (`Dialog`) | scrim, panel, head with title and Close | a short task over the page (mood, people, star) | native modal dialog: top layer, real trap, Escape, focus returns |
 | `Toast` | message, up to two actions, on the lamp | "The passage is gone from the entry." (no Undo); "Copied your words."; "Update available · Later · Reload" | foot of a wide screen, top on a phone; `role=status` |
 | `Letter` | From line with her dot and the time; opener; the asked question in italic; questions folded by part (44 px on touch), "asked" marked; actions on a crease | her prompt anywhere: entry head, Today, the room, her week review, a run's phase | **no fastening**; read-only; her Markdown inside goes through `components/Markdown` (paragraphs, lists, quotes, bold, italic) |
-| `MarginNote` | "Ada · 08:02" with her dot; her words behind a hairline of her ink | her note beside a passage | the entry's grid places it |
+| `MarginNote` | "Ada · 08:02" with her dot; her words behind a hairline of her ink | her note beside a passage | the entry's grid places it; a margin note carries its `thread` and his `actions` (Reply, Resolve, Dismiss as text buttons); resolved or dismissed it is folded to one line (`state`) |
+| `MarginReply` | his reply: the hour in italic and his words in the book's roman; hers: "Ada · 09:21" and her ink | a margin note's thread | read-only |
+| `MarginReplyForm` | his words on a ruled line (`TextArea voice="his"`), Reply and Cancel, the refusal under the field | replying to her note in place | his words stay in the field when the server refuses |
+| `HourLines`, `MarginHour` | his words line for line, each paragraph's begun hour in the margin's italic where it changes (`--hour-gap` across); one hour alone | his passages with paragraph times (the entry), the write room's margin | `shownHours` says which hours show; on a page with no margin the entry turns them into small running heads |
+| `DayLog` (`LogEntry`, `LogLine`, `LogReplies`) | an ordered list: the entry's name where the entry changes (a link); his line with the hour in the left margin (a link to the line in its entry, the weekday above it after midnight, "voice" or "photo" under it); a run of her replies folded under one head ("Ada · 2 replies", a peek in her ink), each a `MarginNote` when open | a day as one log (`/days/<date>`) | read-only; the hour is the 44 px way into the entry |
 | `AudioPlayer` | lamp play disc, 54 bars (34 on a phone), time, speed (hidden on a phone) | his recording | a real `<audio>` underneath; the bars are a slider |
 | `Calendar` | month in the roman, arrows, M–S, written days bold with a dot (buttons), today ringed, chosen day on the lamp | filtering by day | one tab stop, arrows walk written days |
 | `ProgressStrip` | title, "3 of 10", segments (done in his ink, current partly filled) | a program's way through | a progressbar |
@@ -237,7 +241,8 @@ All in `web/src/ui/` (TSX plus a CSS file each), exported from `web/src/ui/index
 | `ThemeChoice`, `ThemeToggle` | System · Paper · Night; a sun/moon icon button | Settings; the rail's foot and the phone's top bar | |
 | `Mark` | the margin j | the rail, the phone top, pairing | in `icons.tsx` |
 
-The app's own parts that follow the system without being in `ui/` (`web/src/components/`): `Composer` (the inline box;
+The app's own parts that follow the system without being in `ui/` (`web/src/components/`): `QuickLine` (Today's one
+line of his, a one-row textarea in the ruled `.input.his` that grows with his lines, and a small secondary *Put down*, on `useCompose`), `Composer` (the inline box;
 `rest` lets it rest as one line on a phone while nothing is in it or happening, drawn by its own sheet through
 `data-rest`), `WriteRoom`, `Document`, `BlockActions`, `Markdown`.
 

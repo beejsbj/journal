@@ -75,7 +75,7 @@ describe("Today", () => {
     expect(missed.querySelector(".letter-from")?.textContent).toBe("From Adasent 06:00 IST");
     expect(missed.querySelector(".letter-body")?.textContent).toContain("Morning, Sam.");
     expect(missed.querySelector(".letter-asked")?.textContent).toBe("How did you sleep?");
-    expect(missed.querySelectorAll(".letter-qlist li")).toHaveLength(11);
+    expect(missed.querySelectorAll(".letter-qlist li")).toHaveLength(8);
     expect(missed.querySelector(".letter-qlist li.asked")?.textContent).toContain("How did you sleep?");
     // sent with the plain opener: nothing recorded, so the questions are the letter
     expect(open.querySelector(".letter-asked")).toBeNull();
@@ -413,7 +413,8 @@ describe("Library", () => {
   it("groups into Situational, Daily and Frameworks", () => {
     const items = arr(LibraryItem)(fixtures.library);
     const groups = groupLibrary([...items, { ...items[0]!, id: "prep", kind: "program", schedule: [] }, { ...items[0]!, id: "free", kind: "practice", schedule: [] }]);
-    expect(groups.map((g) => g.group)).toEqual(["Situational", "Daily", "Frameworks"]);
+    // the three named groups first, then any other a file names (the built-in prompt decks), alphabetically
+    expect(groups.map((g) => g.group)).toEqual(["Situational", "Daily", "Frameworks", "Prompt decks"]);
     expect(groups[2]?.items.map((i) => i.id)).toEqual(["fix-life", "prep"]);   // the packaged program, then ours
     expect(groups[0]?.items.map((i) => i.id)).toContain("free");
   });

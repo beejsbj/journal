@@ -25,7 +25,7 @@ HHMM = re.compile(r"\b\d{1,2}:\d{2}\b")  # a time of day: never in a notice (it 
 WORDS = "I told Marisol about the grief I carry for my brother"
 PRACTICE = "grief-letters-for-marisol"
 RAW_MODEL_ERROR = ('exit 1: Error code: 400 - {"type": "invalid_params", "message": "unknown parameter toolsets in '
-                   f'request: {WORDS} /home/theo/Notes/Journal/2026-11-17-{PRACTICE}.md"}}')
+                   f'request: {WORDS} /home/user/Notes/Journal/2026-11-17-{PRACTICE}.md"}}')
 RAW_SEND_ERROR = f"Bad Request: chat not found while sending '{WORDS}' to {CHAT}"
 RAW_FOLD_ERROR = f"Bad Request: message to edit not found ({WORDS})"
 

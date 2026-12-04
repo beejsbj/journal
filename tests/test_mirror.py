@@ -231,7 +231,7 @@ class SendMirrorTest(CleanEnv):
         self.assertEqual(call["role"], "user")
         self.assertEqual(body, self.prompt()["plain_text"])
         self.assertIn("Evening, Theo 🌻", body)  # the opener ...
-        self.assertIn("What's spinning in your mind?", body)  # ... and the question bank
+        self.assertIn("What are you feeling right now? Find a word for it, or a few. What might be behind it?", body)  # ... and the question bank
         self.assertIs(self.prompt()["mirrored"], True)
 
     def test_a_manual_resend_says_so(self):
@@ -283,13 +283,13 @@ class AnnotationAndReflectionMirrorTest(ReflectBase):
         sent = self.day()
         self.answer_prompt("evening", "2026-10-14", "rain all day, walked anyway. the soup was good. "
                                                     "the bus can wait", sent + timedelta(minutes=9), "11")
-        self.reflect(datetime(2026, 10, 15, 0, 30, tzinfo=IST))
+        self.reflect(datetime(2026, 10, 15, 4, 30, tzinfo=IST))
         call = self.rec.calls[-1]
         head, body = call["text"].split("\n", 1)
-        self.assertEqual(head, "[Journal: Iris's reflection — Wed 14 Oct 2026, sent at 00:30 IST]")
+        self.assertEqual(head, "[Journal: Iris's reflection — Wed 14 Oct 2026, sent at 04:30 IST]")
         self.assertIn("**What stood out**", body)
         self.assertNotIn("FOLLOW-UP", body)
-        self.assertIs(self.rec_of()["telegram"]["mirrored"], True)
+        self.assertIs(self.rec_of()["chat"]["mirrored"], True)
 
     def rec_of(self):
         return self.rec_ledger("2026-10-14-reflection")
@@ -299,7 +299,7 @@ class AnnotationAndReflectionMirrorTest(ReflectBase):
 
 
 MIRRORED = ("[Journal: Iris sent the evening prompt at 23:01 IST]\n🌻 Evening journal · Wed 14 Oct\n\n"
-            "Evening 🌻 the river was loud with rain and the lamps came on early.\n\n1. Brain Dump")
+            "Evening 🌻 the river was loud with rain and the lamps came on early.\n\n1. Arriving")
 
 
 class NeverHisWordsTest(unittest.TestCase):

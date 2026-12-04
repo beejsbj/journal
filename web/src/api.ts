@@ -8,9 +8,9 @@ import { rememberVia, setAuthLost } from "./auth";
 import { OFFLINE_WRITE, isOnline, keptAt, noteRead } from "./offline";
 import { ShapeError, arr, num, obj, str, type Json, type Parser } from "./schema";
 import {
-  Block202, BlockEdited, BlockRemoved, Created, DoctorRow, EntryDoc, EntryPage, Health, LibraryDefault, LibraryItem, LibraryOne, MetaWritten, Reflection, Run,
+  Block202, BlockEdited, BlockRemoved, Created, DayLog, DoctorRow, EntryDoc, EntryPage, Health, LibraryDefault, LibraryItem, LibraryOne, MetaWritten, NoteChanged, NoteReplied, Reflection, Run,
   Located, PracticeView, PushInfo, RunOne, Session, Settings, SettingsWritten, Spawned, Status, Today, UploadMade, Validation, Week,
-  type RunAction,
+  type NoteState, type RunAction,
 } from "./types";
 
 export const BASE = "/api/v1";
@@ -139,6 +139,8 @@ export interface Words {
   text?: string;
   upload?: string;
   client_id?: string;
+  /** When each paragraph of `text` was begun: one ISO time per line that is not blank (`paragraphTimes.ts`). */
+  times?: string[];
 }
 
 /** The block as the person last read it: its words and its time. */
@@ -167,6 +169,7 @@ export const api = {
     get(`/entries${query(params)}`, EntryPage, signal),
   entry: (stem: string, signal?: AbortSignal) => get(`/entries/${encodeURIComponent(stem)}`, EntryDoc, signal),
   /** The entry, read for the write room: quiet, so the page behind keeps its own offline marks. */
+  day: (date: string, signal?: AbortSignal) => get(`/days/${encodeURIComponent(date)}`, DayLog, signal),
   entryQuiet: (stem: string, signal?: AbortSignal) => get(`/entries/${encodeURIComponent(stem)}`, EntryDoc, signal, true),
   reflections: (params: Record<string, string | number | undefined>, signal?: AbortSignal) =>
     get(`/reflections${query(params)}`, arr(Reflection), signal),
@@ -196,6 +199,12 @@ export const api = {
     write("PATCH", `/entries/${enc(stem)}/blocks/${enc(key)}`, body, BlockEdited),
   deleteBlock: (stem: string, key: string, body: BlockSeen) =>
     write("DELETE", `/entries/${enc(stem)}/blocks/${enc(key)}`, body, BlockRemoved),
+  /** His reply in the thread of her margin note `id`: his words, so `/x`, marker lines and a `## ` line are refused (422). */
+  replyNote: (stem: string, id: string, body: { text: string; client_id?: string }) =>
+    write("POST", `/entries/${enc(stem)}/notes/${enc(id)}/replies`, body, NoteReplied),
+  /** Resolve, dismiss or open again her margin note `id`; `was` is the state it was read in (409 `changed` otherwise). */
+  setNoteState: (stem: string, id: string, body: { state: NoteState; was?: NoteState }) =>
+    write("PATCH", `/entries/${enc(stem)}/notes/${enc(id)}`, body, NoteChanged),
   patchMeta: (stem: string, body: { mood?: string[]; people?: string[]; starred?: boolean; mtime?: number }) =>
     write("PATCH", `/entries/${enc(stem)}/meta`, body, MetaWritten),
   saveLibrary: (id: string, body: DefinitionBody) => write("PUT", `/library/${enc(id)}`, withMtime(body), LibraryOne),

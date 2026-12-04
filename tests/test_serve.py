@@ -20,7 +20,8 @@ from serve_helpers import EVENING_NOW, HERS, IST, NEUTRAL, NOW, SESSION, ServeCa
 
 from journal import cli, entries, ledger, status, today, version
 from journal import config as jconfig
-from journal.serve import api, auth, document, sse, unit
+from journal import document
+from journal.serve import api, auth, sse, unit
 from journal.serve import app as serve_app
 
 
@@ -339,7 +340,7 @@ class TodayPromptsTest(ServeCase):
         self.assertTrue(morning["opener"].startswith("Morning, Sam."))
         self.assertEqual(morning["sent_at_local"], "06:00 IST")
         self.assertEqual(morning["asked"], [{"id": "1", "question": "How did you sleep?"}])
-        self.assertEqual(len(morning["questions"]), 11)
+        self.assertEqual(len(morning["questions"]), 8)
         self.assertEqual(morning["questions"][0]["text"], "How did you sleep?")
         self.assertEqual(rows["gratitude"]["prompt"]["questions"][1]["text"], "Who made one of them possible?")
         self.assertIsNone(rows["weekly"]["prompt"]["opener"])           # sent with the plain opener: none recorded
@@ -358,7 +359,7 @@ class TodayPromptsTest(ServeCase):
         rows = self.rows()
         self.assertIsNone(rows["morning"]["prompt"]["opener"])
         self.assertNotIn("kept out", json.dumps(rows))
-        self.assertEqual(len(rows["morning"]["prompt"]["questions"]), 11)   # the questions are the practice's: shown
+        self.assertEqual(len(rows["morning"]["prompt"]["questions"]), 8)   # the questions are the practice's: shown
 
     def test_one_bad_record_costs_its_own_prompt_not_the_route(self):
         real = document.prompt_of
@@ -418,8 +419,10 @@ class DocumentTest(ServeCase):
         self.assertEqual(doc["voices"], {"his": "Sam", "hers": "Ada"})   # the labels, never guessed by the client
         self.assertEqual(doc["prompt"]["sent_at_local"], "23:00 IST")
         self.assertEqual(doc["prompt"]["asked"], [{"id": "1.1", "question": "What's spinning in your mind?"}])
+        # the questions the prompt carried (its record's snapshot), not the built-in's current bank
         self.assertEqual(doc["prompt"]["questions"][0], {"id": "1.1", "text": "What's spinning in your mind?",
                                                          "section": "Brain Dump & Letting Go"})
+        self.assertEqual(len(doc["prompt"]["questions"]), 5)
         blocks = doc["blocks"]
         self.assertEqual([(b["kind"], b["key"]) for b in blocks],
                          [("his", "words:0"), ("his", "words:1"), ("his", "his:813"), ("hers", "her:4815"),
@@ -438,7 +441,7 @@ class DocumentTest(ServeCase):
             self.assertNotIn("%% journal", b["text"])
         self.assertEqual(doc["analysis"], {"annotations": "- a theme.", "notes": [{"at": "08:02 IST",
                                                                                    "text": "A note of hers."}],
-                                           "reflection": "2026-10-14-reflection"})
+                                           "margin": [], "reflection": "2026-10-14-reflection"})
         self.assertEqual(doc["flags"], {"annotated": True, "has_conversation": True, "transcript_pending": False,
                                        "audio": True})
         self.assertIsNone(doc["summary"])
@@ -650,7 +653,7 @@ class ReadRoutesTest(ServeCase):
         self.assertEqual(rows[0]["stem"], "2026-10-15-morning-2")
 
     def test_a_picture_embed_is_no_audio(self):
-        from journal.serve import document
+        from journal import document
         from serve_helpers import NOTE
         path = self.cfg.root / "2026-10-15-j.md"
         path.write_text(NOTE + "\n![[diagram.png]]\n", encoding="utf-8")
@@ -729,7 +732,10 @@ class ReadRoutesTest(ServeCase):
         self.assertIn("today", s)
         (self.cfg.state_dir / "sweep.json").write_text(json.dumps(
             {"db": "/somewhere/state.db", "last_id": 41, "at": "2026-11-20T10:00:00+00:00"}), encoding="utf-8")
-        self.assertEqual(self.get_json("/api/v1/status")["sweep"], {"at": "2026-11-20T10:00:00+00:00"})  # (#50)
+        s = self.get_json("/api/v1/status")   # neither the sweep nor the hook's injection count (ROUTE-OPENS)
+        self.assertNotIn("sweep", s)
+        self.assertNotIn("count", s["today"])
+        self.assertNotIn("last", s["today"])
         checks = [r["check"] for r in self.get_json("/api/v1/doctor")]
         self.assertNotIn("hook state", checks)
         self.assertNotIn("telegram token", checks)

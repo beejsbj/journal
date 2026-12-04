@@ -199,6 +199,13 @@ def apply(cfg: Config, raw: Mapping[str, Any], *, reload: Callable[[], Config] |
     patch, refused, problems = jconfig.web_patch(raw)
     if refused:
         raise SettingsError(KEY_NOT_ALLOWED, f"cannot be changed here: {', '.join(refused)}", keys=refused)
+    stance = patch.get("margin", {}).get("stance") if isinstance(patch.get("margin"), dict) else None
+    if isinstance(stance, str) and not any(q.startswith("margin.stance") for q in problems):
+        # the allow-list checks against /x; this install's own off-the-record command is refused here too, or the line
+        # would be saved and then never used (#115)
+        why = jconfig.stance_problem(stance, jconfig.opt_out_prefix(cfg))
+        if why:
+            problems = [*problems, f"margin.stance: {why}"]
     if problems:
         raise SettingsError(INVALID, "a value is not allowed; nothing was saved", problems=problems)
     if not patch:

@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
+from helpers import unkeyed
 from serve_helpers import HERS, IST, NOW, ServeCase
 
 from journal import capture, cli, ledger, library
@@ -75,6 +76,8 @@ class GateTest(WriteCase):
               ("PATCH", "/api/v1/entries/2026-10-14-evening/meta", {"starred": True}),
               ("PATCH", "/api/v1/entries/2026-10-14-evening/blocks/words:0", {"text": "x", "mtime": 1}),
               ("DELETE", "/api/v1/entries/2026-10-14-evening/blocks/words:0", {"mtime": 1}),
+              ("POST", "/api/v1/entries/2026-10-14-evening/notes/n00000000/replies", {"text": "x"}),
+              ("PATCH", "/api/v1/entries/2026-10-14-evening/notes/n00000000", {"state": "resolved"}),
               ("PUT", "/api/v1/library/gratitude", {"raw": "x", "mtime": 1}), ("POST", "/api/v1/library/evening/fork", None),
               ("DELETE", "/api/v1/library/gratitude", None), ("POST", "/api/v1/library/gratitude/send", None),
               ("POST", "/api/v1/runs", {"program": "x"}), ("POST", "/api/v1/runs/r1/next", None),
@@ -120,7 +123,7 @@ class NotesTest(WriteCase):
         got = self.ok("POST", "/api/v1/entries", {"practice": "morning", "text": "Slept well.\n\nTwo lines."}, want=201)
         self.assertEqual((got["stem"], got["rule"]), ("2026-10-15-morning", "web"))
         self.assertTrue(got["path"].endswith("2026-10-15-morning.md"))
-        self.assertIn("### 09:12 IST · text\n\nSlept well.\n\nTwo lines.\n", self.entry("2026-10-15-morning"))
+        self.assertIn("### 09:12 IST · text\n\nSlept well.\n\nTwo lines.\n", unkeyed(self.entry("2026-10-15-morning")))
         p = self.prompt("2026-10-15-morning")
         self.assertTrue(p["needs_edit"])
         self.assertEqual((p["captures"][0]["rule"], p["captures"][0]["source"]), ("web", "web"))
@@ -267,7 +270,7 @@ class WriteNowTest(WriteCase):
                          ("evening", "Evening journal", "2026-10-15-evening", 3, "23:00"))
         self.assertTrue(got["prompt"]["opener"].startswith("Evening"))
         self.assertEqual(got["prompt"]["opener_source"], "plain")
-        self.assertIn("What's spinning in your mind?", [q["text"] for q in got["prompt"]["questions"]])
+        self.assertIn("What are you feeling right now? Find a word for it, or a few. What might be behind it?", [q["text"] for q in got["prompt"]["questions"]])
         self.assertIn("23:00", got["fills"])
         self.assertEqual((checksum(self.cfg.root), (self.cfg.state_dir / "ledger.json").read_bytes()), before)
         self.assertEqual(self.spawned, [])
@@ -501,7 +504,10 @@ class InjectionTest(WriteCase):
         got = self.ok("POST", "/api/v1/entries", {"upload": json.loads(out)["upload"]}, want=201)
         text = self.entry(got["stem"])
         from journal import entries
-        self.assertIsNone(entries.ENGINE_MARK.search(text))
+        # exactly one engine line, the block's own key (MARGIN-FORMAT): nothing of the name came through as one
+        marks = [m.group(0).strip() for m in entries.ENGINE_MARK.finditer(text)]
+        self.assertEqual(len(marks), 1)
+        self.assertTrue(entries.BLOCK_KEY.fullmatch(marks[0]))
         self.assertFalse([ln for ln in text.splitlines() if ln.startswith("> [!quote]")])
         self.assertEqual(len([ln for ln in text.splitlines() if 'audio file "rec' in ln]), 1)
 
@@ -512,6 +518,15 @@ class InjectionTest(WriteCase):
                 self.refused("PATCH", "/api/v1/entries/2026-10-14-evening/meta",
                              {"mood": [f"calm{sep}program: fix-life{sep}kind: morning"]})
                 self.refused("PATCH", "/api/v1/entries/2026-10-14-evening/meta", {"people": [f"a{sep}b"]})
+        self.assertEqual(self.entry("2026-10-14-evening"), before)
+
+    def test_a_mood_or_person_label_that_starts_with_x_is_off_the_record(self):
+        """His labels are his words: a /x one is refused as on every surface (422 off-the-record), nothing saved."""
+        before = self.entry("2026-10-14-evening")
+        for body in ({"mood": ["calm", "/x tired of it"]}, {"people": ["/x someone"]}, {"mood": ["/x"]}):
+            with self.subTest(body=body):
+                got = self.refused("PATCH", "/api/v1/entries/2026-10-14-evening/meta", body, want=422)
+                self.assertEqual(got["error"], "off-the-record")
         self.assertEqual(self.entry("2026-10-14-evening"), before)
 
     def test_set_meta_itself_refuses_every_line_separator(self):
@@ -533,7 +548,7 @@ class BlocksTest(WriteCase):
         self.assertTrue(after[s:].startswith(words_before))                 # every word of his is still there, in place
         self.assertEqual(after[:s], before[:s])                             # the prompt and front matter: untouched
         self.assertEqual(after[after.index("## Conversation"):], before[e:])  # her side, the conversation, notes: untouched
-        self.assertIn("### 09:12 IST · text\n\nOne more thought.", after)
+        self.assertIn("### 09:12 IST · text\n\nOne more thought.", unkeyed(after))
         p = self.prompt("2026-10-14-evening")
         self.assertEqual(len(p["captures"]), 2)
         self.assertEqual((p["captures"][1]["rule"], p["captures"][1]["via"]), ("web", "web"))

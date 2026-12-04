@@ -14,7 +14,7 @@
   },
   "sources": {
     "weather": {"enabled": true},
-    "telegram_history": {"enabled": true, "days": 7, "limit": 25},
+    "chat_history": {"enabled": true, "days": 7, "limit": 25},
     "tududi": {"enabled": true, "command": ["/usr/bin/python3", "/home/user/tududi/scripts/mcp-stdio.py"]},
     "scrobbler": {"enabled": true, "command": "/home/user/.local/bin/chat-scrobbler"},
     "listenbrainz": {"enabled": true, "user": "your-listenbrainz-name"},

@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from . import audio, capture, entries, images, ledger, sweep
-from .config import Config
+from .config import Config, journal_day
 from .ports import Row
 
 STATE = "conversations.json"
@@ -80,7 +80,7 @@ def journals_all_chat(cfg: Config) -> bool:
     return capture_mode(cfg) == "everything"
 
 
-QUOTE_WORDS = 6  # a quote must be at least this long to count as a reply to one of the journal's own messages
+QUOTE_WORDS = sweep.QUOTE_WORDS  # a quote must be at least this long to count as a reply to one of the journal's own messages
 
 
 def annotate_auto(cfg: Config) -> bool:
@@ -194,6 +194,9 @@ class Event:
     # one of his rows steered into her running turn (``Row.meta["steer"]``): her turn goes on after it, so the text
     # she held before it is not yet her reply. Not a field, for the same reason.
     steer: ClassVar[bool] = False
+    # captured: the margin note whose thread holds this message of his (MARGIN-CHAT), so her answer to it goes there
+    # too. Not a field, for the same reason.
+    note: ClassVar[str | None] = None
 
 
 def same_db(t, cursor: dict) -> bool:
@@ -315,14 +318,32 @@ def _home_of(cfg: Config, data: dict, mid: str | None) -> str | None:
                                                                       entries.stem_for(p["local_date"], p["kind"]))))
 
 
+def _margin_home(cfg: Config, data: dict, mid: str | None) -> tuple[str, str] | None:
+    """(entry, note id) when his chat message ``mid`` was filed into a margin note's thread (MARGIN-CHAT: by the hook
+    or the sweep, ``ledger.note_reply_of``), else None."""
+    found = ledger.note_reply_of(data, mid)
+    if not found:
+        return None
+    home = in_root(cfg, found[0].get("entry_path"))
+    return (home, found[1]) if home else None
+
+
+def _in_thread(at: datetime, rid: int, mid: str | None, found: tuple[str, str], key: str) -> Event:
+    ev = Event(at, rid, "captured", key=key, mid=mid, home=found[0], why="captured")
+    ev.note = found[1]
+    return ev
+
+
 def classify(cfg: Config, row: Row, data: dict, pv, saved: _Saved, off: dict | None = None) -> Event | None:
     """One row, as the writer sees it. ``pv`` is the privacy pass's ``View``: its private rows are never
     written (his are skipped; hers are only an end of turn). ``off`` is this module's state (the hook's records),
     read once per walk. What the row is (an envelope, a notice, a frame, a failed turn) the transcript decided
     (``ports.Row``); what it means for the journal (captured already, a command, whose entry) is decided here."""
     rid, at = row.id, row.at
-    if row.copy:
-        return None  # stored again by compaction: the first copy was (or will be) read
+    if row.copy or row.meta.get("restated"):
+        # stored again by compaction: the first copy was (or will be) read. A request it restated behind Hermes'
+        # header (``restated``) is a copy too, whose words differ: its original is still its own row (#113)
+        return None
     if row.role == "assistant" and pv.row(rid):
         return Event(at, rid, "private", why="off")
     if row.role == "assistant":
@@ -342,6 +363,12 @@ def classify(cfg: Config, row: Row, data: dict, pv, saved: _Saved, off: dict | N
     mid, kind, text = row.platform_message_id, row.kind, row.text
     if row_is_off(cfg, pv, row, off):  # the pass's answer, and the row's own marks besides
         return Event(at, rid, "excluded", key=mid or "", mid=mid, off=True, why="off")
+    if row.meta.get("compaction"):
+        # A compaction's summary, or a carrier: the summary folded into a row carried from before (a message of his, a
+        # reply the hook saved). No message of his, and no new one: the carried message is its own row, read there. Read
+        # as one, a saved reply moved the thread to its older entry and her next reply went there; as a platform row,
+        # her reply to the message before it was dropped (#113)
+        return None
     pictured = bool(mid and ((off or {}).get("images") or {}).get(mid))  # the hook stashed his picture
     if kind == "empty" and (pictured or row.meta.get("images")):
         kind = "his"  # a captionless photo attached natively: no words, only Hermes' notes (taken off by the adapter)
@@ -354,6 +381,9 @@ def classify(cfg: Config, row: Row, data: dict, pv, saved: _Saved, off: dict | N
         if not caption and not pictured:
             return Event(at, rid, "system", why="system")
         kind, text = "his", caption  # a document or image he sent: the placeholder goes, his words stay
+    noted = _margin_home(cfg, data, mid) if kind in ("handled", "his") else None
+    if noted:  # his reply to her margin note, in its thread already (the hook, or the sweep): never written again
+        return _in_thread(at, rid, mid, noted, mid or f"row:{rid}")
     if kind == "handled":
         home = _home_of(cfg, data, mid)
         if not home:
@@ -417,7 +447,9 @@ def his_block(cfg: Config, at: datetime, text: str, source: str = "text", kept: 
               meta: dict | None = None, entry_date: str | None = None, quote: str | None = None,
               key: str | None = None, pictures: list[str] | None = None) -> str:
     """One of the user's messages, verbatim, as a paragraph with a small time marker (and, with ``key``, the
-    hidden line that keys it)."""
+    hidden line that keys it). Off-the-record words raise ``capture.OffRecord`` (the pass and ``Writer`` drop them
+    first: this is the floor, issue #46)."""
+    capture.refuse_off_record(cfg, text)
     out = entries.block_mark("his", key) + "\n" if key else ""
     if quote:
         q = " ".join(quote.split())
@@ -543,8 +575,10 @@ class _Writer:
 
     def new_note(self, ev: Event) -> str:
         """Start an auto note entry with this message as its words (and, when it replies to a day reflection or week
-        review, that analysis's id on its capture: ``answers``)."""
-        local_date = ev.at.astimezone(self.cfg.tz).date().isoformat()
+        review, that analysis's id on its capture: ``answers``). Off-the-record words raise ``capture.OffRecord``
+        before anything is kept or reserved."""
+        capture.refuse_off_record(self.cfg, ev.text)
+        local_date = journal_day(self.cfg, ev.at).isoformat()   # (as ``capture.new_note_prompt`` dates it)
         if not self.write:
             n, stem = 1, entries.stem_for(local_date, "j")
             taken = {p.get("stem") for p in ledger.snapshot(self.cfg.ledger_path)["prompts"]} | self.reserved
@@ -602,7 +636,7 @@ class _Writer:
         analysis): an annotation reply (the entry it annotates is its home) and a day reflection or week review (no
         home; its ledger record's id)."""
         if self._ours is None:
-            from . import compose, reflect
+            from . import compose
             names, out = self.cfg.names, []
             data = ledger.snapshot(self.cfg.ledger_path)
             for p in data["prompts"]:
@@ -613,16 +647,11 @@ class _Writer:
                     out.append((datetime.fromisoformat(r["sent_at"]),
                                 sweep.words(compose.annotation_html(p.get("kind") or "", text, names)),
                                 in_root(self.cfg, str(path)), None))
-            for r in data.get("reflections") or []:
-                tg, path = r.get("telegram") or {}, Path(in_root(self.cfg, r.get("path")) or "")
-                if tg.get("message_id") and tg.get("sent_at") and path.is_file():
-                    try:
-                        title, _ = reflect._label(self.cfg, r["kind"], date.fromisoformat(r["local_date"]))
-                    except (KeyError, ValueError):
-                        continue
-                    body = reflect.body_of(path.read_text(encoding="utf-8", errors="replace"))
-                    out.append((datetime.fromisoformat(tg["sent_at"]),
-                                sweep.words(compose.reflection_html(title, body, names)), None, r.get("id")))
+            # her margin notes (MARGIN-CHAT): a reply to one that its thread did not take (a recording, a picture,
+            # words it refuses) belongs to the note's entry, as a reply to the annotations does
+            out += [(sent, text, str(path), None) for sent, text, _own, _p, _nid, path in sweep.note_sends(self.cfg, data)]
+            out += [(sent, text, None, rid)
+                    for sent, text, rid in sweep.analysis_sends(self.cfg, data, lambda p: in_root(self.cfg, p))]
             self._ours = out
         return self._ours
 
@@ -677,10 +706,33 @@ class _Writer:
             entries.append_conversation(p, block, self.cfg.names)
         return "written"
 
+    def _in_note(self, path: str, note: str, block: str, key: str) -> str:
+        """Her reply at the end of margin note ``note``'s thread (``margin.with_her_reply``): "written", "present" (its
+        key line is in the file already) or "missing" (no such note, or it would not read back: the caller writes it
+        into the conversation instead)."""
+        from . import margin
+        p = Path(path)
+        if p.resolve().parent != Path(self.cfg.root).resolve():
+            return "missing"
+        with ledger.locked(self.cfg.ledger_path):  # the hook writes entries under this lock too
+            if not p.is_file():
+                return "missing"
+            body = p.read_text(encoding="utf-8")
+            if entries.block_mark("her", key) in body:
+                return "present"
+            try:
+                new = margin.with_her_reply(body, note, block)
+            except margin.Unchanged:
+                return "missing"
+            entries.write_file(p, new)
+        return "written"
+
     def his(self, ev: Event, path: str, quote: str | None) -> str:
-        """Append one of his messages; returns what ``_append`` did ("written" in a dry run)."""
+        """Append one of his messages; returns what ``_append`` did ("written" in a dry run). Off-the-record words
+        raise ``capture.OffRecord`` before anything is kept."""
         if not self.present(path):
             return "missing"
+        capture.refuse_off_record(self.cfg, ev.text)
         kept, meta = self._keep(ev, path) if (ev.source in ("voice", "audio") or ev.audio_path) else (None, {})
         pics = self._keep_images(ev, path) if ev.source == "photo" else []
         source = ev.source if ev.source != "photo" or pics else "text"  # (a picture that could not be kept is text)
@@ -739,14 +791,19 @@ class _Writer:
                     "at": ev.at.isoformat(), "rule": "conversation", "source": "photo",
                     "platform_message_id": ev.mid, "images": list(pics), "via": self.via, "describe": "pending"})
 
-    def hers(self, ev: Event, path: str) -> None:
+    def hers(self, ev: Event, path: str, note: str | None = None) -> None:
+        """Write her reply into the entry's conversation; or, with ``note``, into that margin note's thread (her
+        answer to his chat reply to the note, MARGIN-CHAT), and into the conversation when the thread cannot take it
+        (the note is gone, or it would not read back)."""
         if not self.present(path):
             return
         self._stat(path)["hers"] += 1
         if not self.write:
             return
-        done = self._append(path, her_block(self.cfg, ev.at, ev.text, self._entry_date(path, ev.at), key=ev.key),
-                            entries.block_mark("her", ev.key))
+        block = her_block(self.cfg, ev.at, ev.text, self._entry_date(path, ev.at), key=ev.key)
+        done = self._in_note(path, note, block, ev.key) if note else "missing"
+        if done == "missing":
+            done = self._append(path, block, entries.block_mark("her", ev.key))
         if done != "missing":
             self.state.setdefault("her", {})[ev.key] = ev.at.isoformat()
         else:
@@ -804,7 +861,7 @@ class _Threads:
         if not home or self._ordinary_home(home, pend.get("kept") if "home" in pend else None):
             self._skip("reply to something not saved")  # (arm, switched to while the reply was held)
         elif not self.w.her_written(pend["key"]):
-            self.w.hers(Event(at, -1, "hers", key=pend["key"], text=pend["text"]), home)
+            self.w.hers(Event(at, -1, "hers", key=pend["key"], text=pend["text"]), home, pend.get("note"))
         th["her_last"] = pend["text"][:300]  # only to tell whether his next message quotes it
 
     def tick_to(self, at: datetime) -> None:
@@ -885,6 +942,8 @@ class _Threads:
     def _prompt_for(self, ev: Event, data: dict) -> dict | None:
         """The prompt his message answers by the sweep's rules (a quote of it, else the one open then), read only."""
         prompt = sweep.by_quote(self.cfg, data, ev.quote, ev.at) if ev.quote else None
+        if prompt is None and sweep.quotes_analysis(self.cfg, data, ev.quote, ev.at):
+            return None  # a reply to her reflection answers no prompt (``capture.match``, ``sweep.reconcile``)
         if prompt is None:  # a typed message answers a prompt once; a direct reply to it, as often as it is sent
             prompt = sweep.visible_at(self.cfg, data, ev.at)
             if prompt is not None and prompt["id"] in self.w.planned:
@@ -970,7 +1029,7 @@ class _Threads:
             if th.get("pending"):
                 self._skip("earlier text in the same turn")
             th["pending"] = {"at": ev.at.isoformat(), "key": ev.key, "text": ev.text, "home": th["home"],
-                             "kept": bool(th.get("kept"))}
+                             "kept": bool(th.get("kept")), **({"note": th["note"]} if th.get("note") else {})}
             th["owed"] = False
             return
         if ev.kind == "boundary" and self._in_flight():
@@ -1000,6 +1059,7 @@ class _Threads:
             return
         th = th or self._open(ev.at)
         self._touch(ev.at)
+        th["note"] = ev.note if ev.kind == "captured" else None  # (her answer to a reply in a note goes to its thread)
         if ev.kind == "excluded":
             th["reply"] = "out"
             if ev.off:  # a private message: the hook's copy of its picture or audio (it can stash one before a
@@ -1023,6 +1083,24 @@ class _Threads:
             th["home"] = None  # the entry was moved or deleted: this message starts a note of its own
         if th["home"] and self._ordinary_home():
             th["home"] = None  # arm: the chat-started note it joined (before the switch) is not a journal thread
+        try:
+            placed = self._place(ev, th)
+        except capture.OffRecord:
+            # the floor refused his words (the opt-out command in them): off the record, this message alone. Its
+            # copies go, her answer to it stays out, and the batch and the cursor go on past it (review of #78)
+            self.w.drop(ev)
+            th["reply"] = "out"
+            return self._skip("off")
+        if placed is None:
+            return
+        if placed == "missing":
+            th["reply"] = "out"
+            return self._skip("not placed")
+        th.update(reply="in", her_last="", owed=True)
+
+    def _place(self, ev: Event, th: dict) -> str | None:
+        """Write one of his messages into the thread's entry, or start a note with it: "written", "missing", or None
+        when ``_admit`` took it elsewhere or dropped it."""
         placed = "written"
         if not th["home"]:
             verdict, home = self._admit(ev)
@@ -1045,10 +1123,7 @@ class _Threads:
                     return
                 th["home"] = home or self.w.new_note(ev)
                 placed = "written" if th["home"] else "missing"
-        if placed == "missing":
-            th["reply"] = "out"
-            return self._skip("not placed")
-        th.update(reply="in", her_last="", owed=True)
+        return placed
 
 
 def _pseudo(cfg: Config, after: datetime | None, upto: datetime) -> list[Event]:

@@ -20,6 +20,7 @@ from journal import (agent, capture, cli, compose, config, context, entries, led
 from journal import commands as jcommands
 from journal.config import Names, load
 from journal.hermes import commands, hooks, runtime
+from journal.chat import send as chat_send  # (send_prompt's clock, moved from tick: issue #43)
 
 IST = ZoneInfo("Asia/Kolkata")
 NAMES = Names(user="Sam", companion="Ada", emoji="🌿", pronouns="he/him/his", frontmatter_source="journal")
@@ -90,7 +91,7 @@ class Base(CleanEnv):
             self.asked.append(query)
             raise agent.AgentUnavailable("no model in this test")
         for p in (mock.patch.object(telegram, "_call", self.bot), mock.patch.object(telegram, "token", lambda c: "T"),
-                  mock.patch.object(agent, "ask", unreachable), mock.patch.object(tick, "datetime", Clock),
+                  mock.patch.object(agent, "ask", unreachable), mock.patch.object(tick, "datetime", Clock), mock.patch.object(chat_send, "datetime", Clock),
                   mock.patch.object(context, "build", lambda c, n, *a: "PACK")):
             p.start()
             self.addCleanup(p.stop)
@@ -289,7 +290,9 @@ class UserPracticeTest(Base):
                                sent + timedelta(hours=8), "text", "77")
         body = Path(info["path"]).read_text()
         self.assertIn("# Daily gratitude — Wed 14 Oct 2026", body)
-        self.assertNotIn("[!question]", body)  # the bank is gone with the file; his words are not
+        # the file is gone, but the record kept the questions the prompt carried, so the entry still folds them
+        self.assertIn("> [!question]- Questions\n> 1. Three things today, and why each one mattered.\n"
+                      "> 2. Who made one of them possible?", body)
         self.assertIn("late", entries.raw_entry(body))
 
     def test_a_fork_of_a_built_in_is_what_is_sent(self):
@@ -406,7 +409,7 @@ class CliTest(Base):
         self.assertIn("Daily gratitude", out)
         code, _, err = self.run_cli("send", "nope")
         self.assertEqual(code, 2)
-        self.assertIn("no practice 'nope' (known: morning, gratitude, evening, midweek, weekly)", err)
+        self.assertIn("no practice 'nope' (known: morning, gratitude, evening, midweek, weekly, check-in, finitude, storyworthy)", err)
 
 
 class ForkTest(Base):
@@ -534,8 +537,13 @@ class StartCommandTest(CleanEnv):
         # WP4: the list names the programs and situational definitions after the practices (deliberate change)
         self.assertEqual(reply, "There's no practice called “nope”. You have: /start morning (Morning journal), "
                                 "/start evening (Evening journal), /start midweek (Midweek check-in), "
-                                "/start weekly (Weekly pattern scan), /start fix-life (Fix your entire life in 1 day), "
-                                "/start prep (Conversation prep), /start debrief (Post-session debrief).")
+                                "/start weekly (Weekly pattern scan), /start check-in (Weekly check-in), "
+                                "/start finitude (Finitude), /start storyworthy (Homework for Life), "
+                                "/start fix-life (Fix your entire life in 1 day), "
+                                "/start boundary (Setting a boundary), /start conflict (Working through a conflict), "
+                                "/start prep (Conversation prep), /start five (Five questions), /start sweep (Mind sweep), "
+                                "/start debrief (Post-session debrief), /start shadow (3-2-1 shadow process), "
+                                "/start values (Values).")
         self.assertEqual(self.spawned, [])
         self.assertTrue(commands.start("").startswith("Which practice? You have: /start morning"))
 
@@ -590,10 +598,10 @@ class ClosesTest(Base):
                    .replace("title: Daily gratitude", "title: Night pages\ncloses: day"))
         self.assertEqual(library.closer(self.cfg, "day").id, "pages")
         self.answered("2026-10-14-pages", "rain all day, walked anyway", at(23, 40))
-        due = reflect.due(self.cfg, ledger.snapshot(self.cfg.ledger_path), at(23, 45))
-        self.assertIn(("reflection", WED.date(), "annotated"), due)
+        due = reflect.due(self.cfg, ledger.snapshot(self.cfg.ledger_path), at(4, 45, WED + timedelta(days=1)))
+        self.assertIn(("reflection", WED.date(), "annotated"), due)  # (once the day has ended)
         rows = {n: d for n, s, d in status.doctor(self.cfg, token=False)}
-        self.assertEqual(rows["day reflection"], "after the pages entry is annotated, fallback 04:00 the next day")
+        self.assertEqual(rows["day reflection"], "once the day has ended, after the pages entry is annotated, fallback 04:00 the next day")
 
     def test_with_nothing_closing_the_day_only_the_fallback_writes_it(self):
         fork = library.fork(self.cfg, "evening")
@@ -659,7 +667,12 @@ class SkillKindsTest(CleanEnv):
             "- **Midweek check-in** (`/start midweek`): a two-minute pulse — energy, drift, support; offer at most one "
             "nudge.",
             "- **Weekly pattern scan** (`/start weekly`): patterns across the week — celebrate wins as well as gaps; "
-            "one or two nudges at most."])
+            "one or two nudges at most.",
+            "- **Weekly check-in** (`/start check-in`): a weekly look at moods, not progress; no advice unless asked.",
+            "- **Finitude** (`/start finitude`): finitude — what matters, given that time runs out; steady and plain, "
+            "never morbid; one question is enough.",
+            "- **Homework for Life** (`/start storyworthy`): one storyworthy moment from the day, a sentence or two, no "
+            "more; never turn it into a review."])
         self.assertIn("or now with `/start <id>`", text)
 
 
