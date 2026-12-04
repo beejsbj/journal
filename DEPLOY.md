@@ -43,6 +43,88 @@ gateway restart (no `/finitude`, `/storyworthy` or `/check-in`).
 previous sha). A run of one of the programs still in progress then names a program the library no longer has:
 abandon it first. A deck he has edited (and so scheduled) stays in his practices directory as his own practice.
 
+## STANCE-SELECTORS — invisible characters that could carry words are refused in his stance (2026-12-03; tick, hook and serve side; **gateway restart required**; no new keys or state)
+
+**What changes.** Issue #120. `config.stance_problem` refuses the invisible characters that could carry a hidden
+sentence into the annotation request: every variation selector except U+FE0E/U+FE0F after a symbol (as an emoji
+uses them) and the invisible fillers outside the control and format categories; each run of spaces reaches her as
+one ordinary space. DECISIONS.md, STANCE-SELECTORS.
+
+**Side and restart.** `config.py` only: **`hermes gateway restart`** in a window (it rides the same restart as
+MARGIN-STANCE-POLISH); serve reinstall at the merge sha for the Settings refusal. No state, no migration.
+
+**First checks.** `journal doctor` shows no new row with the live stance (a stance that now fails gets a doctor row
+and is not used: fix it in Settings).
+
+**Rollback.** Move the plugin pin back and restart the gateway; such a stance is accepted again, as before.
+
+## MARGIN-STANCE-POLISH — #111's review leftovers (2026-12-01; tick, hook and serve side; **gateway restart required**; no new keys or state; web build)
+
+**What changes.** Issue #115. A hand-edited `margin.mode` (`"Off"`, `" OFF "`) is stored as the word it means at
+load, and a scalar `margin: off` / `margin: false` (no `mode`) is read as `margin.mode` (it used to leave notes on with
+a warning); a face writing `margin.stance` over such a scalar keeps it off. `ask` in a file gives one doctor row, not
+two. Straight quotes in his stance pair as written. `journal config set margin.stance true` says to quote it. Joined
+emoji pass the stance check; other invisible characters still don't. A stance starting with the install's own
+off-the-record command is refused where it is set. The web app can clear the stance (an emptied box, "Empty: cleared
+when you save"), and its hint says the stance is read only while notes are on. DECISIONS.md, MARGIN-STANCE-POLISH.
+
+**Side and restart.** `config.py` (loaded by the gateway at import), `settings.py`, `status.py` and the skill's
+margin line: **`hermes gateway restart`** in a window. Serve side: the committed web build (`uv tool install --force`
+at the merge sha, `systemctl --user restart journal-serve`). The tick runs the new code from its next run. No state
+changes, no migration, no change to a request or note with the defaults.
+
+**First checks.**
+- `journal doctor`: no new row with neither key set. A config file holding `margin: {"mode": "ask"}` gives exactly one
+  row saying ask isn't built.
+- `journal config get margin.mode` prints `off` for a layer holding `"Off"` or a scalar `margin: off`.
+- The web app's Settings, Prompts: *How she writes them* says "While her notes are on"; with a stance set, the save
+  bar says "No changes" on load.
+- The vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) is unchanged by the deploy itself.
+
+**Rollback.** Move the plugin pin back, restart the gateway, and reinstall serve at the earlier sha. A scalar
+`margin: off` then leaves notes on again (with the warning), as before; a stance cleared from the web app stays
+cleared (`""` in the file, which older code reads as none). A stance holding a joined emoji or a subdivision flag, set
+with this release, is refused by older code's doctor and not used (notes are written without it) until it is edited.
+
+## PARAGRAPH-TIMES — the write room keeps the hour each paragraph was begun (2026-11-25, finished 2026-12-02; serve side and the PWA; **no gateway restart of its own**, but it rides on MARGIN-FORMAT's; no config or state change)
+
+**What changes.** The web app notes when each paragraph (each line that is not blank) of his words was begun while he
+writes, in the write room and the entry's own box, and a save sends those times. The server checks them
+(`actions.paragraph_times`: one per paragraph, none after the block's time, none before the start of the block's
+journal day) and the block keeps them on one hidden line under its heading, after the block's own key
+(`%% journal block:<id> %%`, MARGIN-FORMAT), written in the same write (`%% journal times:08:32 08:42 %%`); anything
+that does not hold is dropped and the words are saved with the block's one time, as before. The entry shows the first
+paragraph's hour beside the block and each later one beside its paragraph where the hour changes; the room does the
+same while he writes. Chat words, recordings, pictures, program answers, the CLI and MCP keep one time per block. A
+format change: DECISIONS.md, PARAGRAPH-TIMES; README *Entry file*.
+
+**Order.** Deploy after MARGIN-FORMAT (above), or together with it in its window: it builds on that release's block
+writer and readers. Deployed alone after it, it needs no gateway restart.
+
+**Side and restart.** Serve side: `serve/writes.py`, `serve/blocks.py`, `document.py` and the committed web build
+(`uv tool install --force` at the merge sha, then `systemctl --user restart journal-serve`). The engine modules it
+writes through change too (`entries.py`, `capture.py`, `actions.py`); the gateway imports `entries` and `capture`, but
+no gateway path passes times, and a block written without them is byte for byte what MARGIN-FORMAT writes, so the
+gateway needs no restart for this change (its next one picks it up), and the MARGIN-FORMAT code it has loaded reads a
+times line as one of the engine's lines under a heading (`entries.head_lines_end`: left out of his words everywhere).
+The tick and `journal write` are fresh processes and pass no times.
+
+**The PWA.** An installed app offers "Update available"; Reload takes the new build. Until then the old build sends
+no times and shows each block's one time; nothing breaks.
+
+**First checks.** `journal doctor` as usual. In the web app, write a note of two paragraphs a minute or more apart and
+save: the entry shows an hour beside each paragraph whose hour differs, and the file has, straight under the block's
+heading, the `%% journal block:b… %%` line and then the `%% journal times:… %%` line, his words below them as typed
+(check the two engine lines with `grep -n '%% journal'` on a copy, not by printing the entry). Edit one word of that
+block in the web app: it saves, both lines stay, and the hours stay. Delete it: both lines go with it.
+
+**Rollback.** Reinstall serve (and the CLI) at the previous sha and restart serve; nothing in state to undo. Entries
+written meanwhile keep their times lines. MARGIN-FORMAT's code reads them as engine lines under the heading (never his
+words, never shown) and its web app's Edit and Delete work on those blocks (the edit starts after the key and times
+lines; Delete takes both). Code from before MARGIN-FORMAT refuses those blocks' Edit and Delete in the web app ("a
+line of the engine's own"; change them in the notes app, where the times line can also be deleted by hand without
+harm).
+
 ## CONFIG-DRIFT — `journal config diff --overlay FILE`: where the live config and an overlay disagree (2026-12-01; CLI only; no restart; no config change)
 
 **What changes.** Issue #112. A deployment that builds its live config file from a private overlay (the shape is

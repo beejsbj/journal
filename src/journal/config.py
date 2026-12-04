@@ -207,6 +207,9 @@ ADAPTERS = ("auto", "hermes", "none")
 CAPTURE_MODES = ("everything", "arm")
 MARGIN_MODES = ("live", "off")
 MARGIN_ASK_REFUSED = "ask isn't built yet; use live or off"   # (MARGIN-STANCE: planned, not accepted)
+# what a config holding ``ask`` is told, once: a load warning, which doctor shows (and margin_problems for a Config
+# made without loading); doctor never shows the same sentence twice (#115)
+MARGIN_ASK_ROW = f"margin.mode: {MARGIN_ASK_REFUSED} (got 'ask'); off is used until you choose, so she writes no margin notes"
 STANCE_LIMIT = 200  # characters in his stance line (the web app's text box takes as many)
 
 TOP_LEVEL_KEYS = tuple(DEFAULTS) + ("config_file",)
@@ -675,15 +678,19 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
     if margin_cfg is None:
         margin_cfg = {}
     elif not isinstance(margin_cfg, Mapping):
-        warnings.append(f"margin must be an object like {{\"mode\": \"off\"}} (got {margin_cfg!r}); "
-                        "margin notes are written as before")
-        margin_cfg = {}
+        word = _margin_scalar(margin_cfg)   # ``margin: off`` without ``mode`` is its mode, never live (#115)
+        if word is None:
+            warnings.append(f"margin must be an object like {{\"mode\": \"off\"}} (got {margin_cfg!r}); "
+                            "margin notes are written as before")
+        margin_cfg = {"mode": word} if word else {}
     margin_cfg = dict(margin_cfg)
-    if isinstance(margin_cfg.get("mode"), bool):   # an unquoted ``off`` in YAML: the word, not live (MARGIN-STANCE)
-        margin_cfg["mode"] = _margin_mode_of(margin_cfg["mode"])
+    word = _margin_mode_of(margin_cfg.get("mode"), ask=True)
+    if word and word != margin_cfg.get("mode"):    # an unquoted YAML ``off`` (false), "Off", " OFF ": the word it
+        margin_cfg["mode"] = word                  # means (MARGIN-STANCE; #115)
+    if "margin" in merged and margin_cfg != merged["margin"]:
         merged["margin"] = margin_cfg               # so `config get` and Settings show the word too
-    if _margin_mode_of(margin_cfg.get("mode"), ask=True) == "ask":
-        warnings.append(f"margin.mode: {MARGIN_ASK_REFUSED}; until you choose, she writes no margin notes")
+    if word == "ask":
+        warnings.append(MARGIN_ASK_ROW)
     pack_cfg = merged.get("pack")
     if not isinstance(pack_cfg, Mapping):
         warnings.append(f"pack must be an object like {{\"max_chars\": 32000}} (got {pack_cfg!r}); defaults are used")
@@ -974,6 +981,12 @@ def _margin_mode_of(value, *, ask: bool = False) -> str | None:
     return mode if mode in MARGIN_MODES or (ask and mode == "ask") else None
 
 
+def _margin_scalar(value) -> str | None:
+    """A ``margin`` written as a scalar, where an object belongs (``margin: off``; in YAML an unquoted ``off`` is
+    false), read as its mode (#115): the mode word, ``ask`` included, else None (not a margin setting at all)."""
+    return _margin_mode_of(value, ask=True) if isinstance(value, (bool, str)) else None
+
+
 def margin_mode(cfg: "Config") -> str:
     """How often she writes margin notes (MARGIN-STANCE): ``live`` (the default, today's: the annotation pass may
     write a few) or ``off`` (none; her analysis is written as always). ``ask`` is planned and refused (a config
@@ -982,6 +995,70 @@ def margin_mode(cfg: "Config") -> str:
     doctor says so too."""
     mode = _margin_mode_of(cfg.margin.get("mode", "live"), ask=True)
     return "off" if mode == "ask" else mode or "live"
+
+
+# the three subdivision flags Unicode recommends (England, Scotland, Wales): black flag, the tags of gbeng / gbsct /
+# gbwls, cancel tag. Only these: a longer run of tags is hidden text, readable by a model and not by him (#119 review)
+_EMOJI_TAG = re.compile("\U0001F3F4(?:" + "|".join("".join(chr(0xE0000 + ord(c)) for c in code)
+                                         for code in ("gbeng", "gbsct", "gbwls")) + ")\U000E007F")
+_ZWJ = "\u200d"
+
+
+def _joinable(c: str) -> bool:
+    """A character a zero-width joiner may stand beside inside one emoji: a symbol (``So``), a variation selector or
+    a skin-tone modifier."""
+    return unicodedata.category(c) == "So" or c in "\ufe0e\ufe0f" or "\U0001F3FB" <= c <= "\U0001F3FF"
+
+
+_EMOJI_SELECTORS = "\ufe0e\ufe0f"   # text and emoji presentation: the only variation selectors his stance may hold
+# invisible characters outside the ``C…`` categories, each able to stand between selectors or carry a bit (#120): the
+# combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels, the Mongolian free variation selectors,
+# the blank Braille pattern
+_INVISIBLE = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3164\uffa0")
+
+
+def _selector(c: str) -> bool:
+    """A variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF): invisible, choosing how the character before it
+    is drawn."""
+    return "\ufe00" <= c <= "\ufe0f" or "\U000E0100" <= c <= "\U000E01EF"
+
+
+def _presentable(text: str, i: int) -> bool:
+    """Whether the character before ``text[i]`` (an emoji presentation selector) is one an emoji puts it after: a
+    symbol (``So``, ``Sm``), ‼, ⁉, ℹ, 〰 or 〽, or a keycap's digit, ``#`` or ``*`` followed by the combining keycap."""
+    if i == 0:
+        return False
+    before = text[i - 1]
+    if unicodedata.category(before) in ("So", "Sm") or before in "\u203c\u2049\u2139\u3030\u303d":
+        return True
+    return before in "0123456789#*" and text[i + 1:i + 2] == "\u20e3"
+
+
+def _hidden_characters(text: str) -> bool:
+    """Whether ``text`` holds a character that is not drawn and so could carry words a model reads and he doesn't.
+
+    Refused: a control or format character (Unicode category ``C…``), other than those that join an emoji (#115): a
+    zero-width joiner between two emoji parts (U+1F469 U+200D U+1F4BB, U+2764 U+FE0F U+200D U+1F525), and the tag
+    characters of England's, Scotland's or Wales' flag (black flag, gbeng / gbsct / gbwls, cancel tag). Refused too
+    (#120): every variation selector except the text and emoji presentation selectors (U+FE0E, U+FE0F), and those
+    except directly after a character an emoji puts one after (``_presentable``); the invisible characters outside
+    ``C…`` and the blank Braille pattern (``_INVISIBLE``). Spaces of every kind pass: ``margin_stance`` makes each run
+    of them one ordinary space, so a pattern of blanks never reaches the model. What is left is the choice of U+FE0E, U+FE0F or none after each symbol, and
+    of a joiner or none between two emoji: a bit or two per visible symbol (DECISIONS.md, STANCE-SELECTORS)."""
+    text = _EMOJI_TAG.sub("\U0001F3F4", text)
+    for i, c in enumerate(text):
+        if _selector(c):
+            if c in _EMOJI_SELECTORS and _presentable(text, i):
+                continue
+            return True
+        if c in _INVISIBLE:
+            return True
+        if not unicodedata.category(c).startswith("C"):
+            continue
+        if c == _ZWJ and 0 < i < len(text) - 1 and _joinable(text[i - 1]) and unicodedata.category(text[i + 1]) == "So":
+            continue
+        return True
+    return False
 
 
 def stance_problem(value, opt_out: str = DEFAULTS["conversations"]["opt_out_prefix"]) -> str | None:
@@ -993,10 +1070,11 @@ def stance_problem(value, opt_out: str = DEFAULTS["conversations"]["opt_out_pref
     if not isinstance(value, str):
         return "it must be text"
     text = value.strip()
-    if len(text.splitlines()) > 1 or any(unicodedata.category(c).startswith("C") for c in text):
-        return "it must be one line, with no control characters"
+    if len(text.splitlines()) > 1 or _hidden_characters(text):
+        return "it must be one line, with no control or invisible characters"
     if len(text) > STANCE_LIMIT:
         return f"it must be at most {STANCE_LIMIT} characters"
+    text = " ".join(text.split())   # as it reaches her (``margin_stance``), so a doubled or odd space hides no marker
     if text.lower().startswith(opt_out.lower()):
         return f"it can't start with {opt_out}: that marks words off the record"
     if "%% journal" in text:
@@ -1004,15 +1082,25 @@ def stance_problem(value, opt_out: str = DEFAULTS["conversations"]["opt_out_pref
     return None
 
 
+def _stance_not_text(value) -> str:
+    """The refusal of a stance that is not text, saying how to set those words (#115): ``journal config set`` reads
+    ``true``, ``42`` and ``null`` as JSON, so the words need quotes."""
+    if value is None or isinstance(value, (bool, int, float)):
+        shown = json.dumps(value)
+        return f"it must be text; to set the word {shown}, quote it: journal config set margin.stance '\"{shown}\"'"
+    return "it must be text"
+
+
 def margin_stance(cfg: "Config") -> str:
     """His line on how she writes margin notes, in his words (``margin.stance``), stripped, or "" for none. It is his
     request about her notes, added to the annotation request beside its rules and to her answers in a note's thread;
     it never names who she is (under Hermes the profile stays the persona source). An unusable value
-    (``stance_problem``) is not used, and doctor says so."""
+    (``stance_problem``) is not used, and doctor says so. Every run of spaces is one ordinary space, so blanks carry
+    no words to a model (#120)."""
     value = cfg.margin.get("stance", "")
     if stance_problem(value) or stance_problem(value, opt_out_prefix(cfg)):
         return ""
-    return (value or "").strip()
+    return " ".join((value or "").split())
 
 
 def quoted_stance(cfg: "Config") -> str:
@@ -1023,10 +1111,26 @@ def quoted_stance(cfg: "Config") -> str:
     stance = margin_stance(cfg) if margin_mode(cfg) == "live" else ""
     if not stance:
         return ""
-    words = re.sub(r'"(?=\S)', "\u201c", stance)
-    words = words.replace('"', "\u201d").replace("[", "(").replace("]", ")")
+    words = _curly(stance).replace("[", "(").replace("]", ")")
     n = cfg.names
     return f"In {n.possessive} own words, how {n.subject} {n.verb('ask')} you to write your margin notes: \"{words}\""
+
+
+_OPENS_BEFORE = "([{\u2018\u201c-\u2013\u2014/"
+
+
+def _curly(text: str) -> str:
+    """Every straight double quote in ``text`` as a typographic one: opening where it starts a word (at the start, or
+    after a space, a dash or an opening bracket, and before a non-space), closing everywhere else, so ``say "enough",
+    then stop`` reads ``say “enough”, then stop`` (#115). None is left straight."""
+    out = []
+    for i, c in enumerate(text):
+        if c == '"':
+            before, after = text[i - 1] if i else "", text[i + 1] if i + 1 < len(text) else ""
+            opens = (not before or before.isspace() or before in _OPENS_BEFORE) and after != "" and not after.isspace()
+            c = "\u201c" if opens else "\u201d"
+        out.append(c)
+    return "".join(out)
 
 
 def margin_problems(cfg: "Config") -> list[str]:
@@ -1035,7 +1139,7 @@ def margin_problems(cfg: "Config") -> list[str]:
     mode = cfg.margin.get("mode", "live")
     found = _margin_mode_of(mode, ask=True)
     if found == "ask":
-        out.append(f"margin.mode: {MARGIN_ASK_REFUSED} (got 'ask'); off is used until you choose")
+        out.append(MARGIN_ASK_ROW)
     elif not found:
         out.append(f"margin.mode must be one of {', '.join(MARGIN_MODES)} (got {mode!r}); live is used")
     why = stance_problem(cfg.margin.get("stance", "")) or stance_problem(cfg.margin.get("stance", ""),
@@ -1474,7 +1578,7 @@ WEB_WRITABLE: dict[str, Any] = {
     "conversations": {"quiet_minutes": lambda v: _number(v, maximum=1_440)},
     "margin": {"mode": lambda v: (MARGIN_ASK_REFUSED if isinstance(v, str) and v.strip().lower() == "ask"
                                   else isinstance(v, str) and v in MARGIN_MODES),
-               "stance": lambda v: isinstance(v, str) and (stance_problem(v) or True)},
+               "stance": lambda v: (stance_problem(v) or True) if isinstance(v, str) else _stance_not_text(v)},
     "programs": {"settle_minutes": lambda v: _number(v, maximum=1_440)},
     "today": {"enabled": _flag, "max_chars": lambda v: _number(v, minimum=200, whole=True, inclusive=True, maximum=20_000),
               "cache_minutes": lambda v: _number(v, maximum=1_440),
@@ -1584,6 +1688,8 @@ def patch_values(cfg: Config, patch: Mapping[str, Any], hermes_writer: SettingsW
             current = _layer_value(cfg, key, layers[key])
             if key == "today" and current is False:
                 current = {"enabled": False}  # as ``from_dict`` reads it: a change to one key keeps the block off
+            if key == "margin" and not isinstance(current, Mapping) and _margin_scalar(current):
+                current = {"mode": _margin_scalar(current)}   # ``margin: off``, as ``from_dict`` reads it (#115)
             values[key] = deep_merge(current if isinstance(current, Mapping) else {}, part)
         else:
             values[key] = part

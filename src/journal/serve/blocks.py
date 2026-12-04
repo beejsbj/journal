@@ -44,6 +44,7 @@ def clean(text: str) -> str:
     return text.strip("\n").rstrip()
 
 
+
 def _find(body: str, key: str, was: str | None, at: str | None, stem: str | None):
     """(index, parts, block, cut) of the block of his called ``key``, if it is there as he last saw it."""
     parts = document.block_parts(body, stem)
@@ -100,6 +101,18 @@ def edit(body: str, key: str, text: str, *, cfg: Config, was: str | None = None,
     new = body[:cut.text[0]] + lead + text + cut.tail + body[cut.text[1]:]
     wanted = [b for b, _c in parts]
     wanted[i] = {**block, "text": text}
+    # The times line stays while the new words have as many paragraphs (the owner's answer, 2026-12-02); an edit
+    # that changes the count takes it out in the same save, so a later edit back to that count never pairs the first
+    # draft's hours with other paragraphs (both reviews of #74).
+    wanted[i].pop("times", None)
+    paired = document.paired_times(cut.times, text)
+    if paired:
+        wanted[i]["times"] = paired
+    elif cut.times:
+        m = entries._TIMES_IN.search(new, cut.unit[0], cut.text[0])
+        if m:
+            end = m.end() + 1 if new[m.end():m.end() + 1] == "\n" else m.end()
+            new = new[:m.start()] + new[end:]
     if not _same_entry(body, new, wanted, stem):
         raise Refused(422, "ambiguous-text", "written like that, these words would be read as something other than "
                                              "your words (a heading, a recording's embed or a line of the "

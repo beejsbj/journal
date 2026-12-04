@@ -4608,6 +4608,88 @@ that echoes it has the line dropped. Left as known: `journal_search` refuses in 
 (a kanban card, his own `hermes chat -q`); an engine one-shot that starts a gateway itself would pass its variables
 to it (not this host's setup: the gateway runs as a service).
 
+- **PARAGRAPH-TIMES (2026-11-24; issue #40, the owner said yes) — a typed block keeps when each of its paragraphs was
+  begun, on one hidden line under its heading, after the block's key.** *A change to the entry format.* The accepted prototype hangs an hour
+  beside each paragraph of his; the engine kept one time per block. Now the web app's write room (and the entry's own
+  box: both are `useCompose`) notes when each paragraph was begun while he writes, the save sends those times, and
+  the block keeps them:
+
+  ```markdown
+  ### 09:12 IST · text
+  %% journal block:b1a2b3c4d %%
+  %% journal times:08:32 08:42 09:11 %%
+
+  The sea was loud.
+
+  Then it went quiet.
+  A gull, late.
+  ```
+
+  - **What a paragraph is.** A line he typed that is not blank: the write room starts a paragraph at every Enter, and
+    the entry shows his words line for line (`white-space: pre-wrap`), so the room, the file and the page count the
+    same units (`entries.paragraph_count`, `paragraphTimes.ts`). One `HH:MM` per paragraph, in their order, in the
+    journal's timezone (the heading's), the block's own time staying in the heading as before (it is the save's).
+  - **The line is the engine's, never his words.** It matches `ENGINE_MARK`, so every reader of his words already
+    leaves it out (`raw_entry`, `his_words`, `his_text`, `without_companion_replies`, the document's `_clean`), his
+    words can never hold one (`actions.refuse`: `reserved-line`), and a notes app that hides `%% … %%` comments
+    hides it. Written once, with the block, in the same write: append-only holds; nothing is added to a block later.
+  - **Its place: under the heading, after the block's key (MARGIN-FORMAT, 2026-11-25).** The engine's lines under a
+    heading are the block's key (`%% journal block:<id> %%`), then the times line; `entries.record_reply` writes both
+    with the block (`_raw_block`). Every reader takes the lines under a heading through MARGIN-FORMAT's helpers
+    (`entries.head_lines_end`, `entries.times_under` beside `entries.block_key_under`), so it takes them in either
+    order, either alone, and with blank lines (a formatter's) between the heading, the key and the times: a block
+    written by this package's first draft (times, no key), a block written before keys and times, and a keyed block
+    without times all read. The document's words, the edit cut (it starts after both lines, so Edit keeps the key, and the times while they still pair) and
+    Delete (the block's unit holds both) follow from that.
+  - **Where it is not kept.** A block with a recording or pictures (its words are a caption, or a transcript to come), an answer to a program's phase or interrupt
+    (`phase_blocks` reads those back line for line, and an older engine would read the line as part of the answer),
+    every chat capture (his chat words keep one time per message; nothing changes there), the CLI and MCP (no times
+    to give).
+  - **The server's check (`actions.paragraph_times`) drops, never refuses.** The times must be a list of ISO times with
+    offsets, one per paragraph, none after the block's time (a face's clock up to `FUTURE_SLACK` ahead is taken as
+    the block's time) and none before the start of the block's journal day (`slots.journal_day`, `windows.day_ends_at`: a piece begun at 23:50 and saved at 00:10 keeps its times; one begun the evening before a tab left open overnight does not, since its hour would read as later today). Anything else, and the whole list is
+    dropped: his words are saved with the block's one time, as before. **Times need not rise**: the brief asked for
+    "in order"; read as one per paragraph in the paragraphs' order, since a paragraph he goes back and adds above
+    others was begun later and the margin saying so is true. Requiring them to rise would drop every time of a
+    piece he revised that way.
+  - **The client is all or nothing.** A line keeps its stamp while he edits it (it keeps its first or last letter);
+    one replaced whole, or new, is stamped when its first letter arrives; one whose start the box never saw (a draft
+    kept before this, words another box wrote) has none, and then the save sends no times at all rather than a
+    guess. Stamps are kept beside the draft in `sessionStorage` (`journal-draft-times:<key>`) and go with words moved
+    from a note into an answer.
+  - **His edits.** The web app's Edit replaces his words and leaves the times line as it is; the document pairs the
+    times with the words only while the paragraphs number the same (`document.paired_times`), otherwise the block
+    shows its one time again. Delete removes the line with the block. An edit in his notes app works the same way,
+    and the pairing is by position: an edit there that keeps the paragraph count but rearranges or replaces
+    paragraphs keeps the old times on them, so a rewritten paragraph can show the hour of the one it replaced.
+    Accepted: the times are a note of when he wrote, not a claim the engine can re-check against a file he is free to
+    change. **The room's clock is the device's**: the room stamps each paragraph with the device's clock, while the
+    saved entry shows it in the configured time zone (`cfg.tz`); the two differ only when he travels.
+  - **The owner's answer (2026-12-02): an edit of a saved piece that keeps the paragraph count keeps the times; one
+    that changes the count shows the block's one time** (`test_paragraph_times.EditTimesTest`, the owner's-answer test).
+    Such an edit takes the times line out in the same save (both reviews of #74): kept, it would pair the first
+    draft's hours with other paragraphs after a later edit back to the old count
+    (`test_an_edit_back_to_the_old_count_does_not_bring_the_old_times_back`).
+  - **Older readers.** An older engine reads a block with the line as before (the line is an engine line everywhere).
+    MARGIN-FORMAT's code (the release before this one) also edits and deletes such a block in the web app (its cut
+    starts after the lines under the heading); code from before MARGIN-FORMAT refuses that block's in-place Edit and
+    Delete (`not-editable`: "a line of the engine's own"; change it in your notes app). An older web app shows the
+    block's one time.
+  - **Rejected.** *A line before each paragraph* (`%% journal at:23:15 %%` between his paragraphs): machine lines
+    inside his text, which a notes-app edit would carry around and which split his words in plain viewers.
+    *Inline marks in his text* (`<span data-at>`, a trailing `^23:15`): change his words. *The ledger only*
+    (`captures[].times`): the ledger forgets after 120 days and a block on an entry with no ledger prompt has no
+    capture; the file is the record. *An HTML comment* (`<!-- journal times … -->`): invisible in more plain viewers,
+    but a second convention beside `%% journal … %%`, which every reader already strips and `actions.refuse` already
+    guards; one convention for engine lines is worth the comment showing in a viewer that does not hide `%%`. *The
+    line at the block's end*: an edit that adds lines at the end would then put his words below the engine's line,
+    and the heading is where a block's time already lives. *Full ISO times in the file*: the page shows `HH:MM` and
+    the heading carries the zone; the extra precision would be clutter.
+  - **Display.** `ui/Hours` (`HourLines`, `MarginHour`, `shownHours`; on `/design`): the entry's margin shows the first
+    paragraph's hour beside the block (when he began it, not when he saved it) and every later paragraph's hour
+    beside it where the hour changes; on a page too narrow for a margin those become small running heads. The write
+    room hangs each paragraph's hour beside its first line while he writes, and the hour of the day before a word.
+
 - **X-FLOOR (2026-11-24) — `/x` is refused at the bottom of the write path too (issue #46).** The callers refuse
   off-the-record words before they write and decide what to answer (`actions.refuse` on the faces, `inbound` and the
   privacy pass in the chat, `writes._his_words` for an edit); the functions under them did not, so the guarantee
@@ -6019,6 +6101,65 @@ the decided case.
   5. **Not built:** a `--base FILE` (compare the live file against base + overlay exactly as a rebuild merges them),
      which would remove the partial-overlay rows; recommend only if those rows prove noisy. The deployment-side
      reconcile of #112 is private and not the engine's.
+
+- **MARGIN-STANCE-POLISH (2026-12-01; issue #115) — the small things the reviews of #111 left, fixed; one question
+  left for the owner.** Each changes behaviour only for a hand-edited value, a refusal's words or a web control; the
+  defaults stay byte for byte (the golden request and the thread note's hash are unchanged).
+  - **Read leniently at load, written strictly from a face.** A mode written as `"Off"`, `" OFF "` or `"Ask"` is
+    stored as the word it means (`off`, `ask`) when the config loads, as #111 did for a YAML boolean, so `config get`
+    and Settings show it and the row has *Off* chosen. A `margin` written as a scalar where an object belongs
+    (`margin: off`, in YAML an unquoted `off` read as false, `margin: false`, `"live"`) is read as `margin.mode`; it
+    used to leave the notes on with a warning. Anything else there (a number, a list, an unknown word) is still no
+    margin setting: live, with the warning. A face writing `margin.stance` over a scalar `margin: off` merges into
+    `{"mode": "off"}` (`config.patch_values`), so the off is kept, as `today: false` is. The web PATCH and `journal
+    config set` still take only `live` and `off` exactly.
+  - **One doctor row for `ask`.** The load warning and doctor's problem row are now one sentence
+    (`config.MARGIN_ASK_ROW`), and doctor never shows a load warning a problem row already says.
+  - **His quotes pair as he wrote them.** A straight `"` opens where it starts a word (at the start, or after a
+    space, a dash or an opening bracket, and before a non-space) and closes everywhere else (`config._curly`): `say
+    "enough", then stop` reads `say “enough”, then stop`. None is left straight, so the safety of #111 holds.
+  - **A refusal that says how.** `journal config set margin.stance true` (or `42`, `null`) is refused with how to
+    set those words: `quote it: journal config set margin.stance '"true"'`.
+  - **Joined emoji are text.** `stance_problem` lets through a zero-width joiner between two emoji parts (a symbol,
+    a variation selector or a skin tone before it, a symbol after it: `U+1F469 U+200D U+1F4BB`, `U+2764 U+FE0F U+200D U+1F525`, `U+1F3F3 U+FE0F U+200D U+1F308`) and the tag characters of
+    England's, Scotland's or Wales' flag (black flag, the tags `gbeng` / `gbsct` / `gbwls`, cancel tag; no other run of tags, which would be text a model reads and he doesn't). Every other control or format character is still refused: a
+    joiner anywhere else, a zero-width space, a direction override, a soft hyphen, a stray tag. The refusal now says
+    "no control or invisible characters".
+  - **This install's own off-the-record command is refused where the stance is set.** `settings.apply` checks the
+    stance against `conversations.opt_out_prefix` too (the allow-list knows only `/x`), so a line starting with it is
+    refused with the reason instead of saved and then never used.
+  - **Clearing the stance from the web app** (supersedes MARGIN-STANCE's *Known limit*). A settings field may be
+    `clearable` (`web/src/settingsModel.ts`): its emptied box sends `""` and the hint says "Empty: cleared when you
+    save". Only the stance is: it has no default to go back to, and every other text setting keeps "an empty box is
+    leave it". No new component: the existing hint line carries it. The save bar no longer counts an unedited field
+    as a change (it read an untouched clearable field as an emptied one).
+  - **The hint says what is built.** With `margin.mode: off` the stance is not used, in the annotation request or in
+    a note's thread (MARGIN-STANCE). The Settings hint now says "While her notes are on, she reads it with every note
+    and when she answers you in one", and the skill says the engine hands it over while notes are `live`.
+  - **Open, for the owner:** should her answers in a note's thread follow the stance while notes are `off`? As
+    built, no: `off` turns the stance off everywhere, and the hint says so. *Recommend:* keep it. `off` reads as "her
+    margin notes are off", and a stance he wrote about notes riding along in a thread he can no longer get new notes
+    in is the less expected of the two; if he wants it, it is one condition in `config.quoted_stance` (the thread
+    note's caller passing "notes may be off") and a hint change.
+
+- **STANCE-SELECTORS (2026-12-03; issue #120, from the reviews of #119 and of #121, three rounds) — invisible characters carry almost
+  no words.** A variation selector (U+FE00 to U+FE0F, U+E0100 to U+E01EF) is category `Mn`, not `C…`, so
+  `stance_problem` let selectors through: each can carry a byte, so a stance drawn as one emoji could hold a sentence
+  the model reads and he doesn't. Refusing only a run was not enough (the review of #121 spaced the selectors with
+  other invisible characters, or put one after each letter). Now:
+  - only U+FE0E and U+FE0F pass, and only where an emoji puts one: after a symbol (`So`, `Sm`), ‼, ⁉, ℹ, 〰 or 〽, or a keycap's
+    digit, `#` or `*` before U+20E3. The other selectors are refused, ideographic variants (U+E0100 up) included:
+    he writes his stance to be read, and no install has needed one;
+  - the invisible characters outside `C…` are refused (`config._INVISIBLE`: the combining grapheme joiner, the Hangul
+    fillers, the Khmer inherent vowels, the Mongolian free variation selectors, the blank Braille pattern);
+  - each run of spaces, of any kind, reaches her as one ordinary space (`config.margin_stance`), so a pattern of
+    blanks carries nothing (the third round), and the off-the-record and `%% journal` checks read the line that way.
+    Every space character passes (French and CJK typing use them); the file and Settings keep what he typed.
+  - **Left open, stated:** the choice of U+FE0E, U+FE0F or none after each visible symbol, and of a joiner or none
+    between two emoji, still carries a bit or two per visible symbol, so a sentence would need dozens of visible symbols, which he would see. *Recommend:* leave it; the
+    line is his own, set by him, and a denylist of look-alike blanks has no end (U+1D159,
+    a musical null notehead some fonts draw blank, is one left in): what reaches the model is what
+    closes a channel, as the space runs show.
 
 - **PROMPT-DECKS (2026-11-24) — the prompt decks of #58 §2 ship as built-ins, none scheduled; a packaged practice with
   no schedule is not a ritual.** Seven new built-in definitions, all in the Library group "prompt decks". Each is

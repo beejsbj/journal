@@ -141,7 +141,7 @@ drawing it on the same grid and stroke; show it on `/design`.
   is `.display` at `--t-h1` (only Settings and Insights' week take `--t-display`; Today and an entry, the numeral).
   Lists, forms and settings keep a reading width (about 1000–1060 px max for a whole page).
 - **The margins.** Wherever he writes, the **hours hang in the left margin** (`--margin-l`, 72 px: the time in italic,
-  its source under it), and **her notes stand in the right margin** (`--margin-r`, 200 px) beside the passage they
+  its source under it; beside each paragraph the hour it was begun, where it changes, when the block kept them), and **her notes stand in the right margin** (`--margin-r`, 200 px) beside the passage they
   belong to. The entry grid is a **container query** on its pane: under 840 px of pane the notes move under their
   passage and the hours fold into a running head above it.
 - **The spread** is those three columns: hours, his column, her margin, 28 px apart.
@@ -227,6 +227,7 @@ All in `web/src/ui/` (TSX plus a CSS file each), exported from `web/src/ui/index
 | `MarginNote` | "Ada · 08:02" with her dot; her words behind a hairline of her ink | her note beside a passage | the entry's grid places it; a margin note carries its `thread` and his `actions` (Reply, Resolve, Dismiss as text buttons); resolved or dismissed it is folded to one line (`state`) |
 | `MarginReply` | his reply: the hour in italic and his words in the book's roman; hers: "Ada · 09:21" and her ink | a margin note's thread | read-only |
 | `MarginReplyForm` | his words on a ruled line (`TextArea voice="his"`), Reply and Cancel, the refusal under the field | replying to her note in place | his words stay in the field when the server refuses |
+| `HourLines`, `MarginHour` | his words line for line, each paragraph's begun hour in the margin's italic where it changes (`--hour-gap` across); one hour alone | his passages with paragraph times (the entry), the write room's margin | `shownHours` says which hours show; on a page with no margin the entry turns them into small running heads |
 | `DayLog` (`LogEntry`, `LogLine`, `LogReplies`) | an ordered list: the entry's name where the entry changes (a link); his line with the hour in the left margin (a link to the line in its entry, the weekday above it after midnight, "voice" or "photo" under it); a run of her replies folded under one head ("Ada · 2 replies", a peek in her ink), each a `MarginNote` when open | a day as one log (`/days/<date>`) | read-only; the hour is the 44 px way into the entry |
 | `AudioPlayer` | lamp play disc, 54 bars (34 on a phone), time, speed (hidden on a phone) | his recording | a real `<audio>` underneath; the bars are a slider |
 | `Calendar` | month in the roman, arrows, M–S, written days bold with a dot (buttons), today ringed, chosen day on the lamp | filtering by day | one tab stop, arrows walk written days |
