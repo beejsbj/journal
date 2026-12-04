@@ -30,6 +30,8 @@ Intro.
   *Closed by WP4:* done.
 - **CHI — half closed in words.** Two things.
   **Closed 2026-10-27 by CHANNELS** for the first thing; the second stands.
+- **PHI — still open wraps.** Words. *Closed by WP4:* one half; the other is *Still
+  open:* not done.
 - **PSI — a point closed in part.** Words.
   *Closed by WP4:* one half. *Still open:* the other.
 
@@ -53,6 +55,8 @@ Intro.
   *Superseded by ETA:* this part only, mid-body.
 - **LAMBDA (2026-11-10) — amended.** Words. *Amended 2026-11-11:* one part.
 - **MU (2026-11-12) — reversed.** Words. **Reversed by the owner** on one part.
+- **NU (2026-11-13) — a wrapped lowercase mark.** Words, then one part, *superseded
+  by MU:* that part.
 """
 
 
@@ -75,6 +79,9 @@ class DecisionsIndexTest(unittest.TestCase):
         self.assertIn("(#kappa-2026-11-09-a-mark-that-starts-line-two) · amended", index)
         self.assertIn("(#lambda-2026-11-10-amended) · amended", index)
         self.assertIn("(#mu-2026-11-12-reversed) · amended", index)
+        # the Sonnet review of 105aa23: a mark split by a line break still counts
+        self.assertIn("(#phi-still-open-wraps) · raised", index)
+        self.assertIn("(#nu-2026-11-13-a-wrapped-lowercase-mark) · amended", index)
         self.assertIn("(#psi-a-point-closed-in-part) · raised", index)             # *Still open:* keeps it raised
         self.assertNotRegex(index, r"\*\*[^*]+\*\* \(\d+\)")
 

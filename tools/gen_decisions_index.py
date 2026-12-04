@@ -24,7 +24,7 @@ bold lead (and ``-2``, ``-3`` for a repeat). The index sits between ``<!-- decis
     python3 tools/gen_decisions_index.py            # adds missing anchors and rewrites the index
     python3 tools/gen_decisions_index.py --check    # exit 1 (and say what) if either would change
 
-CI runs ``--check`` beside ``gen_builtins.py --check``. A merge conflict inside the index is resolved by running the
+``tests/test_decisions_index.py`` (in CI's suite) fails when the index is stale. A merge conflict inside the index is resolved by running the
 script again.
 """
 from __future__ import annotations
@@ -88,8 +88,9 @@ CODE = re.compile(r"`[^`\n]*`")
 
 
 def uncoded(text: str) -> str:
-    """``text`` without its inline code spans, so a mark quoted in backticks marks nothing."""
-    return CODE.sub("", text)
+    """``text`` as one line (a mark or a code span may wrap: ``*Still`` / ``open:*``), without its inline code spans, so a
+    mark quoted in backticks marks nothing and a wrapped mark still counts."""
+    return CODE.sub("", " ".join(text.split()))
 
 
 def after_lead(entry: str) -> str:
