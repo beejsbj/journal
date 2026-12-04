@@ -75,3 +75,10 @@ class RunTest(Base):
                     self.assertIn(f"my answer to phase {n} of {pid}", summary)
                 self.assertNotIn("_(", summary)  # nothing skipped, nothing "(in the answer above)"
         self.assertEqual(programs.find_run(self.cfg, fix["id"])["status"], "active")
+        # the lineage and the companion's stance stay in the front matter: none of it reaches the chat
+        sent = "\n".join(p.get("text", "") for p in self.bot.sends())
+        self.assertTrue(sent)
+        for pid in NEW:
+            session = self.prog(pid).sessions[0]
+            for line in (session.framework, session.role, session.mission):
+                self.assertNotIn(line, sent, pid)
