@@ -90,7 +90,8 @@ companion: closure — process the day, release, carry forward one thread
 - What went well today? Where were you present, patient or kind? Let yourself be glad of it.
 - What's the moment from today you'd tell as a story, even a small one?
 - What gave you energy, and what drained it?
-- Who showed up for you, and who did you show up for?
+- Who showed up for you, and who did you show up for? Count the small moments too: someone reaching for you with a look, a joke, a question, and how you met it.
+- What did today teach you? Something you learned, or saw more clearly, about the world, someone else or yourself.
 
 … sections 3–5 as in the file (one moment looked at again, the best part of you, closing) …
 ```

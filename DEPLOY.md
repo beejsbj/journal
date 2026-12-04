@@ -16,12 +16,13 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
-## BOOKENDS — the built-in morning and evening, folded (2026-11-24; the built-ins' words, and the entry's folded questions; **gateway restart required, with the pin move**; no config or state change)
+## BOOKENDS — the built-in morning and evening, folded (2026-11-24, the evening's five returned 2026-12-03; the built-ins' words, and the entry's folded questions; **gateway restart required, with the pin move**; no config or state change)
 
 **What changes.** The words of the two built-in practices `morning` and `evening` (`src/journal/library/practices/`):
 the feelings check, the heart's desire, the rehearsal of the hard moment with "the best part of yourself", one
 intention (morning); the feelings check, one moment looked at again (the Mindful Review), the same mentor line and a
-close (evening). The morning has 8 questions, the evening 5 sections and 11. Times, opener shapes, the companion's
+close, with what the day taught, the small moments of connection and a moment of peace folded in (evening). The
+morning has 8 questions, the evening 5 sections and 13. Times, opener shapes, the companion's
 lines and every other key are unchanged; so is midweek and weekly. And a new entry's folded question list (under
 `## Prompt`) is now the set its prompt record carried (`entries._prompt_md` reads `library.snapshot_sections`), so a
 prompt sent before the move and answered after it keeps the questions it was sent with; a record with no snapshot
@@ -44,7 +45,8 @@ If he has edited either built-in (`<state dir>/practices/morning.md` or `evening
 and the Library shows "the default has changed since you edited it", with the diff (`journal practices diff
 evening`); *Reset to default* takes the new one.
 **First checks.** `journal practices show morning` lists 8 questions ending "One intention for today, in a sentence.";
-`journal practices show evening` opens "1. Arriving". `journal doctor` has no library problem.
+`journal practices show evening` opens "1. Arriving" and ends "[5.3] You have lived this day. What do you want to
+carry into sleep?" `journal doctor` has no library problem.
 **Rollback.** `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the
 previous sha), then `hermes gateway restart`. Nothing to undo: entries written meanwhile keep what they folded.
 
