@@ -155,7 +155,7 @@ class ParseRenderTest(unittest.TestCase):
         p = library.parse(text)
         self.assertEqual(p.items()["2.2"], "What's the moment from today you'd tell as a story, even a small one?")
         self.assertTrue(p.items()["2.1"].startswith("What went well today?"))
-        self.assertEqual([q.id for q in p.sections[1][1]], ["2.2", "2.1", "2.3", "2.4"])
+        self.assertEqual([q.id for q in p.sections[1][1]], ["2.2", "2.1", "2.3", "2.4", "2.5"])
         self.assertEqual(p.items()["5.1"], "What are you grateful for from today?")  # later sections unaffected
         self.assertIn("- What's the moment from today you'd tell as a story, even a small one? {#2.2}\n", library.render(p))
         self.assertEqual(library.parse(library.render(p)), p)

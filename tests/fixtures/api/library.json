@@ -180,7 +180,12 @@
           },
           {
             "id": "2.4",
-            "text": "Who showed up for you, and who did you show up for?",
+            "text": "Who showed up for you, and who did you show up for? Count the small moments too: someone reaching for you with a look, a joke, a question, and how you met it.",
+            "pinned": false
+          },
+          {
+            "id": "2.5",
+            "text": "What did today teach you? Something you learned, or saw more clearly, about the world, someone else or yourself.",
             "pinned": false
           }
         ]
@@ -220,6 +225,11 @@
           },
           {
             "id": "5.2",
+            "text": "Where did you find a moment of peace today, even a short one? What was it like?",
+            "pinned": false
+          },
+          {
+            "id": "5.3",
             "text": "You have lived this day. What do you want to carry into sleep?",
             "pinned": false
           }

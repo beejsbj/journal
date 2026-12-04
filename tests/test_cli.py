@@ -273,11 +273,11 @@ class PracticesCliTest(CleanEnv):
         self.assertIn("schedule: daily 23:00\n", out)
         self.assertIn("plain opener: Evening, Sam 🌿 Let the day land.", out)
         self.assertIn("1. Arriving\n   [1.1] What are you feeling right now? Find a word for it, or a few. What might be behind it?\n", out)
-        self.assertIn("   [5.2] You have lived this day. What do you want to carry into sleep?\n", out)
+        self.assertIn("   [5.3] You have lived this day. What do you want to carry into sleep?\n", out)
         code, out, _ = self.cli("show", "evening", "--json")
         data = json.loads(out)
         self.assertEqual((data["id"], data["source"], data["closes"]), ("evening", "builtin", "day"))
-        self.assertEqual(data["sections"][4]["questions"][1], {"id": "5.2", "text": "You have lived this day. What do you want to carry into sleep?",
+        self.assertEqual(data["sections"][4]["questions"][2], {"id": "5.3", "text": "You have lived this day. What do you want to carry into sleep?",
                                                                "pinned": False})
         self.assertTrue(data["raw"].startswith("---\nkind: practice\nid: evening\n"))
         code, _, err = self.cli("show", "lunch")
