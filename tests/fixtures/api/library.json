@@ -593,21 +593,5 @@
     "active_run": null,
     "mtime": 1760000000.0,
     "default_changed": null
-  },
-  {
-    "id": "thought-record",
-    "kind": "situational",
-    "title": "Thought record",
-    "emoji": "🔎",
-    "group": "situational",
-    "source": "builtin",
-    "enabled": true,
-    "schedule": [],
-    "closes": null,
-    "sessions": 1,
-    "phases_total": 4,
-    "active_run": null,
-    "mtime": 1760000000.0,
-    "default_changed": null
   }
 ]

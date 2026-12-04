@@ -1,5 +1,5 @@
-"""The one-session programs shipped beside conversation prep (ONE-SESSION-PROGRAMS, issue #1): a thought record,
-setting a boundary, working through a conflict. Each is a one-file definition (``kind: situational``, the spelling
+"""The one-session programs shipped beside conversation prep (ONE-SESSION-PROGRAMS, issue #1): setting a
+boundary and working through a conflict. Each is a one-file definition (``kind: situational``, the spelling
 the format reads today; PROGRAM-KINDS keeps it for good), so each one loads with no problem, starts by its
 ``/start`` word, never holds the one-program slot (it works while fix-life is unfinished), goes phase by phase on
 ``/next`` and ends with a summary filled from his own words. Telegram is a list of calls; the model is unreachable."""
@@ -10,7 +10,7 @@ from test_programs import Base
 
 from journal import library, programdefs, programs
 
-NEW = {"thought-record": "thought", "boundary-setting": "boundary", "conflict-resolution": "conflict"}
+NEW = {"boundary-setting": "boundary", "conflict-resolution": "conflict"}
 
 
 class DefinitionsTest(Base):

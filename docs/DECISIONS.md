@@ -6161,8 +6161,14 @@ the decided case.
     a musical null notehead some fonts draw blank, is one left in): what reaches the model is what
     closes a channel, as the space runs show.
 
-- **ONE-SESSION-PROGRAMS (2026-11-24) — a thought record, setting a boundary and working through a conflict ship as
-  one-file programs (issue #1; PROGRAM-KINDS, package 7, content only).** Three new built-in definitions in
+- **ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict
+  ship as one-file programs (issue #1; PROGRAM-KINDS, package 7, content only); the thought record does not.**
+  *The owner's read (2026-12-03):* boundary and conflict ship as written; the thought record is dropped, in his words
+  "Thought makes sense to be imbued by default than like a thing": testing a thought against the evidence belongs in
+  how the companion already talks with him, not in a program he has to start. Its file is removed; the rest of this
+  entry is the record as built, and its lines about the thought record stay as history. If it is wanted later as a
+  stance rather than a program, it is the companion's (her persona, under Hermes the profile), not the engine's.
+  As built, three new built-in definitions in
   `library/situational/`: `thought-record` (`/start thought`), `boundary-setting` (`/start boundary`) and
   `conflict-resolution` (`/start conflict`). Each is four phases of two questions, `advance: next`, ends with a
   summary filled from his words, and is written fresh: the structure of each method, none of any book's text.
