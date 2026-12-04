@@ -28,6 +28,8 @@ Intro.
   on over lines.
 - **OMEGA — a point since closed.** Words.
   *Closed by WP4:* done.
+- **CHI — half closed in words.** Two things.
+  **Closed 2026-10-27 by CHANNELS** for the first thing; the second stands.
 - **PSI — a point closed in part.** Words.
   *Closed by WP4:* one half. *Still open:* the other.
 
@@ -41,6 +43,9 @@ Intro.
 - **DELTA (2026-11-03) — the one that stands.** Words.
   More words, then one part replaced. *Superseded by GAMMA's rule:* that part only.
 - **EPSILON (2026-11-04) — quotes the mark.** It explains the `*Superseded …` form in backticks, and stands.
+- **ZETA (2026-11-05) — lowercase mark.** Words.
+  One part, *superseded by EPSILON:* that part.
+- **ETA (2026-11-06) — quoted mid-span.** It quotes `the old *Superseded line` inside code, and stands.
 """
 
 
@@ -53,7 +58,10 @@ class DecisionsIndexTest(unittest.TestCase):
         self.assertIn("(#gamma-2026-11-02-replaced-later) · superseded", index)
         self.assertIn("(#delta-2026-11-03-the-one-that-stands) · amended", index)   # a part replaced, the rest stands
         self.assertIn("(#epsilon-2026-11-04-quotes-the-mark) · taken", index)      # a quoted mark marks nothing
-        self.assertIn("(#omega-a-point-since-closed) · closed", index)
+        self.assertIn("(#omega-a-point-since-closed) · marked closed", index)
+        self.assertIn("(#chi-half-closed-in-words) · marked closed", index)   # never "closed": the mark may cover a part
+        self.assertIn("(#zeta-2026-11-05-lowercase-mark) · amended", index)
+        self.assertIn("(#eta-2026-11-06-quoted-mid-span) · taken", index)
         self.assertIn("(#psi-a-point-closed-in-part) · raised", index)             # *Still open:* keeps it raised
         self.assertNotRegex(index, r"\*\*[^*]+\*\* \(\d+\)")
 
@@ -70,7 +78,7 @@ class DecisionsIndexTest(unittest.TestCase):
         bullets = [line for line in text[b:].split("\n") if gen.BULLET.match(line)]
         rows = [line for line in text.split("\n") if gen.ROW.match(line)]
         self.assertEqual(len(listed), len(bullets) + len(rows))
-        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("raised", "closed", "taken", "amended", "superseded") for line in listed))
+        self.assertTrue(all(line.rsplit(" · ", 1)[1] in ("raised", "marked closed", "taken", "amended", "superseded") for line in listed))
 
     def test_a_sample_gets_anchors_an_index_and_its_statuses(self):
         new, problems = gen.build(SAMPLE)
