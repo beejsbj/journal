@@ -11,7 +11,8 @@ What this script reads (it changes no decision's words):
 * every top-level bullet ``- **KEY — title.** …`` in "Raised by packages": *raised*, or *marked closed* when it carries
   a ``*Closed …`` mark and no ``*Still open`` one (the mark may close only part of it: the entry says how much);
 * every such bullet in "Taken by packages": *taken*; *superseded* when struck, when its lead says so, or when the line
-  after the lead opens with ``*Superseded``; *amended* when a ``*Superseded`` (or ``*superseded by``) mark sits further down.
+  after the lead (on its own line or the next) opens with ``*Superseded``; *amended* when a part-replacing mark
+  (``*Superseded``, ``*superseded by``, ``*Amended``, ``**Reversed``) sits further down. Table rows read the same way.
 
 Statuses come only from those marks, never from reading the prose, and marks inside inline code count for nothing.
 
@@ -81,7 +82,8 @@ def slug(text: str, taken: set[str]) -> str:
 SUPERSEDED_MARK = re.compile(r"(?<!`)\*Superseded\b")
 CLOSED_MARK = re.compile(r"(?<!`)\*Closed\b")
 STILL_OPEN_MARK = re.compile(r"(?<!`)\*Still open\b")
-AMENDED_MARK = re.compile(r"(?<!`)\*(?:Superseded\b|superseded by\b)")   # lowercase only as "*superseded by"
+# a part replaced: "*Superseded …", "*superseded by …", "*Amended …" (decision 4), "**Reversed …**" (OPEN-FACES)
+AMENDED_MARK = re.compile(r"(?<!`)\*(?:Superseded\b|superseded by\b|Amended\b|\*Reversed\b)")
 CODE = re.compile(r"`[^`\n]*`")
 
 
@@ -90,17 +92,26 @@ def uncoded(text: str) -> str:
     return CODE.sub("", text)
 
 
-def superseded(lead: str, after: str = "") -> bool:
-    """Whether the whole entry was replaced: struck through, its lead says so, or the line right after its lead opens
-    with the file's ``*Superseded …`` mark (ONE-PROGRAM's form)."""
+def after_lead(entry: str) -> str:
+    """The entry's text after its bold lead closes, wherever the lines wrap (the review of #71: a mark on the lead's own
+    line, or after a lead wrapped over two lines, must read the same as one on the next line)."""
+    opens = entry.find("**")
+    closes = entry.find("**", opens + 2) if opens >= 0 else -1
+    return entry[closes + 2:] if closes >= 0 else ""
+
+
+def superseded(lead: str, rest: str = "") -> bool:
+    """Whether the whole entry was replaced: struck through, its lead says so, or the text right after its lead opens
+    with the file's ``*Superseded …`` mark (ONE-PROGRAM's form), on the same line or the next."""
     if lead.startswith("~~") or re.search(r"\bsuperseded\b", lead, re.IGNORECASE):
         return True
-    return bool(SUPERSEDED_MARK.match(uncoded(after).strip()))
+    return bool(SUPERSEDED_MARK.match(" ".join(uncoded(rest).split())))
 
 
 def amended(entry: str) -> bool:
-    """Whether a ``*Superseded …`` mark sits further down: one part was replaced (the sandbox paragraph of SETTINGS
-    and TSAUTH, WP12's fork rule) and the rest stands, so the entry must be read."""
+    """Whether a part-replacing mark sits further down (``*Superseded …``, ``*superseded by``, ``*Amended …``,
+    ``**Reversed …**``): one part was replaced (the sandbox paragraph of SETTINGS and TSAUTH, WP12's fork rule) and the
+    rest stands, so the entry must be read."""
     return bool(AMENDED_MARK.search(uncoded(entry)))
 
 
@@ -148,7 +159,9 @@ def build(text: str) -> tuple[str, list[str]]:
             lead = rest.strip()
             first = re.match(r"(~~)?\*\*(.*?)\*\*", lead)
             title = f"{number}. {first.group(2)}" if first else f"{number}. {lead}"
-            rows.append(("table", anchor, title, "superseded" if superseded(lead) else "taken"))
+            rest = after_lead(lead)
+            rows.append(("table", anchor, title, "superseded" if superseded(lead, rest)
+                         else "amended" if amended(rest) else "taken"))
             continue
         if section in ("open", "taken") and BULLET.match(line):
             lead = lead_of(body, n)
@@ -166,15 +179,13 @@ def build(text: str) -> tuple[str, list[str]]:
                     break
                 span.append(line2)
             entry = "\n".join(span)
-            ends = next((k for k, part in enumerate(span) if part.count("**") % 2 == 1 and k > 0), 0) \
-                if span[0].count("**") % 2 == 1 else 0   # the line the bold lead closes on
-            after = span[ends + 1] if ends + 1 < len(span) else ""
+            rest = after_lead(entry)
             if section == "open":
                 status = "marked closed" if closed(entry) else "raised"
-            elif superseded(lead, after):
+            elif superseded(lead, rest):
                 status = "superseded"
             else:
-                status = "amended" if amended("\n".join(span[ends + 1:])) else "taken"
+                status = "amended" if amended(rest) else "taken"
             rows.append((section, anchor, lead, status))
     ids = [r[1] for r in rows]
     problems += [f"anchor used twice: {a}" for a in sorted({a for a in ids if ids.count(a) > 1})]
@@ -187,10 +198,10 @@ def build(text: str) -> tuple[str, list[str]]:
              "\"Raised by packages\" with no closing mark (or a `*Still open:*` part left); *marked closed*: raised, with a "
              "`*Closed …*` mark and no `*Still open:*` (the mark may close only part: read the entry); *taken*: in the number table or \"Taken by packages\"; "
              "*superseded*: struck through, or its lead or a `*Superseded …*` mark right after the lead says it was "
-             "replaced; *amended*: taken, with a `*Superseded …*` (or `*superseded by`) mark further down (one part replaced: read it). An "
+             "replaced; *amended*: taken, with a `*Superseded …*`, `*superseded by`, `*Amended …*` or `**Reversed …**` mark further down (one part replaced: read it). An "
              "entry that settles in words without a mark still reads *raised*: the entry is the record.",
              ""]
-    heads = {"table": "Numbered decisions", "open": "Open points (raised by packages)", "taken": "Taken by packages"}
+    heads = {"table": "Numbered decisions", "open": "Raised by packages", "taken": "Taken by packages"}
     for key in ("table", "open", "taken"):
         mine = [r for r in rows if r[0] == key]
         if not mine:

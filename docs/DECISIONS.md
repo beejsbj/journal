@@ -10,14 +10,14 @@ design docs ([ARCHITECTURE.md](ARCHITECTURE.md) §Decisions, [PRACTICES.md](PRAC
 
 ## Index
 
-Read this, then only the entries your change touches. Statuses come from the file's own marks: *raised*: under "Raised by packages" with no closing mark (or a `*Still open:*` part left); *marked closed*: raised, with a `*Closed …*` mark and no `*Still open:*` (the mark may close only part: read the entry); *taken*: in the number table or "Taken by packages"; *superseded*: struck through, or its lead or a `*Superseded …*` mark right after the lead says it was replaced; *amended*: taken, with a `*Superseded …*` (or `*superseded by`) mark further down (one part replaced: read it). An entry that settles in words without a mark still reads *raised*: the entry is the record.
+Read this, then only the entries your change touches. Statuses come from the file's own marks: *raised*: under "Raised by packages" with no closing mark (or a `*Still open:*` part left); *marked closed*: raised, with a `*Closed …*` mark and no `*Still open:*` (the mark may close only part: read the entry); *taken*: in the number table or "Taken by packages"; *superseded*: struck through, or its lead or a `*Superseded …*` mark right after the lead says it was replaced; *amended*: taken, with a `*Superseded …*`, `*superseded by`, `*Amended …*` or `**Reversed …**` mark further down (one part replaced: read it). An entry that settles in words without a mark still reads *raised*: the entry is the record.
 
 **Numbered decisions**
 
 - [1. Program advance = settle, then advance](#decision-1) · taken
 - [2. Notebook injection stays per turn; the today block is a separate once-per-thread block](#decision-2) · taken
 - [3. practices_dir defaults to <state_dir>/practices, outside the vault](#decision-3) · taken
-- [4. The engine only ever appends his words; the web app is one more editor for him](#decision-4) · taken
+- [4. The engine only ever appends his words; the web app is one more editor for him](#decision-4) · amended
 - [5. fix-life drops the Russian sessions, the intro image, inline buttons, and session 10's "create reminders?" question](#decision-5) · taken
 - [6. No AI titles and no mood/people chips in v1: no model calls from the UI](#decision-6) · taken
 - [7. Serve unit: MemoryHigh=384M, MemoryMax=768M, to be measured](#decision-7) · taken
@@ -27,7 +27,7 @@ Read this, then only the entries your change touches. Statuses come from the fil
 - [11. The front end is a PWA with a phone-first UX (the owner, 2026-10-20: yes to the PWA layer and a mobile UI; only a native app was ruled out)](#decision-11) · taken
 - [12. What gets journaled is configurable: capture.mode everything (default) or arm (the owner, 2026-10-20)](#decision-12) · taken
 
-**Open points (raised by packages)**
+**Raised by packages**
 
 - [OPEN-PROMPTS — a practice can be done without a chat message (design agreed, building; issues #13, #14)](#open-prompts-a-practice-can-be-done-without-a-ch) · raised
 - [PROGRAM-KINDS — two kinds, practice and program (the owner's decisions taken 2026-11-10, the open points 2026-11-15; not built; issue #1)](#program-kinds-two-kinds-practice-and-program-the) · raised
@@ -305,7 +305,7 @@ Read this, then only the entries your change touches. Statuses come from the fil
 - [NOTEBOOK-NEWEST (2026-11-09) — the notebook block shows due items, then the newest; a repeated item is not added](#notebook-newest-2026-11-09-the-notebook-block-sh) · taken
 - [OPEN-CORE (2026-11-09) — slot states, slot resolution, the engine's write of his words, attach-only delivery and channel.platform: none](#open-core-2026-11-09-slot-states-slot-resolution) · taken
 - [OPEN-PROGRAMS (2026-11-09) — programs and interrupts with no chat](#open-programs-2026-11-09-programs-and-interrupts) · taken
-- [OPEN-FACES (2026-11-09) — a practice done and answered on the web app, the CLI and MCP](#open-faces-2026-11-09-a-practice-done-and-answer) · taken
+- [OPEN-FACES (2026-11-09) — a practice done and answered on the web app, the CLI and MCP](#open-faces-2026-11-09-a-practice-done-and-answer) · amended
 - [OPEN-PUSH (2026-11-09) — Web Push from journal serve to the installed PWA](#open-push-2026-11-09-web-push-from-journal-serve) · taken
 - [Owner's decisions 2026-11-09 (OPEN-PROMPTS)](#owner-s-decisions-2026-11-09-open-prompts) · taken
 - [OWN-WORDS (2026-11-09) — what the engine and Hermes add to a turn is never read as his words](#own-words-2026-11-09-what-the-engine-and-hermes) · taken
@@ -6750,9 +6750,10 @@ the decided case.
   sits and the file's own marks, never a reading of the prose: *raised* (under *Raised*, no closing mark, or a
   `*Still open:*` part left), *marked closed* (raised, with a `*Closed …*` mark and no `*Still open:*`; the mark may close only part, as
   WP8's seam entry shows, so the index never says *closed*), *taken* (the number
-  table or *Taken*), *amended* (taken, with a `*Superseded …*` mark further down: one part replaced, read it, as in
-  SETTINGS and TSAUTH's sandbox paragraph), *superseded* (struck through, its lead says so, or the mark opens the line
-  after the lead, as in ONE-PROGRAM). A mark inside inline code marks nothing. An entry that settles in words without a
+  table or *Taken*), *amended* (taken, with a part-replacing mark further down: `*Superseded …*`, `*superseded by`,
+  `*Amended …*` or `**Reversed …**`; one part replaced, read it, as in SETTINGS and TSAUTH's sandbox paragraph),
+  *superseded* (struck through, its lead says so, or the text right after the lead opens with the mark, on the lead's own
+  line or the next, as in ONE-PROGRAM). AGENTS.md tells writers the marks. A mark inside inline code marks nothing. An entry that settles in words without a
   mark still reads *raised*: the entry is the record. No count per section: two PRs that each add an entry merge cleanly
   but leave a count wrong (the reviews of #71). Two equal anchors stop the script with how to fix them. No decision's words
   changed. An existing anchor is kept when a title is edited, so links survive. AGENTS.md now says: read the index,

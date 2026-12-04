@@ -88,7 +88,9 @@ index links each one; `tools/gen_decisions_index.py` keeps it and the entries' a
   conflict in `docs/DECISIONS.md` rather than choosing silently.
 - `docs/DECISIONS.md`: decisions taken and open points. A package that would revisit one raises it there. A new entry
   is a `- **KEY (date) — title.** …` bullet in *Raised* or *Taken*; run `python3 tools/gen_decisions_index.py` to give
-  it its anchor and its line in the index (a merge conflict inside the index: run it again).
+  it its anchor and its line in the index (a merge conflict inside the index: run it again). The index's statuses read only
+  marks: close a raised point with `*Closed by X:*` (and `*Still open:*` for anything left); mark an entry replaced
+  whole with `*Superseded by X:*` right after its lead, or a replaced part with `*Superseded by X:*` on that part.
 - `docs/WORK-PACKAGES.md`: the plan (WP0–WP14); read your package's section in full.
 - The spec, as each package references it: `docs/ARCHITECTURE.md`, `docs/PRACTICES.md` (definition format, programs,
   the today block), `docs/API.md` (serve routes, privacy at the surface, locking), `docs/FRONTEND.md` (the PWA),

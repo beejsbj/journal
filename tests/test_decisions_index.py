@@ -46,6 +46,13 @@ Intro.
 - **ZETA (2026-11-05) — lowercase mark.** Words.
   One part, *superseded by EPSILON:* that part.
 - **ETA (2026-11-06) — quoted mid-span.** It quotes `the old *Superseded line` inside code, and stands.
+- **THETA (2026-11-07) — marked on its own line.** *Superseded by ETA:* all of it.
+- **IOTA (2026-11-08) — a lead that wraps over
+  two lines.** *Superseded by ETA:* all of it.
+- **KAPPA (2026-11-09) — a mark that starts line two.** Words that run on and
+  *Superseded by ETA:* this part only, mid-body.
+- **LAMBDA (2026-11-10) — amended.** Words. *Amended 2026-11-11:* one part.
+- **MU (2026-11-12) — reversed.** Words. **Reversed by the owner** on one part.
 """
 
 
@@ -62,6 +69,12 @@ class DecisionsIndexTest(unittest.TestCase):
         self.assertIn("(#chi-half-closed-in-words) · marked closed", index)   # never "closed": the mark may cover a part
         self.assertIn("(#zeta-2026-11-05-lowercase-mark) · amended", index)
         self.assertIn("(#eta-2026-11-06-quoted-mid-span) · taken", index)
+        # the Opus re-review of #71: a mark reads the same wherever the lines wrap
+        self.assertIn("(#theta-2026-11-07-marked-on-its-own-line) · superseded", index)
+        self.assertIn("(#iota-2026-11-08-a-lead-that-wraps-over-two-lines) · superseded", index)
+        self.assertIn("(#kappa-2026-11-09-a-mark-that-starts-line-two) · amended", index)
+        self.assertIn("(#lambda-2026-11-10-amended) · amended", index)
+        self.assertIn("(#mu-2026-11-12-reversed) · amended", index)
         self.assertIn("(#psi-a-point-closed-in-part) · raised", index)             # *Still open:* keeps it raised
         self.assertNotRegex(index, r"\*\*[^*]+\*\* \(\d+\)")
 
