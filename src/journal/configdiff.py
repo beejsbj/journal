@@ -138,7 +138,7 @@ def report(live: Mapping, overlay: Mapping) -> dict:
     differences, only_live = [], []
     for key in sorted(live_keys | overlay_keys, key=_order):
         a, b = _at(eff_live, key), _at(eff_overlay, key)
-        if a == b:
+        if a == b and isinstance(a, bool) == isinstance(b, bool):  # (1 is not true: a switch refuses it)
             continue
         set_live = _at(live, key) is not _MISSING
         set_overlay = _at(overlay, key) is not _MISSING

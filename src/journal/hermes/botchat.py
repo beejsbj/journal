@@ -133,8 +133,9 @@ def foreign(text: str | None, message_id=None) -> bool:
 
 def place(row: Row) -> Row:
     """A row of the Bot Chat as the readers should take it: another bot's message, a job's output and any typed
-    notification are platform rows (``system``, a notice, no words of his). The journal's own stays a mirror."""
-    if row.role != "user" or row.kind == "mirror" or row.meta.get("steer"):
+    notification are platform rows (``system``, a notice, no words of his). The journal's own stays a mirror. A row of
+    his Telegram chat is read as it is on Telegram: no bot or job writes there as him."""
+    if row.meta.get("chat") or row.role != "user" or row.kind == "mirror" or row.meta.get("steer"):
         return row
     if not (row.meta.get("notice") or foreign(row.stored, row.platform_message_id)):
         return row

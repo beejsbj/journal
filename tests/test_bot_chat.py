@@ -15,7 +15,7 @@ from unittest import mock
 from helpers import CHAT, CleanEnv, add_prompt, make_cfg
 from test_sweep import FakeSessions
 
-from journal import capture, channel, config, conversations, inbound, ledger, mirror, privacy, sweep, tick
+from journal import capture, channel, config, configdiff, conversations, inbound, ledger, mirror, privacy, sweep, tick
 from journal import commands as jcommands
 from journal.hermes import botchat, commands, cron, deliver, hooks, runtime, transcript
 
@@ -421,6 +421,17 @@ class TelegramBesideTest(BotChat):
         self.assertIsNotNone(sweep.by_quote(self.cfg, data, quote, m(5)))
         self.cfg.telegram_beside = ""
         self.assertIsNone(sweep.by_quote(self.cfg, data, quote, m(5)))
+
+    def test_his_telegram_words_are_his_however_they_begin(self):
+        words = "[Cronjob \"tea\"] is what I would call it."
+        self.rows(("t", "user", words))
+        conversations.run(self.cfg, m(200), [])
+        self.assertIn(words, self.written())
+
+    def test_the_overlay_check_tells_true_from_one(self):
+        def diff(value):
+            return configdiff.compare({"channel": {"telegram": True}}, {"channel": {"telegram": value}})
+        self.assertEqual([len(diff(v)) for v in (True, 1)], [0, 1])
 
     def test_nobody_elses_telegram_chat_is_the_journals(self):
         add_prompt(self.cfg, sent=T0)
