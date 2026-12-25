@@ -364,6 +364,7 @@ Read this, then only the entries your change touches. Statuses come from the fil
 - [BOOKENDS (2026-11-24) — the built-in morning and evening fold in the questions of #58 §1 (the owner's choices, 2026-11-24)](#bookends-2026-11-24-the-built-in-morning-and-eve) · taken
 - [ONE-SESSION-PROGRAMS (2026-11-24; the owner's read 2026-12-03) — setting a boundary and working through a conflict ship as one-file programs (issue…](#one-session-programs-2026-11-24-the-owner-s-read) · taken
 - [DECISIONS-INDEX (2026-11-24) — DECISIONS.md has an index, generated, and CI keeps it current (issue #49)](#decisions-index-2026-11-24-decisions-md-has-an-i) · taken
+- [BOT-CHAT (2026-12-25) — the journal's chat can be the companion's own Bot Chat (the owner's choice: that is where he talks with her, not Telegram)](#bot-chat-2026-12-25-the-journal-s-chat-can-be-th) · taken
 
 <!-- decisions-index:end -->
 
@@ -6760,3 +6761,28 @@ the decided case.
   then the entries a change touches. Not done: an archive file for decided and superseded entries (the issue's
   optional second item); the index already makes the live ones findable, and a split would move text that tests
   and other docs cite by name.
+
+- <a id="bot-chat-2026-12-25-the-journal-s-chat-can-be-th"></a>**BOT-CHAT (2026-12-25) — the journal's chat can be the companion's own Bot Chat (the owner's choice: that is where he talks with
+  her, not Telegram).** A Bot Chat is a Hermes session, not a gateway platform: no chat id, no sender through Hermes'
+  platform senders, no `pre_gateway_dispatch`. `channel.platform: bot_chat` is one more channel all the same, and
+  `hermes/botchat.py` holds what differs, so the engine learned one name and no new rule.
+  - **Which chat.** Every session on the route of the one titled `Bot Chat`. The ledger's `chat_id` is the constant
+    `bot-chat`: Hermes remakes the session, and a prompt must not lose its replies when it does.
+  - **Whose words.** Other bots and scheduled jobs write into this chat as user rows. A row Hermes typed as a notification, one
+    with a delivery's id (`bot:`) or one with a bot's or a job's stamp is a platform row. *Accepted limit:* a script that
+    writes there as him with no stamp reads as him; nothing Hermes stores tells them apart.
+  - **Capture at the turn's start.** `pre_llm_call` hands a plain message to `inbound.receive`, keyed by its row's message id, so
+    the sweep never saves it again. The hook cannot change his message, so the engine's note goes in as context. A
+    message with anything added to it (a picture, a quote) is the sweep's, which reads the stored row.
+  - **Privacy first, and apart from capture.** Whether the message is off the record is asked before anything else, and a
+    message that is, or cannot be told not to be, is never handed to capture at all.
+  - **Sending costs a turn.** Hermes' way into a Bot Chat is a delivery the bot answers, so the text goes in framed as the
+    journal's (`[Journal: `, which every reader knows as a mirror) and she posts it. *Rejected:* appending her row to the
+    database (no notification, and an app with the chat open does not show it). The cost: a short model turn for each
+    message, none when no model answers (the delivery stays in the chat, readable, and the web app has the prompt), and her copy is
+    asked for word for word, not enforced. The entry keeps the engine's own text either way.
+  - **Commands.** Hermes runs `/j` and `/x` before any hook. `/j <text>` therefore saves in its handler; `/x <text>` keeps the
+    answer it has always had when arrival did not rewrite it (not passed on, the window opened): it loses convenience, never privacy.
+  - **Not done.** Recordings are not kept beside the entry in this chat, and nothing is folded or sent as a reply, as on any
+    platform but Telegram.
+  - **Tests.** `tests/test_bot_chat.py`.

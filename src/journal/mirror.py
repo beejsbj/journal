@@ -37,7 +37,7 @@ import tempfile
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .config import Config
+from .config import BOT_CHAT, Config
 from .ports import NotMirrored
 
 log = logging.getLogger("journal.mirror")
@@ -122,6 +122,10 @@ def to_chat(cfg: Config, what: str, body: str, log_lines: list[str] | None = Non
         if ref:
             _mark(cfg, ref, False)
         return False
+    if cfg.platform == BOT_CHAT:  # every send is delivered into her own session, framed as the journal's
+        if ref:
+            _mark(cfg, ref, True)
+        return True
     text = frame(what, body)
     item = {"text": text, "what": what, "ref": list(ref) if ref else None,
             "queued_at": datetime.now().astimezone().isoformat()}

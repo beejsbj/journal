@@ -37,6 +37,9 @@ if TYPE_CHECKING:
     from datetime import date
 
 PLUGIN_ID = "journal"
+BOT_CHAT = "bot_chat"  # ``channel.platform: bot_chat``: the companion's own Bot Chat in Hermes (BOT-CHAT)
+BOT_CHAT_TITLE = "Bot Chat"  # the title that makes a Hermes session the Bot Chat
+BOT_CHAT_ID = "bot-chat"  # its chat id in the ledger: there is one, and Hermes may remake its session
 NO_CHANNEL = "none"  # ``channel.platform: none``: a journal with no chat (OPEN-PROMPTS rule 6)
 
 DEFAULTS: dict[str, Any] = {
@@ -79,7 +82,7 @@ DEFAULTS: dict[str, Any] = {
         "command": None,          # hermes executable; None = found on PATH or ~/.local/bin/hermes
         "state_db": None,         # sessions database for chat history; None = <HERMES_HOME>/state.db
         "cron_schedule": "*/5 * * * *",
-        "failure_deliver": None,  # cron failure notices; None = <channel platform>:<chat_id>
+        "failure_deliver": None,  # cron failure notices; None = <channel platform>:<chat_id> (bot_chat: bot-chat)
         "mirror_to_chat": True,   # mirror what the journal sends into the companion's chat session
         "legacy_plugins": [],     # other plugins that capture the same chat; doctor fails while one is enabled
     },
@@ -806,6 +809,8 @@ def _channel(value, telegram_chat: str, warnings: list) -> tuple[str, str, tuple
     chat = "" if chat is None else str(chat).strip()
     if platform == "telegram" and not chat:
         chat = telegram_chat
+    if platform == BOT_CHAT:
+        return platform, BOT_CHAT_ID, ()  # (one chat, and Hermes lets nobody else type in it)
     users = value.get("user_ids") or []
     if isinstance(users, (str, int)):
         users = [users]

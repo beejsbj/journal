@@ -22,6 +22,19 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 `tests/test_decisions_index.py` (in CI's suite) fails when they are stale; `tools/gen_decisions_index.py` rewrites them. No code the install runs changes: no
 restart, no config, no state. Rollback: none needed.
 
+## BOT-CHAT — the journal can live in the companion's own Bot Chat (2026-12-25; hook side; **one gateway restart**; one config key, no state change)
+
+**What changes.** Nothing until `channel.platform` is `bot_chat`. Then prompts, notes and reflections are delivered into
+the companion's Bot Chat for her to post, and his replies are captured there (DECISIONS.md, BOT-CHAT).
+**Side and restart.** The capture runs in the gateway's `pre_llm_call`, and `/j` in its command handler: move the pin,
+restart the gateway at least an hour from a scheduled prompt, and only then change the channel. Changed first, the sweep
+still saves his replies (within five minutes), but she is not told, and `/j <text>` answers with its usage.
+**Config.** `journal config set channel '{"platform": "bot_chat"}'` (no `chat_id`). Set `hermes.failure_deliver` first if the
+tick's failure notices should stay where they are, then `hermes journal setup` for the job to follow it.
+**First checks.** `journal doctor` names the Bot Chat as the channel. Send one practice (`journal send evening`): it
+arrives in the Bot Chat, whole and in her name, with a notification; a reply is in the entry at once and her answer shows she knows it.
+**Rollback.** The channel key back to what it was. A prompt sent into the Bot Chat is then answered with `/j` or in the web app.
+
 ## QUIET-MODEL-STEPS — the engine's own runs no longer notify the phone (2026-12-25; tick side; **no gateway restart**; no config or state change)
 
 **What changes.** A model step (an opener, an annotation, a reflection, the probe) is filed as `--source oneshot`, not
