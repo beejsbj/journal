@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 
 from .. import channel, ledger, mirror, today
 from ..alert import Alert
-from ..config import Config
+from ..config import BOT_CHAT, Config
 from ..ports import ChannelError, Keyboard
 from .deliver import Delivery, Mirror, deliver
 from .fold import FOLD_STATE
@@ -85,7 +85,7 @@ def send_prompt(cfg: Config, record: dict, log: list[str], *, retry=None, refold
     that, ``refold_bare(old)``'s; a platform that cannot edit leaves it as sent), appended to
     ``sent.jsonl`` and mirrored into the companion's chat (``label``: what was sent, default "the <kind> prompt").
     Practices use it through ``send_due``; program phases and one-off interrupts will too."""
-    pid = record["id"]
+    pid, began = record["id"], datetime.now(timezone.utc)
     channel.stamp(cfg, record)
     chat = cfg.channel()
 
@@ -94,12 +94,12 @@ def send_prompt(cfg: Config, record: dict, log: list[str], *, retry=None, refold
         record.update(retry())
         return record["html"]
     d = deliver(cfg, record["html"], log, chat=chat, catch=(Exception,), fallback=None if retry is None else plain,
-                keyboard=keyboard, record=lambda d: _account(cfg, record, d, log, refold, refold_bare, label))
+                keyboard=keyboard, record=lambda d: _account(cfg, record, d, log, refold, refold_bare, label, began))
     return d.error is None
 
 
 def _account(cfg: Config, record: dict, d: Delivery, log: list[str], refold, refold_bare,
-             label: str | None) -> Mirror | None:
+             label: str | None, began: datetime) -> Mirror | None:
     """``send_prompt``'s account of one delivery (``deliver``'s ``record``): a failure counted on the record
     (``count_send_failure``); a delivery stored in the ledger (a re-send, an attach), stamped for the today block,
     appended to ``sent.jsonl``, the replaced message refolded; and what the companion is told."""
@@ -108,8 +108,10 @@ def _account(cfg: Config, record: dict, d: Delivery, log: list[str], refold, ref
         count_send_failure(cfg, record, d.error, log)
         return None
     record["message_id"] = d.message_id
-    record["sent_at"] = datetime.now(timezone.utc).isoformat()
-    record["sent_at_local"] = datetime.now(timezone.utc).astimezone(cfg.tz).strftime("%H:%M %Z")
+    # a Bot Chat delivery takes a while and is seen later still: a /x sent meanwhile must outlast it, not be ended by it
+    at = began if cfg.platform == BOT_CHAT else datetime.now(timezone.utc)
+    record["sent_at"] = at.isoformat()
+    record["sent_at_local"] = at.astimezone(cfg.tz).strftime("%H:%M %Z")
     replaced = None
     with ledger.locked(cfg.ledger_path) as data:
         q = ledger.find(data, pid)

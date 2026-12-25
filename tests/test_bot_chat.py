@@ -78,6 +78,8 @@ class RowsTest(BotChat):
         self.db.add("in the old one", m(0), "1" * 32, session="first")
         self.assertEqual(len(self.cfg.transcript().rows()), 1)
         self.db.sql("update sessions set title = 'Archived' where id = 'first'")
+        self.assertEqual(len(self.cfg.transcript().rows()), 1)  # (it ends here, with no new Bot Chat yet)
+        self.db.add("renamed: another chat", m(0.5), "9" * 32, session="first")
         self.db.sql("insert into sessions (id, source, session_key, title, started_at) "
                     "values ('new', 'tui', 'agent:ada:local:dm:new', 'Bot Chat', 9.0)")
         self.db.add("in the new one", m(1), "2" * 32, session="new")
@@ -165,13 +167,6 @@ class ArriveTest(BotChat):
         self.db.add("yes", m(4), "4" * 32, session="first")
         self.assertEqual([r.copy for r in self.cfg.transcript().rows()], [None] * 4)
 
-    def test_a_message_that_waited_behind_a_send_is_the_sweeps(self):
-        add_prompt(self.cfg, sent=T0)
-        self.db.add("what is the weather", m(-1), "1" * 32, session="first")
-        self.db.add("Clear, and cold.", m(1), session="first", role="assistant")
-        self.assertNotIn("[Journal reply", self.turn("and tomorrow?", at=m(1) + timedelta(seconds=2)) or "")
-        self.assertEqual(self.captures(), [])
-
     def test_a_picture_is_left_to_the_sweep(self):
         add_prompt(self.cfg, sent=T0)
         self.turn([{"type": "text", "text": "the lake"}, {"type": "image_url", "image_url": {"url": "x"}}])
@@ -235,6 +230,47 @@ class PrivacyTest(BotChat):
         add_prompt(self.cfg, sent=m(3))  # (it ends the window while the second one waits behind her turn)
         self.assertRegex(self.turn("the secret", at=m(4) + timedelta(seconds=2)), r"^\[Off the record — ")
         self.assert_private("the secret")
+
+    def test_so_is_a_second_one_behind_it_and_behind_a_long_turn(self):
+        conversations.note_off(self.cfg, None, m(1), thread_start=True)
+        self.db.add("the first secret", m(2), "1" * 32, session="first")
+        for i in range(90):
+            self.db.add(f"step {i}", m(3) + timedelta(seconds=i), session="first", role="assistant")
+        add_prompt(self.cfg, sent=m(3))
+        self.assertRegex(self.turn("the second secret", "2" * 32, at=m(4.6)), r"^\[Off the record — ")
+        self.db.add("Yes.", m(6), session="first", role="assistant")
+        self.assertRegex(self.turn("the third secret", "3" * 32, at=m(6.1)), r"^\[Off the record — ")
+        self.db.add("Mm.", m(7), session="first", role="assistant")
+        self.assertIn("[Journal reply", self.turn("Slept well.", "4" * 32, at=m(9)))  # (the chat was idle: on the record)
+        for secret in ("the second secret", "the third secret"):
+            self.assertNotIn(secret, self.written())
+
+    def test_one_that_waited_and_cannot_be_told_stays_private(self):
+        self.db.add("a question", m(2), "1" * 32, session="first")
+        self.db.add("An answer.", m(4), session="first", role="assistant")
+        with mock.patch.object(privacy, "view", return_value=privacy.View(closed=True)):
+            self.turn("the secret", at=m(4.1))
+        sweep.run(self.cfg, m(200), [])
+        conversations.run(self.cfg, m(200), [])
+        self.assertIn("a question", self.written())
+        self.assertNotIn("the secret", self.written())
+
+    def test_an_x_while_a_prompt_is_being_delivered_outlasts_it(self):
+        class Chat:
+            caps = mock.Mock(edit=False)
+
+            def send(chat, *a, **k):
+                conversations.note_off(self.cfg, None, datetime.now(timezone.utc), thread_start=True)
+                return "m1"
+        with mock.patch.object(type(self.cfg), "channel", lambda cfg: Chat()):
+            now = datetime.now(timezone.utc)
+            tick.send_prompt(self.cfg, {"id": "2026-10-14-evening", "kind": "evening", "local_date": "2026-10-14",
+                                        "scheduled": now.isoformat(), "chat_id": "bot-chat", "html": "Evening.",
+                                        "plain_text": "Evening."}, [])
+        prompt, = ledger.snapshot(self.cfg.ledger_path)["prompts"]
+        self.assertEqual(prompt["message_id"], "m1")
+        now = datetime.now(timezone.utc)
+        self.assertTrue(privacy.view(self.cfg, now).open_at(now))
 
     def test_a_scheduled_send_waits_for_the_window_to_close(self):
         def send(at):

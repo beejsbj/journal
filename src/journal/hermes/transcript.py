@@ -775,9 +775,9 @@ def live_session(chat_id: str, db: Path, *, platform: str = "telegram", users=()
     return str(rows[0][0])
 
 
-def bot_chat_route(db: Path | str) -> tuple[str | None, int]:
-    """(the session key of the Bot Chat as it is now, the newest row in the store); (None, 0) when there is none or it
-    cannot be read."""
+def bot_chat_route(db: Path | str) -> tuple[str | None, int | None]:
+    """(the session key of the Bot Chat as it is now, the newest row in the store); no key when there is none, and
+    (None, None) when the store cannot be read."""
     try:
         con = _ro(Path(db))
         try:
@@ -787,7 +787,7 @@ def bot_chat_route(db: Path | str) -> tuple[str | None, int]:
         finally:
             con.close()
     except (sqlite3.Error, OSError):
-        return None, 0
+        return None, None
     return (str(row[0]) if row else None), int(top or 0)
 
 

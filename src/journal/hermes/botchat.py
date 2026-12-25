@@ -24,10 +24,10 @@ import logging
 import time
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
-from .. import capture, conversations, inbound, ledger, mirror, privacy
+from .. import capture, conversations, inbound, mirror, privacy
 from ..config import BOT_CHAT, BOT_CHAT_TITLE
 from ..ports import Row
 from . import runtime
@@ -37,6 +37,7 @@ log = logging.getLogger("journal.hermes")
 # Bot Chat (cron/scheduler_delivery.py ``bot_chat_message``); an agent's script writes the first one too.
 _FOREIGN = ("Message from 🤖", '[Cronjob "')
 QUEUED = timedelta(seconds=20)  # a turn that starts this soon after her last one may have waited behind it
+LOOK_BACK = 1000  # rows read for those turns: a long one of hers has many
 SEND_SECONDS = 60  # after this long, the outcome is settled rather than asked for again
 _BOT_ID = "bot:"  # the message id of a delivery Hermes admitted for a bot or a job
 FRAME = (mirror.PREFIX + "this is the journal, not him. Post the message below to him in this chat exactly as it is "
@@ -66,8 +67,8 @@ def scope(alias: str, rows: str, past) -> tuple[str, list]:
 
 def routes(cfg, db) -> tuple:
     """The routes that were the Bot Chat before this one, as ``(session key, last row)``: kept in the state dir, and
-    brought up to date whenever the chat is read (every tick). A change is noticed at the next read, so a word or two
-    typed in a chat just renamed is still read as the Bot Chat's."""
+    brought up to date whenever the chat is read (every tick). A chat renamed or archived ends at the next read, so a
+    word or two typed in it before that is still read as the Bot Chat's."""
     from . import transcript
     path = cfg.state_dir / ROUTES
     try:
@@ -75,8 +76,9 @@ def routes(cfg, db) -> tuple:
     except (OSError, ValueError, TypeError):
         kept = []
     now, top = transcript.bot_chat_route(db)
-    if now and (not kept or kept[-1] != (now, None)):
-        kept = [(k, top if n is None else n) for k, n in kept if k != now][-8:] + [(now, None)]
+    said = [(k, top if n is None else n) for k, n in kept if k != now][-8:] + ([(now, None)] if now else [])
+    if top is not None and said != kept:  # (None: the store could not be read, which says nothing of the chat)
+        kept = said
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = path.with_name(f".{ROUTES}.{uuid.uuid4().hex}")
@@ -176,7 +178,12 @@ def arrive(cfg, turn, mid: str | None, *, spawn=None):
     private = _private(cfg, text, turn.at)
     if private is None:
         # it cannot be told now: she is told not to keep it, and what is saved is left to the sweep, which waits until
-        # the privacy pass can say
+        # the privacy pass can say; one that waited behind her turns stays private, as the pass goes by its turn's start
+        try:
+            if mid and _waited(cfg, turn.at):
+                conversations.note_off(cfg, mid, turn.at)
+        except Exception:
+            log.exception("journal: could not record a Bot Chat message as held off the record")
         note = capture.off_record_note(cfg)
         return replace(turn, user_message=note + text, note=note.strip())
     if text.lstrip().startswith("/") and not private and capture.strip_command(text) is None:
@@ -192,8 +199,8 @@ def arrive(cfg, turn, mid: str | None, *, spawn=None):
         return replace(turn, user_message=note + text, note=note.strip())
     if not (mid and plain and said["kind"] == "his" and said["text"].strip() == text.strip()):
         return turn
-    if retold(cfg, text, mid) or sent_since(cfg, turn.session_id, turn.at):
-        return turn  # (the sweep reads a retry once, and a message that waited behind a send at its own place)
+    if retold(cfg, text, mid):
+        return turn  # (the sweep reads a retry once)
     out = inbound.receive(cfg, inbound.Inbound(platform=BOT_CHAT, chat_id=cfg.chat_id, at=turn.at,
                                                message_id=mid, text=text), spawn=spawn)
     if out.action != "rewrite":
@@ -221,23 +228,18 @@ def _private(cfg, text: str, at) -> bool | None:
 
 def _waited(cfg, at) -> list:
     """The times of the rows a message that starts its turn at ``at`` may have been sent between: her last turn's, when
-    that ended only just now (his message then waited in the queue behind it); none when the chat was idle."""
-    rows = cfg.transcript().tail(60)
-    hers = [r for r in rows if r.role == "assistant" and r.at <= at]
-    if not hers or at - hers[-1].at > QUEUED:
-        return []
-    asked = max((r.id for r in rows if r.role == "user" and r.id < hers[-1].id), default=0)
-    return [r.at for r in rows if asked <= r.id <= hers[-1].id]
-
-
-def sent_since(cfg, session_id, at) -> bool:
-    """The journal sent something while his message may have been waiting: which prompt it answers is then the sweep's
-    to say, and it answers none that he had not seen."""
-    waited = _waited(cfg, at)
-    if not waited:
-        return False
-    prompts = ledger.snapshot(cfg.ledger_path)["prompts"]
-    return any(p.get("sent_at") and min(waited) <= datetime.fromisoformat(p["sent_at"]) for p in prompts)
+    that ended only just now (his message then waited in the queue behind it), and those of every turn before it that
+    itself followed on at once (several may have waited); none when the chat was idle."""
+    rows = [r for r in cfg.transcript().tail(LOOK_BACK) if r.at <= at]
+    until, out = at, []
+    for i in range(len(rows) - 1, -1, -1):
+        r = rows[i]
+        # a turn starts with a user row: what came before it counts only when her turn there ended just before
+        if r.role == "assistant" and until is not None and until - r.at > QUEUED:
+            break
+        until = r.at if r.role == "user" else None
+        out.append(r.at)
+    return out
 
 
 def retold(cfg, text: str, mid: str) -> bool:

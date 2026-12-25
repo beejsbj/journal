@@ -6775,11 +6775,14 @@ the decided case.
     writes there as him with no stamp reads as him; nothing Hermes stores tells them apart.
   - **Capture at the turn's start.** `pre_llm_call` hands a plain message to `inbound.receive`, keyed by its row's message id, so
     the sweep never saves it again. The hook cannot change his message, so the engine's note goes in as context. A
-    message with anything added to it (a picture, a quote) is the sweep's, which reads the stored row. So is one that
-    waited behind a turn during which the journal sent something, and one taken back and sent again, which is read once.
+    message with anything added to it (a picture, a quote) is the sweep's, which reads the stored row. So is one
+    taken back and sent again, which is read once.
   - **Messages that waited.** Hermes keeps no time of arrival, so a message whose turn starts within 20 s of her last one
-    may have been written at any time since that one began: a window open at any point of it makes it private.
-    A scheduled prompt would end a `/x` window he cannot see end, so here it waits until the window has closed.
+    may have been written at any time since that one began, or since the first of several that followed on at once: a
+    window open at any point of it makes it private. A scheduled prompt would end a `/x` window he cannot see end, so
+    here it waits until the window has closed (one still waiting at the end of its grace is missed, open in the web app
+    like any other), and a prompt counts as sent from when its delivery began. *Accepted limit:* words that waited
+    behind her turn while a prompt went out are filed as its answer, as on Telegram: saved, but in that entry.
   - **Privacy first, and apart from capture.** Whether the message is off the record is asked before anything else, and a
     message that is, or cannot be told not to be, is never handed to capture at all.
   - **Sending costs a turn.** Hermes' way into a Bot Chat is a delivery the bot answers, so the text goes in framed as the
