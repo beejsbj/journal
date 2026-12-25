@@ -106,7 +106,7 @@ class ArgvContractTest(unittest.TestCase):
     def test_the_whole_argv(self):
         self.assertEqual(self.argv("none", image="/p.jpg"),
                          ["hermes", "chat", "--oneshot", "--query-file", "/q.md", "--run-budget", "120",
-                          "--source", "tool", "-Q", "-t", "no_mcp", "--image", "/p.jpg"])
+                          "--source", "oneshot", "-Q", "-t", "no_mcp", "--image", "/p.jpg"])
 
     def test_every_pick_the_engine_makes_is_accepted(self):
         used = engine_toolsets()
@@ -301,7 +301,7 @@ class LiveHermesTest(unittest.TestCase):
             os.environ["XAI_API_KEY"] = "placeholder-not-a-key"
         for pick in json.loads(sys.argv[1]):
             try:
-                enabled = _resolve_toolsets({"toolsets": pick}, copy.deepcopy(base), "tool", False)
+                enabled = _resolve_toolsets({"toolsets": pick}, copy.deepcopy(base), "oneshot", False)
                 out[",".join(pick)] = {"toolsets": sorted(enabled),
                                        "tools": sorted({t for n in enabled for t in resolve_toolset(n)})}
             except Exception as e:

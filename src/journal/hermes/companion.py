@@ -26,6 +26,11 @@ from ..agent import is_failure_text  # noqa: F401 - Hermes' failure copy, kept i
 # profile's default tools to an older Hermes, so it is not used.) ``tests/test_hermes_argv_contract.py`` pins this.
 NO_TOOLS = "no_mcp"
 
+# What a step's session is filed as. ``oneshot`` is Hermes' own word for a run no person waits on: its apps keep such
+# sessions out of the chat lists, and its mobile connector sends no "reply" notification for them
+# (``_UNATTENDED_SOURCES``). ``tool`` is only the first of the two: every step rang the owner's phone with its raw answer.
+SOURCE = "oneshot"
+
 
 # ``-t no_mcp`` is no toolsets only on a profile where Hermes adds none by itself (HERMES-ONESHOT-ENV, M1): with xAI
 # credentials it adds ``x_search`` to a pick that names no toolset of the profile's (``hermes_cli/tools_config.py``
@@ -103,7 +108,7 @@ class HermesCompanion(CommandCompanion):
         cfg = self.cfg
         picked = hermes_toolsets(toolsets)
         return [cfg.hermes_command(), *cfg.profile_args(), "chat", "--oneshot", "--query-file", str(query_file),
-                "--run-budget", str(budget), "--source", "tool", "-Q",
+                "--run-budget", str(budget), "--source", SOURCE, "-Q",
                 *(["-t", picked] if picked else []), *(["--image", image] if image else [])]
 
     def takes_image(self) -> bool:

@@ -22,6 +22,17 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 `tests/test_decisions_index.py` (in CI's suite) fails when they are stale; `tools/gen_decisions_index.py` rewrites them. No code the install runs changes: no
 restart, no config, no state. Rollback: none needed.
 
+## QUIET-MODEL-STEPS — the engine's own runs no longer notify the phone (2026-12-25; tick side; **no gateway restart**; no config or state change)
+
+**What changes.** A model step (an opener, an annotation, a reflection, the probe) is filed as `--source oneshot`, not
+`tool`. Hermes' mobile connector sends a "reply" notification for a finished `tool` run and none for a `oneshot` one,
+so each step used to ring the owner's phone with its raw JSON answer. One cost: Hermes' `/sessions` chat command hides
+`tool` and `cron` runs but not `oneshot` ones, so a step can appear in that list.
+**Side and restart.** Only the tick runs model steps, in a fresh process, so the next tick after the pin moves has it.
+**First checks.** After the next prompt: its opener is written as before, the step's session has source `oneshot`, and
+the gateway log has no push "reply notification" at that minute.
+**Rollback.** The pin at the previous sha.
+
 ## ONE-SESSION-PROGRAMS — a boundary and a conflict, as one-off programs (2026-11-24; content only; **no gateway restart needed**, one in the next window names them in the companion's skill; no config or state change)
 
 **What changes.** Two new built-in definitions in `src/journal/library/situational/`: `boundary-setting` (`/start
