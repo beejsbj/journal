@@ -95,10 +95,11 @@ def open_prompts(data: dict, cfg: Config, now: datetime) -> list[dict]:
 
 
 def match(data: dict, cfg: Config, chat_id: str, reply_to: str | None, now: datetime) -> tuple[dict | None, str]:
-    if not cfg.chat_id or str(chat_id) != str(cfg.chat_id):
+    platform = channel.platform_at(cfg, chat_id)
+    if platform is None:
         return None, ""
     if reply_to:
-        p = ledger.by_message_id(data, chat_id, reply_to, cfg.platform)
+        p = ledger.by_message_id(data, chat_id, reply_to, platform)
         if p:
             return p, "direct-reply"
         if ledger.analysis_by_message_id(data, reply_to):

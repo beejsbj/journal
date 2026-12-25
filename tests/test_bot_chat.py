@@ -12,10 +12,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
-from helpers import CleanEnv, add_prompt, make_cfg
+from helpers import CHAT, CleanEnv, add_prompt, make_cfg
 from test_sweep import FakeSessions
 
-from journal import capture, channel, config, conversations, ledger, mirror, privacy, sweep, tick
+from journal import capture, channel, config, configdiff, conversations, inbound, ledger, mirror, privacy, sweep, tick
 from journal import commands as jcommands
 from journal.hermes import botchat, commands, cron, deliver, hooks, runtime, transcript
 
@@ -300,6 +300,149 @@ class PrivacyTest(BotChat):
         self.assertTrue(privacy.view(self.cfg, datetime.now(timezone.utc)).open_at(datetime.now(timezone.utc)))
 
 
+class TelegramBesideTest(BotChat):
+    """``channel.telegram: true``: his Telegram chat is a second way into the same conversation."""
+
+    def setUp(self):
+        super().setUp()
+        self.cfg.telegram_beside = CHAT
+
+    def telegram(self, text, mid, at=None, chat=CHAT, **kw):
+        out = inbound.receive(self.cfg, inbound.Inbound(platform="telegram", chat_id=chat, at=at or m(5), user_id=chat,
+                                                        message_id=mid, text=text, **kw))
+        if chat == CHAT:
+            self.db.add(out.text or text, at or m(5), mid)
+        return out
+
+    def test_a_reply_there_answers_the_open_prompt_once(self):
+        add_prompt(self.cfg, sent=T0)
+        self.assertEqual(self.telegram("Slept badly, the wind.", "11").action, "rewrite")
+        self.turn("And then well.", "b" * 32, at=m(9))
+        sweep.run(self.cfg, m(30), [])
+        conversations.run(self.cfg, m(200), [])
+        text = self.written()
+        self.assertEqual((text.count("Slept badly, the wind."), text.count("And then well.")), (1, 1))
+
+    def test_the_sweep_and_the_conversation_read_both_in_order(self):
+        self.db.add("on telegram", m(1), "10")
+        self.db.add("in the bot chat", m(2), "2" * 32, session="first")
+        self.db.add("elsewhere", m(3), "3" * 32, session="desk")
+        self.db.add("another chat", m(4), "12", session="other")
+        self.assertEqual([r.text for r in self.cfg.transcript().rows()], ["on telegram", "in the bot chat"])
+        conversations.run(self.cfg, m(200), [])
+        self.assertIn("on telegram", self.written())
+        self.assertIn("in the bot chat", self.written())
+        self.cfg.telegram_beside = ""
+        self.assertEqual([r.text for r in self.cfg.transcript().rows()], ["in the bot chat"])
+
+    def test_x_in_either_chat_covers_both(self):
+        add_prompt(self.cfg, sent=T0)
+        self.telegram("/x", "11", at=m(4))
+        self.assertRegex(self.turn("the secret", at=m(5)), r"^\[Off the record — ")
+        self.assertRegex(self.telegram("the second secret", "12", at=m(6)).text or "", r"^\[Off the record — |^$")
+        sweep.run(self.cfg, m(200), [])
+        conversations.run(self.cfg, m(200), [])
+        self.assertNotIn("secret", self.written())
+
+    def test_x_in_the_bot_chat_covers_telegram(self):
+        add_prompt(self.cfg, sent=T0)
+        jcommands.off_record_reply(self.cfg)
+        now = datetime.now(timezone.utc) + timedelta(seconds=1)
+        self.telegram("the secret", "11", at=now)
+        sweep.run(self.cfg, now + timedelta(hours=2), [])
+        conversations.run(self.cfg, now + timedelta(hours=2), [])
+        self.assertNotIn("secret", self.written())
+
+    def test_a_reply_to_a_prompt_sent_on_telegram_before_still_finds_it(self):
+        self.cfg.platform, self.cfg.chat_id = "telegram", CHAT  # (as it was before the journal moved)
+        add_prompt(self.cfg, sent=T0, message_id="7")
+        self.cfg.platform, self.cfg.chat_id = config.BOT_CHAT, config.BOT_CHAT_ID
+        self.telegram("Late, but well.", "11", reply_to="7")
+        self.assertEqual([c["rule"] for c in self.captures()], ["direct-reply"])
+
+    def rows(self, *rows):
+        """``(chat, who, text)`` a minute apart: in the Bot Chat (``b``) or on Telegram (``t``)."""
+        for i, (where, who, text) in enumerate(rows, 1):
+            self.db.add(text, m(i), f"{i:032d}" if where == "b" else str(100 + i), role=who,
+                        session="first" if where == "b" else "tg")
+
+    def test_a_private_answer_stays_private_while_she_answers_in_the_other_chat(self):
+        for a, b in (("t", "b"), ("b", "t")):
+            with self.subTest(private=a):
+                self.setUp()
+                self.rows((a, "user", "/x the secret"), (b, "user", "one"), (b, "assistant", "first answer"),
+                          (b, "user", "two"), (a, "assistant", "the secret answer"), (b, "assistant", "second answer"),
+                          (a, "user", "three"), (a, "assistant", "third answer"))
+                conversations.run(self.cfg, m(200), [])
+                text = self.written()
+                self.assertNotIn("secret", text)
+                for said in ("one", "first answer", "two", "second answer", "three", "third answer"):
+                    self.assertEqual(text.count(said), 1, said)
+
+    def test_both_answers_are_kept_when_she_answers_in_two_chats_at_once(self):
+        self.rows(("b", "user", "one"), ("t", "user", "two"), ("b", "assistant", "to one"), ("t", "assistant", "to two"),
+                  ("t", "user", "three"), ("b", "user", "four"), ("t", "assistant", "to three"),
+                  ("b", "assistant", "to four"))
+        conversations.run(self.cfg, m(200), [])
+        text = self.written()
+        for said in ("to one", "to two", "to three", "to four"):
+            self.assertEqual(text.count(said), 1, said)
+        self.assertLess(text.index("to one"), text.index("to two"))
+
+    def test_both_answers_are_kept_across_ticks_and_a_prompt(self):
+        self.rows(("t", "user", "one"), ("b", "user", "two"))
+        conversations.run(self.cfg, m(5), [])
+        privacy.remember_sends(self.cfg, [m(6).isoformat()])
+        for text, at, sid in (("to two", m(7), "first"), ("to one", m(8), "tg")):
+            self.db.add(text, at, None, role="assistant", session=sid)
+        conversations.run(self.cfg, m(15), [])
+        conversations.run(self.cfg, m(200), [])
+        text = self.written()
+        self.assertEqual((text.count("to one"), text.count("to two")), (1, 1))
+
+    def test_a_private_turn_there_refuses_the_journals_tools_there_only(self):
+        self.rows(("t", "user", "/x the secret"), ("t", "assistant", "the secret answer"), ("b", "user", "hello"))
+        v = privacy.view(self.cfg, m(4))
+        self.assertEqual((v.tainted(), v.tainted("telegram"), v.tainted("")), (True, True, False))
+        chat = self.cfg.transcript()
+        self.assertEqual((chat.chat_of("first"), chat.chat_of("tg"), chat.chat_of("desk")), ("", "telegram", None))
+
+    def test_a_message_that_waited_is_found_past_telegram_rows(self):
+        self.rows(("b", "user", "one"), ("b", "assistant", "to one"))
+        self.db.add("on telegram", m(2) + timedelta(seconds=1), "50")
+        self.assertEqual(botchat._waited(self.cfg, m(2) + timedelta(seconds=5)), [m(2), m(1)])
+
+    def test_the_sweep_finds_an_old_telegram_prompt_by_its_quote(self):
+        self.cfg.platform, self.cfg.chat_id = "telegram", CHAT
+        add_prompt(self.cfg, sent=T0, message_id="7")
+        self.cfg.platform, self.cfg.chat_id = config.BOT_CHAT, config.BOT_CHAT_ID
+        data = ledger.snapshot(self.cfg.ledger_path)
+        quote = "1. How did you sleep?"
+        self.assertIsNotNone(sweep.by_quote(self.cfg, data, quote, m(5)))
+        self.cfg.telegram_beside = ""
+        self.assertIsNone(sweep.by_quote(self.cfg, data, quote, m(5)))
+
+    def test_his_telegram_words_are_his_however_they_begin(self):
+        words = "[Cronjob \"tea\"] is what I would call it."
+        self.rows(("t", "user", words))
+        conversations.run(self.cfg, m(200), [])
+        self.assertIn(words, self.written())
+
+    def test_the_overlay_check_tells_true_from_one(self):
+        def diff(value):
+            return configdiff.compare({"channel": {"telegram": True}}, {"channel": {"telegram": value}})
+        self.assertEqual([len(diff(v)) for v in (True, 1)], [0, 1])
+
+    def test_nobody_elses_telegram_chat_is_the_journals(self):
+        add_prompt(self.cfg, sent=T0)
+        self.assertEqual(self.telegram("hello", "11", chat="42").action, inbound.PASS.action)
+        self.assertFalse(channel.turn_ours(self.cfg, "telegram", "42"))
+        self.assertFalse(channel.ours(self.cfg, "telegram", config.BOT_CHAT_ID))
+        self.assertFalse(channel.ours(self.cfg, config.BOT_CHAT, CHAT))
+        self.assertTrue(channel.turn_ours(self.cfg, "telegram", CHAT))
+        self.assertEqual(self.captures(), [])
+
+
 class CommandTest(BotChat):
     def run_j(self, text, session="first"):
         with mock.patch.object(runtime, "load_config", lambda: self.cfg):
@@ -401,8 +544,21 @@ class SendTest(BotChat):
 
 class ConfigTest(CleanEnv):
     def test_the_setting_needs_only_the_platform(self):
-        platform, chat, owners = config._channel({"platform": "bot_chat", "user_ids": ["7"]}, "4242", [])
+        platform, chat, owners = config._channel({"platform": "bot_chat", "user_ids": ["7"]}, "4242", said := [])
         self.assertEqual((platform, chat, owners), ("bot_chat", "bot-chat", ()))
+        self.assertEqual(len(said), 1)
+
+    def test_telegram_beside_it_is_asked_for_by_name(self):
+        for channel_, chat, beside, said in (({"platform": "bot_chat", "telegram": True}, "4242", "4242", 0),
+                                             ({"platform": "bot_chat"}, "4242", "", 0),
+                                             ({"platform": "bot_chat", "telegram": True}, "", "", 1),
+                                             ({"platform": "bot_chat", "telegram": True}, "-1004242", "", 1),
+                                             ({"platform": "telegram", "telegram": True}, "4242", "", 1),
+                                             ({"platform": "bot_chat", "telegram": "yes"}, "4242", "", 1)):
+            with self.subTest(channel=channel_, chat=chat):
+                warnings = []
+                self.assertEqual(config._telegram_beside(channel_, channel_["platform"], chat, warnings), beside)
+                self.assertEqual(len(warnings), said)
 
     def test_names_failures_and_the_mirror(self):
         with tempfile.TemporaryDirectory() as tmp:

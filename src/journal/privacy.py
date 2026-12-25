@@ -184,22 +184,42 @@ def _captionless(cfg: Config, row: Row, off_ids: set[str]) -> bool:
 
 
 @dataclass
-class View:
-    private: dict = field(default_factory=dict)    # row id → time (both roles)
-    windows: list = field(default_factory=list)    # [start, end) as datetimes; end None while open
-    window: dict | None = None                     # the open window at the end: {"since", "last"}
+class Turn:
+    """Where one chat's private turn stands. The windows are his whole conversation's; a turn is its own chat's, as
+    she can be answering in two at once (``channel.telegram``, ``Row.meta["chat"]``)."""
     taint: bool = False                            # his last message taken in was private …
     answered: bool = False                         # … and her turn on it has ended
     bare: datetime | None = None                   # … it is only captionless pictures in a window, no row of hers
                                                    #   after them: the newest one's time (#10)
     held: bool = False                             # her turn on the message that cleared ``bare``: her rows are saved,
     held_answered: bool = False                    #   the guard still refuses (``tainted``) until it ends and he writes
+
+
+@dataclass
+class View:
+    private: dict = field(default_factory=dict)    # row id → time (both roles)
+    windows: list = field(default_factory=list)    # [start, end) as datetimes; end None while open
+    window: dict | None = None                     # the open window at the end: {"since", "last"}
+    turns: dict = field(default_factory=dict)      # chat ("": the journal's own) → its ``Turn``
     quiet: timedelta = timedelta(minutes=45)
     sends: list = field(default_factory=list)
     closed: bool = False                           # the pass couldn't run: everything is private
     start: datetime | None = None                  # rows from here were recomputed; older ones: saved results only
     copies: dict = field(default_factory=dict)     # a compaction copy's row id → its original's
     retake: dict | None = None                     # originals answered from older slices (#4): counts, for the log
+
+    def turn(self, chat: str = "") -> Turn:
+        return self.turns.setdefault(chat, Turn())
+
+    @property
+    def taint(self) -> bool:
+        """A private turn stands in any chat."""
+        return any(u.taint for u in self.turns.values())
+
+    @property
+    def answered(self) -> bool:
+        """Every private turn that stands has ended."""
+        return self.taint and all(u.answered for u in self.turns.values() if u.taint)
 
     def row(self, row_id) -> bool:
         return self.closed or int(row_id) in self.private
@@ -225,11 +245,11 @@ class View:
             return False
         return not any(w["since"] < s <= now for s in self.sends)
 
-    def tainted(self) -> bool:
-        """Her current turn took in something private (or the pass couldn't tell), for the tool guard: also her turn
-        on the message that cleared a captionless picture's mark (``held``), whose rows are saved (#10) but which may
-        still describe the picture, so the journal's writes stay refused in it."""
-        return self.closed or self.taint or self.held
+    def tainted(self, chat: str | None = None) -> bool:
+        """Her current turn in ``chat`` (None: in any) took in something private (or the pass couldn't tell), for the
+        tool guard: also her turn on the message that cleared a captionless picture's mark (``held``), whose rows are
+        saved (#10) but which may still describe the picture, so the journal's writes stay refused in it."""
+        return self.closed or any(u.taint or u.held for c, u in self.turns.items() if chat is None or c == chat)
 
 
 class Closed(View):
@@ -300,25 +320,25 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
     def private(rid: int, t: datetime) -> None:
         v.private[int(rid)] = t
 
-    def took_in(row: Row, t: datetime) -> None:
+    def took_in(u: Turn, row: Row, t: datetime) -> None:
         """A private row of his that her next turn takes in. Only captionless pictures inside a window, with nothing
         else private waiting for her turn, may clear at his next public message (#10): ``bare``."""
         if inside(t) and _captionless(cfg, row, off_ids):
-            if not v.taint or v.answered:
-                v.bare = t  # the first private thing her next turn takes in
-            elif v.bare is not None:
-                v.bare = max(v.bare, t)  # another picture of the same kind
+            if not u.taint or u.answered:
+                u.bare = t  # the first private thing her next turn takes in
+            elif u.bare is not None:
+                u.bare = max(u.bare, t)  # another picture of the same kind
         else:
-            v.bare = None
-        v.taint, v.answered = True, False
+            u.bare = None
+        u.taint, u.answered = True, False
 
-    def next_message() -> None:
+    def next_message(u: Turn) -> None:
         """A message of his after her turn on the message that cleared ``bare`` ended: a new turn."""
-        if v.held and v.held_answered:
-            v.held, v.held_answered = False, False
+        if u.held and u.held_answered:
+            u.held, u.held_answered = False, False
 
     for row in rows:
-        rid, t = row.id, row.at
+        rid, t, u = row.id, row.at, v.turn(row.meta.get("chat", ""))
         while pending and pending[0] <= t:
             start(pending.pop(0))
         if row.role == "user" and not row.copy and not row.meta.get("restated"):
@@ -339,17 +359,17 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
         seen = now_t
         lapse(now_t)
         if row.role == "assistant":
-            v.bare = None  # her turn took the pictures in: her reply may describe them
+            u.bare = None  # her turn took the pictures in: her reply may describe them
             if v.window:
                 v.window["last"] = max(v.window["last"], now_t)  # her activity keeps the window going
-            if v.taint or inside(t) or (v.held and v.held_answered):
+            if u.taint or inside(t) or (u.held and u.held_answered):
                 # (a row of hers after her turn on the message that cleared ``bare`` ended, before he writes again:
                 # no reply to that message, and the pictures are still in her context: private, as before #10)
                 private(rid, t)
-            if row.meta.get("ends_turn") and v.taint:
-                v.answered = True
-            if row.meta.get("ends_turn") and v.held:
-                v.held_answered = True
+            if row.meta.get("ends_turn") and u.taint:
+                u.answered = True
+            if row.meta.get("ends_turn") and u.held:
+                u.held_answered = True
             continue
         if row.meta.get("notice"):
             continue  # notifications, process completions: not his words, no activity of his
@@ -368,8 +388,8 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
                 # picture's placeholders and an opt-out in what was cut off after them (``_in_cut``). What a row
                 # holds decides, not its kind or where it falls.
                 private(rid, t)
-                next_message()
-                took_in(row, t)
+                next_message(u)
+                took_in(u, row, t)
                 if v.window:
                     v.window["last"] = max(v.window["last"], now_t)
             continue
@@ -384,18 +404,18 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
             hidden = row_marked(cfg, row, off_ids) or (inside(t) and not explicit) or again
         if v.window:
             v.window["last"] = max(v.window["last"], now_t)
-        next_message()
+        next_message(u)
         if hidden:
             private(rid, t)
-            took_in(row, t)
-        elif v.taint and v.answered:
-            v.taint, v.answered, v.bare = False, False, None  # a new turn of his: her private one is over
-        elif v.taint and v.bare is not None and t > v.bare and not inside(t) and not row.meta.get("steer"):
+            took_in(u, row, t)
+        elif u.taint and u.answered:
+            u.taint, u.answered, u.bare = False, False, None  # a new turn of his: her private one is over
+        elif u.taint and u.bare is not None and t > u.bare and not inside(t) and not row.meta.get("steer"):
             # the owner's decision (#10): captionless pictures in a window she wrote nothing after are no turn of hers
             # yet; his next public message after them and the window starts one, and her reply to it is saved. The
             # guard still refuses the journal's writes in that turn (``held``): it may describe the pictures
-            v.taint, v.answered, v.bare = False, False, None
-            v.held, v.held_answered = True, False
+            u.taint, u.answered, u.bare = False, False, None
+            u.held, u.held_answered = True, False
     while pending:
         start(pending.pop(0))
     if v.window:
@@ -463,7 +483,7 @@ def view(cfg: Config, now: datetime | None = None, since: datetime | None = None
         # sends among them: a send from another process ends a window, so a view cached before it must not answer;
         # the sessions database's own stamp too, as a database replaced at the same path can keep the newest id; and
         # by the channel, whose chat is the one read: CHANNELS)
-        key = (str(chat.source), cfg.platform, str(cfg.chat_id), cfg.owner_ids, str(cfg.state_dir),
+        key = (str(chat.source), cfg.platform, str(cfg.chat_id), cfg.telegram_beside, cfg.owner_ids, str(cfg.state_dir),
                start.timestamp() // 60,
                *(_stamp(f) for f in (conversations._path(cfg), cfg.ledger_path, cfg.state_dir / "sent.jsonl",
                                      cfg.state_dir / SENDS)),

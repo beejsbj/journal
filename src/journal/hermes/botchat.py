@@ -54,15 +54,32 @@ def where(alias: str) -> str:
             "and t.session_key like '%:local:%')")
 
 
+TELEGRAM = "telegram:"  # a scope's entry for his Telegram chat beside this one (``channel.telegram``): this and its id
+
+
 def scope(alias: str, rows: str, past) -> tuple[str, list]:
     """``where``, and what was said in the Bot Chats before it (``past``: ``routes``), up to the row each ended at
     (``rows``: ``messages``' alias): Hermes starts a new one when the old is archived or renamed, and words in the old
-    one may not have been saved yet."""
+    one may not have been saved yet. And his Telegram chat, when it is journaled beside this one."""
     sql, args = [where(alias)], []
     for key, upto in past or ():
+        if upto is None:
+            sql.append(f"({alias}.source = 'telegram' and {alias}.chat_id = ?)")
+            args.append(key.removeprefix(TELEGRAM))
+            continue
         sql.append(f"({alias}.session_key = ? and {rows}.rowid <= ?)")
         args += [key, int(upto)]
     return f"({' or '.join(sql)})", args
+
+
+def beside(alias: str) -> str:
+    """The SQL that names the chat a session is, for ``Row.meta["chat"]``: his Telegram chat, or "" for the Bot Chat."""
+    return f"case when {alias}.source = 'telegram' then 'telegram' else '' end"
+
+
+def _here(rows: list[Row]) -> list[Row]:
+    """The Bot Chat's own rows, without his Telegram chat's."""
+    return [r for r in rows if not r.meta.get("chat")]
 
 
 def routes(cfg, db) -> tuple:
@@ -92,12 +109,13 @@ def routes(cfg, db) -> tuple:
 def once(rows: list[Row]) -> list[Row]:
     """Rows with a retried message read once: the app retires his last message (a rewind) and stores the same words
     again with an id of their own, a copy as a compaction's is."""
-    last, out = None, []
+    lasts, out = {}, []
     for r in rows:
         if r.role == "user" and r.kind == "his":
+            last = lasts.get(r.meta.get("chat"))
             if r.copy is None and _retried(last, r.text):
                 r = replace(r, copy=last.copy or last.id)
-            last = r
+            lasts[r.meta.get("chat")] = r
         out.append(r)
     return out
 
@@ -115,8 +133,9 @@ def foreign(text: str | None, message_id=None) -> bool:
 
 def place(row: Row) -> Row:
     """A row of the Bot Chat as the readers should take it: another bot's message, a job's output and any typed
-    notification are platform rows (``system``, a notice, no words of his). The journal's own stays a mirror."""
-    if row.role != "user" or row.kind == "mirror" or row.meta.get("steer"):
+    notification are platform rows (``system``, a notice, no words of his). The journal's own stays a mirror. A row of
+    his Telegram chat is read as it is on Telegram: no bot or job writes there as him."""
+    if row.meta.get("chat") or row.role != "user" or row.kind == "mirror" or row.meta.get("steer"):
         return row
     if not (row.meta.get("notice") or foreign(row.stored, row.platform_message_id)):
         return row
@@ -230,7 +249,7 @@ def _waited(cfg, at) -> list:
     """The times of the rows a message that starts its turn at ``at`` may have been sent between: her last turn's, when
     that ended only just now (his message then waited in the queue behind it), and those of every turn before it that
     itself followed on at once (several may have waited); none when the chat was idle."""
-    rows = [r for r in cfg.transcript().tail(LOOK_BACK) if r.at <= at]
+    rows = [r for r in _here(cfg.transcript().tail(LOOK_BACK)) if r.at <= at]
     until, out = at, []
     for i in range(len(rows) - 1, -1, -1):
         r = rows[i]
@@ -244,7 +263,8 @@ def _waited(cfg, at) -> list:
 
 def retold(cfg, text: str, mid: str) -> bool:
     """The message is his last one, taken back and sent again: its words are in the chat already."""
-    his = [r for r in cfg.transcript().tail(60) if r.role == "user" and r.kind == "his" and r.platform_message_id != mid]
+    his = [r for r in _here(cfg.transcript().tail(60))
+           if r.role == "user" and r.kind == "his" and r.platform_message_id != mid]
     return bool(his) and _retried(his[-1], text)
 
 

@@ -6795,6 +6795,16 @@ the decided case.
     opener cannot arrive beside the first. A message Hermes holds is sent, even when her turn then fails.
   - **Commands.** Hermes runs `/j` and `/x` before any hook. `/j <text>` therefore saves in its handler, in this chat only (anywhere else it says it did not); `/x <text>` keeps the
     answer it has always had when arrival did not rewrite it (not passed on, the window opened): it loses convenience, never privacy.
+  - **Telegram beside it** (`channel.telegram: true`; the owner, the same day: the Bot Chat is primary, and Telegram must
+    still reach her and be saved). Both chats are read as one conversation: one order of rows, one `/x` window, and the
+    next message in either answers the open prompt. Everything sent goes to the Bot Chat, and every new record is the
+    Bot Chat's; a reply on Telegram to a prompt sent there before still finds it. *Rejected:* two journals' chats with a
+    window each (a `/x` in one would leave the other open to the same thought), and sending to both (two prompts).
+    She can be answering in both at once, so where a turn of hers stands (private or not, her reply held or not) is kept
+    for each chat by itself (`privacy.Turn`, `conversations._side`): a row carries which chat it came from. Only for his
+    own chat with the bot: a group is refused, since others write there. *Accepted limit:* after an outage, a reply
+    of hers in one chat counts as the end of it for a message still unanswered in the other: the message is saved, and
+    she does not come back to it by herself.
   - **Not done.** Recordings are not kept beside the entry in this chat, and nothing is folded or sent as a reply, as on any
     platform but Telegram.
   - **Tests.** `tests/test_bot_chat.py`.

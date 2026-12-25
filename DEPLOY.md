@@ -29,8 +29,12 @@ the companion's Bot Chat for her to post, and his replies are captured there (DE
 **Side and restart.** The capture runs in the gateway's `pre_llm_call`, and `/j` in its command handler: move the pin,
 restart the gateway at least an hour from a scheduled prompt, and only then change the channel. Changed first, the sweep
 still saves his replies (within five minutes), but she is not told, and `/j <text>` answers with its usage.
-**Config.** `journal config set channel '{"platform": "bot_chat"}'` (no `chat_id`). Set `hermes.failure_deliver` first if the
+**Config.** `journal config set channel '{"platform": "bot_chat"}'` (no `chat_id`); add `"telegram": true` to keep
+journaling his Telegram chat beside it. Set `hermes.failure_deliver` first if the
 tick's failure notices should stay where they are, then `hermes journal setup` for the job to follow it.
+**When to switch.** With nothing open in the old chat: no `/x` window, no unanswered prompt, no program phase (a typed
+answer to one no longer finds it; on Telegram a reply to its message does). The first tick after it also saves whatever
+was typed in the Bot Chat since the last journaled message in the old chat, so look at what is there first.
 **First checks.** `journal doctor` names the Bot Chat as the channel. Send one practice (`journal send evening`): it
 arrives in the Bot Chat, whole and in her name, with a notification; a reply is in the entry at once and her answer shows she knows it.
 **Rollback.** The channel key back to what it was. A prompt sent into the Bot Chat is then answered with `/j` or in the web app.
