@@ -372,7 +372,8 @@ def _channel_row(cfg: Config) -> tuple[str, str, str]:
         return ("channel", "fail", f"{where}; nothing can send there with adapter: none (only Telegram is direct)")
     if cfg.platform == BOT_CHAT:
         return ("channel", "ok", f"{cfg.names.companion}'s Bot Chat; the companion posts each message there: no fold, "
-                                 "no reply-to, no buttons")
+                                 "no reply-to, no buttons" + (f"; telegram:{cfg.telegram_beside} is journaled too"
+                                                              if cfg.telegram_beside else ""))
     return ("channel", "ok" if cfg.chat_id else "fail",
             f"{where}; sent through `hermes journal deliver` (Hermes' senders): no fold, no reply-to, no buttons")
 

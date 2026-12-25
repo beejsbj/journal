@@ -463,7 +463,7 @@ def view(cfg: Config, now: datetime | None = None, since: datetime | None = None
         # sends among them: a send from another process ends a window, so a view cached before it must not answer;
         # the sessions database's own stamp too, as a database replaced at the same path can keep the newest id; and
         # by the channel, whose chat is the one read: CHANNELS)
-        key = (str(chat.source), cfg.platform, str(cfg.chat_id), cfg.owner_ids, str(cfg.state_dir),
+        key = (str(chat.source), cfg.platform, str(cfg.chat_id), cfg.telegram_beside, cfg.owner_ids, str(cfg.state_dir),
                start.timestamp() // 60,
                *(_stamp(f) for f in (conversations._path(cfg), cfg.ledger_path, cfg.state_dir / "sent.jsonl",
                                      cfg.state_dir / SENDS)),

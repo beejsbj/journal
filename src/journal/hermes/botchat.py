@@ -54,12 +54,19 @@ def where(alias: str) -> str:
             "and t.session_key like '%:local:%')")
 
 
+TELEGRAM = "telegram:"  # a scope's entry for his Telegram chat beside this one (``channel.telegram``): this and its id
+
+
 def scope(alias: str, rows: str, past) -> tuple[str, list]:
     """``where``, and what was said in the Bot Chats before it (``past``: ``routes``), up to the row each ended at
     (``rows``: ``messages``' alias): Hermes starts a new one when the old is archived or renamed, and words in the old
-    one may not have been saved yet."""
+    one may not have been saved yet. And his Telegram chat, when it is journaled beside this one."""
     sql, args = [where(alias)], []
     for key, upto in past or ():
+        if upto is None:
+            sql.append(f"({alias}.source = 'telegram' and {alias}.chat_id = ?)")
+            args.append(key.removeprefix(TELEGRAM))
+            continue
         sql.append(f"({alias}.session_key = ? and {rows}.rowid <= ?)")
         args += [key, int(upto)]
     return f"({' or '.join(sql)})", args

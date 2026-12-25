@@ -65,6 +65,7 @@ DEFAULTS: dict[str, Any] = {
                                         # "none": no chat at all, practices are done on the faces (OPEN-PROMPTS)
         "chat_id": "",                  # the chat as Hermes names it; empty on telegram = telegram.chat_id
         "user_ids": [],                 # his ids on the platform; empty = everyone in the chat is him (a DM)
+        "telegram": False,              # with platform bot_chat: his Telegram chat (telegram.chat_id) is journaled too
     },
     "telegram": {
         "chat_id": "",
@@ -404,6 +405,7 @@ class Config:
     coordinates: tuple[float, float] | None = None  # (lat, lon) for weather
     chat_id: str = ""
     platform: str = "telegram"  # the journal chat's platform (channel.platform); chat_id is its chat
+    telegram_beside: str = ""   # with platform bot_chat: his Telegram chat, journaled too (channel.telegram: true)
     owner_ids: tuple = ()       # his ids on that platform (channel.user_ids); empty: the chat is his
     profile: str | None = None
     collapse_hours: float = 6.0
@@ -716,6 +718,7 @@ def from_dict(data: Mapping, *, hermes_home: Path | None = None, config_file: Pa
             coordinates=_coords(merged.get("coordinates")),
             chat_id=chat_id,
             platform=platform,
+            telegram_beside=_telegram_beside(merged.get("channel"), platform, telegram["chat_id"], warnings),
             owner_ids=owners,
             profile=hermes.get("profile") or None,
             collapse_hours=float(windows.get("collapse_hours", 6)),
@@ -819,6 +822,23 @@ def _channel(value, telegram_chat: str, warnings: list) -> tuple[str, str, tuple
         users = []
     owners = tuple(dict.fromkeys(str(u).strip() for u in users if str(u).strip()))
     return platform, chat, owners
+
+
+def _telegram_beside(value, platform: str, telegram_chat: str, warnings: list) -> str:
+    """``channel.telegram: true`` beside ``platform: bot_chat``: the Telegram chat (``telegram.chat_id``) whose messages
+    are journaled too, else "". Anything else it is set to is said in ``warnings`` and is off."""
+    on = value.get("telegram") if isinstance(value, Mapping) else None
+    if on in (None, False):
+        return ""
+    if on is not True:
+        warnings.append(f"channel.telegram must be true or false (got {on!r}); it is off")
+    elif platform != BOT_CHAT:
+        warnings.append("channel.telegram is only for channel.platform: bot_chat; it is off")
+    elif not telegram_chat:
+        warnings.append("channel.telegram is on and telegram.chat_id is not set: Telegram is not journaled")
+    else:
+        return telegram_chat
+    return ""
 
 
 def resolve_config_file(path: Path | str | None, settings: Mapping, hermes_home: Path | None,

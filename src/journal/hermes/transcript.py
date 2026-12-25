@@ -898,7 +898,8 @@ class HermesTranscript:
         """The journal's chat: its platform and, when configured, its owners (``channel``); for the Bot Chat, which has
         no others in it, the routes it had before (``botchat.routes``)."""
         if self.cfg.platform == BOT_CHAT:
-            return {"platform": BOT_CHAT, "users": botchat.routes(self.cfg, self.db)}
+            return {"platform": BOT_CHAT, "users": botchat.routes(self.cfg, self.db) + (
+                ((botchat.TELEGRAM + self.cfg.telegram_beside, None),) if self.cfg.telegram_beside else ())}
         return {"platform": self.cfg.platform, "users": self.cfg.owner_ids}
 
     def max_id(self) -> int:

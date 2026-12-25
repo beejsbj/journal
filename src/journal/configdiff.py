@@ -31,6 +31,7 @@ from .config import DEFAULTS, deep_merge
 SWITCHES = (
     "telegram.annotation_replies",
     "channel.platform",
+    "channel.telegram",
     "capture.mode",
     "ops.repo",
     "margin.mode",

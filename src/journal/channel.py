@@ -7,6 +7,10 @@ ledger record (``same_chat``). How the engine *sends* into the chat is the ``por
 (``Config.channel()``); this module is only about identity, and it fails closed: an unknown or empty platform, or a
 sender who is not one of ``channel.user_ids`` when that is set, is never the journal's.
 
+With the journal in the companion's Bot Chat, his Telegram chat with her can stay a second way in
+(``channel.telegram``, ``Config.telegram_beside``): what he writes there is the same conversation, read and saved by the
+same rules, while everything the journal sends goes to the Bot Chat. Its records stay the Bot Chat's.
+
 A record made before the journal had a channel names no platform: it was Telegram's (``platform_of``). A record made
 for another platform says so (``stamp``), and only then, so Telegram's records stay as they always were.
 """
@@ -29,7 +33,18 @@ def norm(platform) -> str:
 def is_platform(cfg: Config, platform) -> bool:
     """The message or turn came over the journal's platform (an empty or unknown one never does)."""
     p = norm(platform)
-    return bool(p) and p == cfg.platform
+    return bool(p) and (p == cfg.platform or (p == DEFAULT and bool(cfg.telegram_beside)))
+
+
+def platform_at(cfg: Config, chat_id) -> str | None:
+    """The platform of ``chat_id`` when it is a chat he talks to the journal in, else None."""
+    if cfg.chat_id and str(chat_id) == str(cfg.chat_id):
+        return cfg.platform
+    return DEFAULT if cfg.telegram_beside and str(chat_id) == cfg.telegram_beside else None
+
+
+def _his_chat(cfg: Config, platform, chat_id) -> bool:
+    return norm(platform) == platform_at(cfg, chat_id)
 
 
 def owner(cfg: Config, user_id) -> bool:
@@ -42,8 +57,7 @@ def owner(cfg: Config, user_id) -> bool:
 
 def ours(cfg: Config, platform, chat_id, user_id=None) -> bool:
     """One message is the journal's: on its platform, in its chat, from him."""
-    return (bool(cfg.chat_id) and is_platform(cfg, platform) and str(chat_id) == str(cfg.chat_id)
-            and owner(cfg, user_id))
+    return bool(norm(platform)) and _his_chat(cfg, platform, chat_id) and owner(cfg, user_id)
 
 
 def turn_ours(cfg: Config, platform, chat_id=None, user_id=None) -> bool:
@@ -52,7 +66,7 @@ def turn_ours(cfg: Config, platform, chat_id=None, user_id=None) -> bool:
     session when it can), so a turn in another chat of the same platform is not the journal's."""
     if not is_platform(cfg, platform):
         return False
-    if chat_id not in (None, "") and str(chat_id) != str(cfg.chat_id):
+    if chat_id not in (None, "") and not _his_chat(cfg, platform, chat_id):
         return False
     return not cfg.owner_ids or user_id in (None, "") or owner(cfg, user_id)
 
