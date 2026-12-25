@@ -55,7 +55,7 @@ from .chat.replies import (REPLY_ATTEMPTS, _newest_words, _reply_owed, _reply_ta
                            _skip_annotation_replies, _skip_stale_reply, reply_annotations)
 from .chat.send import (ATTACHED, EARLIER_OPENERS, SEND_ATTEMPTS, SENT_FIELDS, SendFailed,  # noqa: F401
                         _archive_sent, _attach, count_send_failure, prune_sent, send_prompt)
-from .config import Config
+from .config import BOT_CHAT, Config
 from .library import Practice
 
 ANNOTATE_ATTEMPTS = 3
@@ -159,6 +159,12 @@ def send_due(cfg: Config, now_local: datetime, log: list[str], only: str | None 
     else:
         due = [(d.practice, d.local_date, d.prompt_id, d.at) for d in schedule.slots_due(cfg, now_local, done)]
     names = cfg.names
+    if cfg.platform == BOT_CHAT and due and not (only or dry_run):
+        # he sees a prompt there only once the companion has posted it, which may be after her turn: one sent into an
+        # open /x window would end it before he could know (BOT-CHAT). It goes once the window closes.
+        hold_off_record = True
+        if _held_off_record(cfg, datetime.now(timezone.utc), ", ".join(d[2] for d in due), log):
+            return  # (before the opener's model call; asked again after it)
     for practice, local_date, pid, scheduled in due:
         packs: list[str] = []
         token = _PACKS.set(packs)

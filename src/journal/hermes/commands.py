@@ -25,8 +25,11 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
 
 from .. import commands as jcommands
+from ..config import BOT_CHAT
 from ..commands import PROGRAM_COMMANDS, ROUTED, routed_program, routed_start  # noqa: F401 (the hook, tests)
 from . import runtime
 
@@ -63,6 +66,31 @@ off_record = adapt(jcommands.off_record_spec())
 j_usage = adapt(jcommands.j_spec())
 
 
+def bot_chat_note(raw_args: str = "", *, session_id: str = "", **_kw):
+    """``/j`` in the Bot Chat. On a platform, arrival has saved a ``/j <text>`` before Hermes looks for its command,
+    so the handler answers a bare one; the Bot Chat runs the command first and the companion never sees the words, so
+    the note is saved here, and only there: any other chat of the profile may be someone else's. ``/j /x …`` is
+    ``/x …``: nothing is saved."""
+    from .. import capture
+    from .transcript import in_bot_chat
+    if not (raw_args or "").strip():
+        return j_usage(raw_args)
+    try:
+        cfg = runtime.load_config()
+        if cfg.platform != BOT_CHAT:
+            return j_usage(raw_args)
+        if not in_bot_chat(cfg.state_db, session_id):
+            return "Not saved: the journal is in the Bot Chat now. Send /j there."
+        rest = capture.opt_out(cfg, raw_args)
+        if rest is not None:
+            return off_record(rest)
+        info = capture.capture_note(cfg, raw_args.strip(), datetime.now(timezone.utc))
+        return f"Saved to your journal ({Path(info['path']).name})."
+    except Exception as e:
+        log.exception("journal: /j could not save the note")
+        return f"Couldn't save that note ({type(e).__name__}). Nothing was written; please send it again."
+
+
 def program_action(name: str, action: str):
     """``/next`` ``/skip`` ``/back`` ``/break``."""
     desc = next(d for n, _a, d in PROGRAM_COMMANDS if n == name)
@@ -87,4 +115,5 @@ def register(ctx) -> None:
     except Exception:  # unconfigured yet: the default names; the commands themselves say so when run
         cfg = None
     for spec in jcommands.specs(cfg):
-        ctx.register_command(spec.name, adapt(spec), description=spec.description)
+        handler = bot_chat_note if spec.name == "j" else adapt(spec)
+        ctx.register_command(spec.name, handler, description=spec.description)

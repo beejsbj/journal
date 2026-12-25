@@ -25,6 +25,8 @@ import json
 import os
 import sys
 
+from ..config import BOT_CHAT
+
 
 class DeliverError(RuntimeError):
     pass
@@ -37,6 +39,8 @@ def deliver(platform: str, chat_id: str, text: str) -> str:
     platform, chat_id = str(platform or "").strip().lower(), str(chat_id or "").strip()
     if not platform or not chat_id or not text.strip():
         raise DeliverError("a platform, a chat id and some text are needed")
+    if platform == BOT_CHAT:
+        return _to_bot_chat(text)
     try:
         from agent.message_sanitization import _sanitize_surrogates
         from hermes_cli.send_cmd import _load_hermes_env
@@ -83,6 +87,20 @@ def deliver(platform: str, chat_id: str, text: str) -> str:
     if mid in (None, ""):
         raise refuse(f"{platform} sent the message but gave no id for it")
     return str(mid)
+
+
+def _to_bot_chat(text: str) -> str:
+    """Into the profile's own Bot Chat (``botchat.send``): no platform and no credential, so none of the guards
+    around a platform's sender; an error is redacted as ever."""
+    from . import botchat
+    try:
+        return botchat.send(text)
+    except botchat.SendError as e:
+        try:
+            from tools.send_message_tool import _sanitize_error_text as redact
+        except (ImportError, AttributeError):  # nothing to redact it with: say no more than that it failed
+            raise DeliverError("the message was not delivered into the Bot Chat") from None
+        raise DeliverError(redact(str(e))[:300] or "the message was not delivered into the Bot Chat") from None
 
 
 def main(stdin=None, stdout=None) -> int:

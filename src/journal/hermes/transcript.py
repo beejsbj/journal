@@ -57,6 +57,8 @@ from .. import audio, mirror
 from ..capture import OFF_RECORD
 from ..ports import ChatUnreadable, NotMirrored, Row
 from ..contextfence import CLOSE, HEADS, OPEN
+from ..config import BOT_CHAT, BOT_CHAT_TITLE
+from . import botchat
 from .companion import is_failure_text
 
 TIMEOUT = 5  # seconds a read waits for a lock (the gateway hook reads too: never long)
@@ -120,6 +122,7 @@ _FRAMES = (*_COMPACTION, "[Cron delivery:", "[IMPORTANT:", "[Your active task li
 # ``display_metadata`` (agent/message_metadata.py ``INFLIGHT_TASK_RESTATEMENT``). Either sign marks the row.
 _RESTATED = "[STILL IN PROGRESS"
 _RESTATED_FLAG = "compaction_inflight_task_restatement"
+NOTICES = (*_FRAMES, "[System note:")  # a turn Hermes started itself: no message of his (``botchat``)
 _CRON = "[Cron delivery:"  # a delivery mirrored into the chat: the end of a thread (``boundary``)
 # The context pack's own filter, as its query had it: SQL LIKE (ASCII case-insensitive), no leading space allowed.
 _DELIVERIES = ("[Cron delivery:", "[IMPORTANT:", mirror.PREFIX)
@@ -593,6 +596,8 @@ def _chat(alias: str, chat_id: str, platform: str, users) -> tuple[str, list]:
     """The SQL that picks the journal chat's sessions (``sessions`` as ``alias``) and its arguments: the platform
     (``sessions.source``, as Hermes stores ``Platform.value``), the chat, and with owner ids configured only their
     sessions (``sessions.user_id``), so nobody else's turns in a shared chat are read."""
+    if platform == BOT_CHAT:
+        return botchat.scope(alias, {"s": "m", "cs": "c"}[alias], users)  # (``_scope``: the routes it had before)
     sql, args = f"{alias}.source = ? and {alias}.chat_id = ?", [str(platform), str(chat_id)]
     users = [str(u) for u in users or ()]
     if users:
@@ -745,6 +750,15 @@ def live_session(chat_id: str, db: Path, *, platform: str = "telegram", users=()
     live session of the platform for the chat (with ``users``, of those people only); none, or sessions of
     different users, is a skip."""
     con = _ro_or_skip(db)
+    if platform == BOT_CHAT:  # (Hermes closes the session between visits: the newest on the route is the chat)
+        try:
+            row = con.execute(f"select s.id from sessions s where {botchat.where('s')} order by s.started_at desc, "
+                              "s.rowid desc").fetchone()
+        finally:
+            con.close()
+        if row is None:
+            raise NotMirrored("no Bot Chat yet")
+        return str(row[0])
     users = [str(u) for u in users or ()]
     who = f" and user_id in ({', '.join('?' * len(users))})" if users else ""
     try:
@@ -759,6 +773,37 @@ def live_session(chat_id: str, db: Path, *, platform: str = "telegram", users=()
     if len({u.strip() for _, u in rows if u.strip()}) > 1:
         raise NotMirrored("several people's sessions share the chat")
     return str(rows[0][0])
+
+
+def bot_chat_route(db: Path | str) -> tuple[str | None, int | None]:
+    """(the session key of the Bot Chat as it is now, the newest row in the store); no key when there is none, and
+    (None, None) when the store cannot be read."""
+    try:
+        con = _ro(Path(db))
+        try:
+            row = con.execute(f"select s.session_key from sessions s where s.title = ? and {botchat.where('s')} "
+                              "order by s.started_at desc, s.rowid desc", (BOT_CHAT_TITLE,)).fetchone()
+            top = con.execute("select max(rowid) from messages").fetchone()[0]
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return None, None
+    return (str(row[0]) if row else None), int(top or 0)
+
+
+def in_bot_chat(db: Path | str | None, session_id) -> bool:
+    """The session is the Bot Chat (``botchat``); False when that cannot be told: its turn is then not the journal's."""
+    if not db or not session_id:
+        return False
+    try:
+        con = _ro(Path(db))
+        try:
+            return con.execute(f"select 1 from sessions s where s.id = ? and {botchat.where('s')}",
+                               (str(session_id),)).fetchone() is not None
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return False
 
 
 def turn_running(db: Path, session_id: str, now: float | None = None) -> bool:
@@ -837,13 +882,23 @@ class HermesTranscript:
     def rows(self, after_id: int = 0, since: datetime | None = None, upto_id: int | None = None) -> list[Row]:
         raw = raw_rows(self.db, self.cfg.chat_id, after_id, since.timestamp() if since is not None else None, upto_id,
                        **self._scope())
-        return _read(raw)
+        return self._rows(raw)
+
+    def _rows(self, raw: list[dict]) -> list[Row]:
+        rows = _read(raw)
+        if self.cfg.platform != BOT_CHAT or not rows:
+            return rows
+        before = _read(raw_rows(self.db, self.cfg.chat_id, upto_id=rows[0].id - 1, newest=40, **self._scope()))
+        return botchat.once([botchat.place(r) for r in before + rows])[len(before):]
 
     def tail(self, n: int) -> list[Row]:
-        return _read(raw_rows(self.db, self.cfg.chat_id, newest=n, **self._scope()))
+        return self._rows(raw_rows(self.db, self.cfg.chat_id, newest=n, **self._scope()))
 
     def _scope(self) -> dict:
-        """The journal's chat: its platform and, when configured, its owners (``channel``)."""
+        """The journal's chat: its platform and, when configured, its owners (``channel``); for the Bot Chat, which has
+        no others in it, the routes it had before (``botchat.routes``)."""
+        if self.cfg.platform == BOT_CHAT:
+            return {"platform": BOT_CHAT, "users": botchat.routes(self.cfg, self.db)}
         return {"platform": self.cfg.platform, "users": self.cfg.owner_ids}
 
     def max_id(self) -> int:

@@ -18,7 +18,7 @@ DEFAULT = "telegram"  # the platform of a record that names none: every record b
 # How the model is told where his chat is (``label``); a platform not listed is its name, capitalised.
 LABELS = {"telegram": "Telegram", "discord": "Discord", "slack": "Slack", "signal": "Signal", "whatsapp": "WhatsApp",
           "whatsapp_cloud": "WhatsApp", "matrix": "Matrix", "mattermost": "Mattermost", "sms": "SMS",
-          "email": "email", "bluebubbles": "iMessage", "teams": "Teams", "google_chat": "Google Chat"}
+          "email": "email", "bluebubbles": "iMessage", "teams": "Teams", "google_chat": "Google Chat", "bot_chat": "Bot Chat"}
 
 
 def norm(platform) -> str:

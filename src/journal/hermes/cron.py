@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from ..config import Config
+from ..config import BOT_CHAT, Config
 
 STUB_NAME = "journal-tick.py"
 JOB_NAME = "journal tick"
@@ -103,6 +103,8 @@ def failure_target(cfg: Config) -> str:
     fd = cfg.hermes.get("failure_deliver")
     if fd:
         return str(fd)
+    if cfg.platform == BOT_CHAT:
+        return "bot-chat"
     return f"{cfg.platform}:{cfg.chat_id}" if cfg.chat_id else "local"  # (Hermes' delivery grammar, any platform)
 
 

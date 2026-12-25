@@ -38,6 +38,7 @@ class Turn:
     at: datetime  # timezone-aware
     chat_id: str | None = None   # the turn's chat and sender, when the adapter knows them (``channel.turn_ours``)
     user_id: str | None = None
+    note: str = ""               # the engine's note on his message, where the adapter cannot put it in front of his words
 
 
 def build(cfg: Config, turn: Turn) -> str | None:
@@ -58,7 +59,8 @@ def build(cfg: Config, turn: Turn) -> str | None:
         block = _today(cfg, turn, with_pack=bool(primary))
         if block and (not primary or BUDGET["today_with_pack"]) and len(blocks) < BUDGET["blocks"]:
             blocks.append(block)
-    return wrap("\n\n".join(blocks[:BUDGET["blocks"]])) if blocks else None
+    context = wrap("\n\n".join(blocks[:BUDGET["blocks"]])) if blocks else None
+    return "\n\n".join(t for t in (turn.note, context) if t) or None
 
 
 def _program(cfg: Config, turn: Turn) -> str | None:
