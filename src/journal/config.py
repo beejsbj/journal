@@ -894,7 +894,7 @@ def problems(cfg: Config) -> list[str]:
         out.append("telegram.chat_id is not set: prompts cannot be sent and replies are not captured"
                    if cfg.platform == "telegram" else
                    f"channel.chat_id is not set: prompts cannot be sent to {cfg.platform} and replies are not captured")
-    elif cfg.platform != "telegram" and not cfg.owner_ids:
+    elif cfg.platform not in ("telegram", BOT_CHAT) and not cfg.owner_ids:
         out.append(f"channel.user_ids is empty: everything said in {cfg.platform} chat {cfg.chat_id} is taken as "
                    f"{cfg.names.possessive}; set it to {cfg.names.possessive} own id there unless that chat is a "
                    "direct-message chat with the companion")

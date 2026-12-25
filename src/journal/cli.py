@@ -991,7 +991,7 @@ def run(args, cfg_loader=None, hermes_checks=None) -> int:
         from . import tick
         only = args.ritual if cmd == "send" else None
         code, log = tick.run(cfg, only=only, dry_run=args.dry_run,
-                             hold_off_record=cmd == "send" and args.hold_off_record)
+                             hold_off_record=cmd == "send" and getattr(args, "hold_off_record", False))
         if log:
             print("\n".join(log))
         return code
