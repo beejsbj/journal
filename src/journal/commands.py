@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from . import library
-from .config import Config
+from .config import BOT_CHAT, Config
 from .library import Library, Practice, Program
 
 log = logging.getLogger("journal.commands")
@@ -337,7 +337,7 @@ def off_record_reply(cfg: Config, raw_args: str = "") -> str:
         now = datetime.now(timezone.utc)
         starts = (conversations.snapshot(cfg).get("off_threads") or {}).values()
         recent = any(timedelta(0) <= now - datetime.fromisoformat(t) < timedelta(minutes=2) for t in starts)
-        if not recent:
+        if not recent or cfg.platform == BOT_CHAT:  # (nothing ran on arrival there: a recent start is an earlier /x)
             conversations.note_off(cfg, None, now, thread_start=True)
     except Exception:
         log.exception("journal: /x could not record the thread as off the record")

@@ -15,7 +15,8 @@ from unittest import mock
 from helpers import CleanEnv, add_prompt, make_cfg
 from test_sweep import FakeSessions
 
-from journal import capture, channel, config, conversations, ledger, mirror, privacy, sweep
+from journal import capture, channel, config, conversations, ledger, mirror, privacy, sweep, tick
+from journal import commands as jcommands
 from journal.hermes import botchat, commands, cron, deliver, hooks, runtime, transcript
 
 T0 = datetime(2026, 10, 14, 0, 30, tzinfo=timezone.utc)
@@ -73,6 +74,25 @@ class RowsTest(BotChat):
         self.assertFalse(transcript.in_bot_chat(self.db.path, "desk"))
         self.assertFalse(transcript.in_bot_chat(Path(self.tmp.name) / "none.db", "first"))
 
+    def test_what_was_said_in_the_bot_chat_before_this_one_is_still_read(self):
+        self.db.add("in the old one", m(0), "1" * 32, session="first")
+        self.assertEqual(len(self.cfg.transcript().rows()), 1)
+        self.db.sql("update sessions set title = 'Archived' where id = 'first'")
+        self.db.sql("insert into sessions (id, source, session_key, title, started_at) "
+                    "values ('new', 'tui', 'agent:ada:local:dm:new', 'Bot Chat', 9.0)")
+        self.db.add("in the new one", m(1), "2" * 32, session="new")
+        self.assertEqual([r.text for r in self.cfg.transcript().rows()], ["in the old one", "in the new one"])
+        self.db.add("the old one is another chat now", m(2), "3" * 32, session="first")
+        self.assertEqual([r.text for r in self.cfg.transcript().rows()], ["in the old one", "in the new one"])
+        self.assertFalse(transcript.in_bot_chat(self.db.path, "first"))
+
+    def test_a_bot_chat_handed_off_to_a_platform_is_not_read(self):
+        self.db.sql("insert into sessions (id, source, session_key, title, started_at) "
+                    "values ('off', 'telegram', 'agent:ada:telegram:dm:42', 'Bot Chat', 9.0)")
+        self.db.add("someone there", m(1), "9", session="off")
+        self.assertEqual(self.cfg.transcript().rows(), [])
+        self.assertFalse(transcript.in_bot_chat(self.db.path, "off"))
+
     def test_other_bots_jobs_and_notices_are_never_his_words(self):
         rows = [("Message from 🤖 Bee (@bee): how is he?", None, "4" * 32),
                 ("anything at all", None, "bot:" + "5" * 64),
@@ -126,6 +146,32 @@ class ArriveTest(BotChat):
         self.turn("words of no known shape", "2" * 32, row=False, kind="internal_notification")
         self.assertEqual(self.captures(), [])
 
+    def test_a_message_taken_back_and_sent_again_is_saved_once(self):
+        add_prompt(self.cfg, sent=T0)
+        self.turn("Slept badly, the wind.", "a" * 32)
+        self.db.sql("update messages set active = 0")  # the app's retry: the first row retired, a new id for the second
+        self.turn("Slept badly, the wind.", "b" * 32, at=m(6))
+        sweep.run(self.cfg, m(30), [])
+        self.assertEqual(len(self.captures()), 1)
+        first, again = self.cfg.transcript().rows()
+        self.assertEqual(again.copy, first.id)
+        self.assertEqual([r.copy for r in self.cfg.transcript().tail(1)], [first.id])  # (the first is out of the window)
+
+    def test_the_same_words_said_twice_are_two_messages(self):
+        self.db.add("yes", m(1), "1" * 32, session="first")
+        self.db.add("no, wait", m(2), "2" * 32, session="first")
+        self.db.sql("update messages set active = 0 where content = 'yes'")
+        self.db.add("yes", m(3), "3" * 32, session="first")
+        self.db.add("yes", m(4), "4" * 32, session="first")
+        self.assertEqual([r.copy for r in self.cfg.transcript().rows()], [None] * 4)
+
+    def test_a_message_that_waited_behind_a_send_is_the_sweeps(self):
+        add_prompt(self.cfg, sent=T0)
+        self.db.add("what is the weather", m(-1), "1" * 32, session="first")
+        self.db.add("Clear, and cold.", m(1), session="first", role="assistant")
+        self.assertNotIn("[Journal reply", self.turn("and tomorrow?", at=m(1) + timedelta(seconds=2)) or "")
+        self.assertEqual(self.captures(), [])
+
     def test_a_picture_is_left_to_the_sweep(self):
         add_prompt(self.cfg, sent=T0)
         self.turn([{"type": "text", "text": "the lake"}, {"type": "image_url", "image_url": {"url": "x"}}])
@@ -174,17 +220,62 @@ class PrivacyTest(BotChat):
 
     def test_it_fails_closed(self):
         add_prompt(self.cfg, sent=T0)
-        with mock.patch.object(privacy, "window_open", side_effect=OSError("no")):
+        with mock.patch.object(privacy, "view", return_value=privacy.View(closed=True)):
             self.assertRegex(self.turn("the secret"), r"^\[Off the record — ")
         self.assertEqual(self.captures(), [])
+        self.assertFalse(conversations.snapshot(self.cfg).get("off_threads"))  # (only not known: the sweep decides)
         with mock.patch.object(botchat, "arrive", side_effect=RuntimeError("bug")):
             self.assertRegex(self.turn("a word", mid="3" * 32), r"^\[Off the record — ")
 
 
+    def test_a_message_that_waited_while_the_window_closed_is_private(self):
+        conversations.note_off(self.cfg, None, m(1), thread_start=True)
+        self.db.add("the first secret", m(2), "1" * 32, session="first")
+        self.db.add("I hear you.", m(4), session="first", role="assistant")
+        add_prompt(self.cfg, sent=m(3))  # (it ends the window while the second one waits behind her turn)
+        self.assertRegex(self.turn("the secret", at=m(4) + timedelta(seconds=2)), r"^\[Off the record — ")
+        self.assert_private("the secret")
+
+    def test_a_scheduled_send_waits_for_the_window_to_close(self):
+        def send(at):
+            log = []
+            with mock.patch.object(tick, "datetime", mock.Mock(wraps=datetime, now=lambda tz=None: at)), \
+                    mock.patch.object(tick.schedule, "slots_due", return_value=[slot]), \
+                    mock.patch.object(tick, "_opener", side_effect=Built):
+                tick.send_due(self.cfg, at.astimezone(self.cfg.tz), log)
+            return log
+
+        class Built(Exception):
+            pass
+        slot = mock.Mock(local_date="2026-10-14", prompt_id="2026-10-14-evening", at=m(5))
+        conversations.note_off(self.cfg, None, m(4), thread_start=True)
+        self.assertIn("held", " ".join(send(m(5))))
+        with self.assertRaises(Built):  # (gone quiet: the opener is asked for)
+            send(m(300))
+        self.cfg.platform = "telegram"
+        with self.assertRaises(Built):
+            send(m(5))
+
+    def test_a_second_x_soon_after_the_first_opens_a_window_of_its_own(self):
+        now = datetime.now(timezone.utc)
+        conversations.note_off(self.cfg, None, now - timedelta(seconds=60), thread_start=True)
+        add_prompt(self.cfg, sent=now - timedelta(seconds=30))
+        jcommands.off_record_reply(self.cfg)
+        self.assertTrue(privacy.view(self.cfg, datetime.now(timezone.utc)).open_at(datetime.now(timezone.utc)))
+
+
 class CommandTest(BotChat):
-    def run_j(self, text):
+    def run_j(self, text, session="first"):
         with mock.patch.object(runtime, "load_config", lambda: self.cfg):
-            return commands.bot_chat_note(text)
+            return commands.bot_chat_note(text, session_id=session, platform="tui")
+
+    def test_j_from_any_other_chat_saves_nothing(self):
+        for session in ("tg", "desk", "", None):
+            with self.subTest(session=session):
+                self.assertIn("Not saved", self.run_j("someone's words", session))
+        self.assertEqual(self.written(), "")
+        with mock.patch.object(runtime, "load_config", side_effect=OSError("broken")):
+            self.assertIn("/j <anything", commands.bot_chat_note(""))
 
     def test_j_saves_the_note_because_nothing_ran_before_the_command(self):
         self.assertRegex(self.run_j("the heron came back"), r"^Saved to your journal \(\S+-j\.md\)\.$")
@@ -207,7 +298,7 @@ class CommandTest(BotChat):
 
 
 class SendTest(BotChat):
-    def hermes(self, answers, owner=True):
+    def hermes(self, answers, owner=True, receipt=None):
         self.calls = []
 
         class PreDialError(ValueError):
@@ -216,6 +307,8 @@ class SendTest(BotChat):
         def deliver_to(home, own, message, *, delivery_id):
             self.calls.append((message, delivery_id))
             answer = answers[min(len(self.calls), len(answers)) - 1]
+            if isinstance(answer, dict):
+                return answer
             if answer == "predial":
                 raise PreDialError("down")
             if isinstance(answer, Exception):
@@ -223,6 +316,12 @@ class SendTest(BotChat):
             return {"status": answer, "error": "why"}
         live = types.ModuleType("bots.live_delivery")
         live.PreDialError, live.deliver_to_live_owner = PreDialError, deliver_to
+        self.settled = []
+
+        def settle(home, own, message, *, delivery_id):
+            self.settled.append(delivery_id)
+            return deliver_to(home, own, message, delivery_id=delivery_id)
+        live.settle_held_delivery, live.read_delivery_result = settle, lambda home, key: receipt
         live.find_canonical_live_owner = lambda home: {"session_id": "first"} if owner else None
         const = types.ModuleType("hermes_constants")
         const.get_hermes_home = lambda: self.tmp.name
@@ -243,9 +342,21 @@ class SendTest(BotChat):
         botchat.send("Evening.")
         self.assertEqual(len(self.calls), 3)
         self.assertEqual(len(set(self.calls)), 1)
+        self.assertEqual(self.settled, [self.calls[0][1]])  # (asked twice, then settled: one delivery or none)
+
+    def test_a_message_hermes_holds_is_sent_whatever_became_of_it(self):
+        self.hermes([{"status": "failed", "admission_id": "x", "error": "no credit"}])
+        self.assertTrue(botchat.send("Evening."))
+        self.hermes([TimeoutError("lost")], receipt={"status": "queued", "admission_id": "x"})
+        self.assertTrue(botchat.send("Evening."))
+
+    def test_one_written_off_is_a_failed_send(self):
+        self.hermes([TimeoutError("lost"), TimeoutError("lost"), {"status": "failed", "refused": True, "error": "no"}])
+        with self.assertRaises(botchat.SendError):
+            botchat.send("Evening.")
 
     def test_a_refusal_and_a_gateway_that_is_down_are_failed_sends(self):
-        for answers, owner in ((["refused"], True), (["predial"], True), ([], False)):
+        for answers, owner in (([{"refused": True}], True), (["predial"], True), ([], False)):
             with self.subTest(answers=answers):
                 self.hermes(answers, owner)
                 with self.assertRaises(deliver.DeliverError):

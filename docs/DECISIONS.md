@@ -6766,14 +6766,20 @@ the decided case.
   her, not Telegram).** A Bot Chat is a Hermes session, not a gateway platform: no chat id, no sender through Hermes'
   platform senders, no `pre_gateway_dispatch`. `channel.platform: bot_chat` is one more channel all the same, and
   `hermes/botchat.py` holds what differs, so the engine learned one name and no new rule.
-  - **Which chat.** Every session on the route of the one titled `Bot Chat`. The ledger's `chat_id` is the constant
-    `bot-chat`: Hermes remakes the session, and a prompt must not lose its replies when it does.
+  - **Which chat.** Every session on the local route of the one titled `Bot Chat`. The ledger's `chat_id` is the constant
+    `bot-chat`: Hermes remakes the session, and a prompt must not lose its replies when it does. The routes it had
+    before are kept in the state dir (`bot-chat-routes.json`), each up to the row it ended at, so words not yet saved
+    when it was remade still are.
   - **Whose words.** Other bots and scheduled jobs write into this chat as user rows. A row Hermes typed as a notification, one
     with a delivery's id (`bot:`) or one with a bot's or a job's stamp is a platform row. *Accepted limit:* a script that
     writes there as him with no stamp reads as him; nothing Hermes stores tells them apart.
   - **Capture at the turn's start.** `pre_llm_call` hands a plain message to `inbound.receive`, keyed by its row's message id, so
     the sweep never saves it again. The hook cannot change his message, so the engine's note goes in as context. A
-    message with anything added to it (a picture, a quote) is the sweep's, which reads the stored row.
+    message with anything added to it (a picture, a quote) is the sweep's, which reads the stored row. So is one that
+    waited behind a turn during which the journal sent something, and one taken back and sent again, which is read once.
+  - **Messages that waited.** Hermes keeps no time of arrival, so a message whose turn starts within 20 s of her last one
+    may have been written at any time since that one began: a window open at any point of it makes it private.
+    A scheduled prompt would end a `/x` window he cannot see end, so here it waits until the window has closed.
   - **Privacy first, and apart from capture.** Whether the message is off the record is asked before anything else, and a
     message that is, or cannot be told not to be, is never handed to capture at all.
   - **Sending costs a turn.** Hermes' way into a Bot Chat is a delivery the bot answers, so the text goes in framed as the
@@ -6781,7 +6787,10 @@ the decided case.
     database (no notification, and an app with the chat open does not show it). The cost: a short model turn for each
     message, none when no model answers (the delivery stays in the chat, readable, and the web app has the prompt), and her copy is
     asked for word for word, not enforced. The entry keeps the engine's own text either way.
-  - **Commands.** Hermes runs `/j` and `/x` before any hook. `/j <text>` therefore saves in its handler; `/x <text>` keeps the
+  - **One delivery or none.** An answer that is lost is asked for again under the same id, then settled: Hermes says it
+    holds the message or writes the id off. Only a definite "not sent" is a failed send, so the retry with the plain
+    opener cannot arrive beside the first. A message Hermes holds is sent, even when her turn then fails.
+  - **Commands.** Hermes runs `/j` and `/x` before any hook. `/j <text>` therefore saves in its handler, in this chat only (anywhere else it says it did not); `/x <text>` keeps the
     answer it has always had when arrival did not rewrite it (not passed on, the window opened): it loses convenience, never privacy.
   - **Not done.** Recordings are not kept beside the entry in this chat, and nothing is folded or sent as a reply, as on any
     platform but Telegram.

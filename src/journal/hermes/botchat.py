@@ -5,7 +5,8 @@ conversation. It is no gateway platform, so three things differ from every other
 
 * **Which rows are the chat's** (``where``). There is no chat id to match: the chat is every session on the route of
   the one titled ``Bot Chat`` (a compaction may continue it in a child session, on the same route). ``channel.chat_id``
-  is a constant (``config.BOT_CHAT_ID``), so the ledger's records name the chat however often Hermes remakes it.
+  is a constant (``config.BOT_CHAT_ID``), so the ledger's records name the chat however often Hermes remakes it, and
+  the routes it had before are remembered (``routes``) so nothing said just before is missed.
 * **Whose words they are** (``foreign``). Other bots and scheduled jobs write into the same chat, as user rows. A row
   Hermes typed as a notification, or that opens with the stamp of a bot's message or of a job's output, is nobody's
   reply to the journal: it is read as a platform row, never as his words. A tool that writes there as him without a
@@ -18,13 +19,15 @@ conversation. It is no gateway platform, so three things differ from every other
 """
 from __future__ import annotations
 
+import json
 import logging
 import time
 import uuid
 from dataclasses import replace
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from .. import capture, conversations, inbound, mirror, privacy
+from .. import capture, conversations, inbound, ledger, mirror, privacy
 from ..config import BOT_CHAT, BOT_CHAT_TITLE
 from ..ports import Row
 from . import runtime
@@ -33,15 +36,74 @@ log = logging.getLogger("journal.hermes")
 # The stamp Hermes puts on another bot's message (tools/message_agent_tool.py) and on a job's output delivered into a
 # Bot Chat (cron/scheduler_delivery.py ``bot_chat_message``); an agent's script writes the first one too.
 _FOREIGN = ("Message from 🤖", '[Cronjob "')
+QUEUED = timedelta(seconds=20)  # a turn that starts this soon after her last one may have waited behind it
+SEND_SECONDS = 60  # after this long, the outcome is settled rather than asked for again
 _BOT_ID = "bot:"  # the message id of a delivery Hermes admitted for a bot or a job
 FRAME = (mirror.PREFIX + "this is the journal, not him. Post the message below to him in this chat exactly as it is "
          "written, whole, with nothing added before or after it. Don't answer it and don't use a tool.]")
 
 
+ROUTES = "bot-chat-routes.json"  # the state file: the routes that were the Bot Chat, and the last row of each
+
+
 def where(alias: str) -> str:
-    """The SQL that picks the Bot Chat's sessions (``sessions`` as ``alias``); takes no arguments."""
+    """The SQL that picks the Bot Chat's sessions as it is now (``sessions`` as ``alias``); takes no arguments. Only a
+    local route: a Bot Chat handed off to a platform is that platform's chat."""
     return (f"{alias}.session_key in (select t.session_key from sessions t where t.title = '{BOT_CHAT_TITLE}' "
-            "and t.session_key is not null)")
+            "and t.session_key like '%:local:%')")
+
+
+def scope(alias: str, rows: str, past) -> tuple[str, list]:
+    """``where``, and what was said in the Bot Chats before it (``past``: ``routes``), up to the row each ended at
+    (``rows``: ``messages``' alias): Hermes starts a new one when the old is archived or renamed, and words in the old
+    one may not have been saved yet."""
+    sql, args = [where(alias)], []
+    for key, upto in past or ():
+        sql.append(f"({alias}.session_key = ? and {rows}.rowid <= ?)")
+        args += [key, int(upto)]
+    return f"({' or '.join(sql)})", args
+
+
+def routes(cfg, db) -> tuple:
+    """The routes that were the Bot Chat before this one, as ``(session key, last row)``: kept in the state dir, and
+    brought up to date whenever the chat is read (every tick). A change is noticed at the next read, so a word or two
+    typed in a chat just renamed is still read as the Bot Chat's."""
+    from . import transcript
+    path = cfg.state_dir / ROUTES
+    try:
+        kept = [(str(k), None if n is None else int(n)) for k, n in json.loads(path.read_text(encoding="utf-8"))]
+    except (OSError, ValueError, TypeError):
+        kept = []
+    now, top = transcript.bot_chat_route(db)
+    if now and (not kept or kept[-1] != (now, None)):
+        kept = [(k, top if n is None else n) for k, n in kept if k != now][-8:] + [(now, None)]
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(f".{ROUTES}.{uuid.uuid4().hex}")
+            tmp.write_text(json.dumps(kept), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            log.exception("journal: could not keep which sessions were the Bot Chat")
+    return tuple((k, n) for k, n in kept if n is not None)
+
+
+def once(rows: list[Row]) -> list[Row]:
+    """Rows with a retried message read once: the app retires his last message (a rewind) and stores the same words
+    again with an id of their own, a copy as a compaction's is."""
+    last, out = None, []
+    for r in rows:
+        if r.role == "user" and r.kind == "his":
+            if r.copy is None and _retried(last, r.text):
+                r = replace(r, copy=last.copy or last.id)
+            last = r
+        out.append(r)
+    return out
+
+
+def _retried(last: Row | None, text: str) -> bool:
+    """Whether ``text`` is his message ``last``, which was taken back, sent again."""
+    return (last is not None and bool(text.strip()) and last.text.strip() == text.strip()
+            and last.meta.get("active") is False and not last.meta.get("archived"))
 
 
 def foreign(text: str | None, message_id=None) -> bool:
@@ -112,6 +174,11 @@ def arrive(cfg, turn, mid: str | None, *, spawn=None):
     said = transcript.read(text, mid)
     turn = replace(turn, platform=BOT_CHAT, chat_id=cfg.chat_id, user_id=None, user_message=text)
     private = _private(cfg, text, turn.at)
+    if private is None:
+        # it cannot be told now: she is told not to keep it, and what is saved is left to the sweep, which waits until
+        # the privacy pass can say
+        note = capture.off_record_note(cfg)
+        return replace(turn, user_message=note + text, note=note.strip())
     if text.lstrip().startswith("/") and not private and capture.strip_command(text) is None:
         return turn  # a command: Hermes ran it, or it means nothing here
     if private:  # (never handed to capture: whatever could not be told, nothing of it is saved)
@@ -125,6 +192,8 @@ def arrive(cfg, turn, mid: str | None, *, spawn=None):
         return replace(turn, user_message=note + text, note=note.strip())
     if not (mid and plain and said["kind"] == "his" and said["text"].strip() == text.strip()):
         return turn
+    if retold(cfg, text, mid) or sent_since(cfg, turn.session_id, turn.at):
+        return turn  # (the sweep reads a retry once, and a message that waited behind a send at its own place)
     out = inbound.receive(cfg, inbound.Inbound(platform=BOT_CHAT, chat_id=cfg.chat_id, at=turn.at,
                                                message_id=mid, text=text), spawn=spawn)
     if out.action != "rewrite":
@@ -133,15 +202,48 @@ def arrive(cfg, turn, mid: str | None, *, spawn=None):
     return replace(turn, user_message=out.text, note=out.text[:len(out.text) - len(words)].strip())
 
 
-def _private(cfg, text: str, at) -> bool:
-    """The message is off the record (its own ``/x``, or an open window); True when that cannot be told."""
+def _private(cfg, text: str, at) -> bool | None:
+    """Whether the message is off the record: its own ``/x``, or a window open now or, for one that waited behind her
+    last turn, at any time it may have been sent (Hermes keeps no time of arrival). None when that cannot be told."""
     try:
         if capture.opt_out(cfg, text) is not None or capture.opt_out_inside(cfg, text):
             return True
-        return capture.strip_command(text) is None and bool(privacy.window_open(cfg, at))
+        if capture.strip_command(text) is not None:
+            return False
+        v = privacy.view(cfg, at)
+        if v.closed:
+            return None
+        return v.open_at(at) or any(v.at(t) for t in _waited(cfg, at))
     except Exception:
-        log.exception("journal: could not tell whether a Bot Chat message is off the record; it is taken as private")
-        return True
+        log.exception("journal: could not tell whether a Bot Chat message is off the record")
+        return None
+
+
+def _waited(cfg, at) -> list:
+    """The times of the rows a message that starts its turn at ``at`` may have been sent between: her last turn's, when
+    that ended only just now (his message then waited in the queue behind it); none when the chat was idle."""
+    rows = cfg.transcript().tail(60)
+    hers = [r for r in rows if r.role == "assistant" and r.at <= at]
+    if not hers or at - hers[-1].at > QUEUED:
+        return []
+    asked = max((r.id for r in rows if r.role == "user" and r.id < hers[-1].id), default=0)
+    return [r.at for r in rows if asked <= r.id <= hers[-1].id]
+
+
+def sent_since(cfg, session_id, at) -> bool:
+    """The journal sent something while his message may have been waiting: which prompt it answers is then the sweep's
+    to say, and it answers none that he had not seen."""
+    waited = _waited(cfg, at)
+    if not waited:
+        return False
+    prompts = ledger.snapshot(cfg.ledger_path)["prompts"]
+    return any(p.get("sent_at") and min(waited) <= datetime.fromisoformat(p["sent_at"]) for p in prompts)
+
+
+def retold(cfg, text: str, mid: str) -> bool:
+    """The message is his last one, taken back and sent again: its words are in the chat already."""
+    his = [r for r in cfg.transcript().tail(60) if r.role == "user" and r.kind == "his" and r.platform_message_id != mid]
+    return bool(his) and _retried(his[-1], text)
 
 
 class SendError(RuntimeError):
@@ -154,30 +256,40 @@ def send(text: str) -> str:
     Hermes holds the message it runs it, after whatever she is doing."""
     try:
         from hermes_constants import get_hermes_home
-        from bots.live_delivery import PreDialError, deliver_to_live_owner, find_canonical_live_owner
+        from bots.live_delivery import (PreDialError, deliver_to_live_owner, find_canonical_live_owner,
+                                        read_delivery_result, settle_held_delivery)
     except ImportError as e:
         raise SendError(f"this Hermes has no Bot Chat delivery the journal can use ({e})") from None
     home, key, body = Path(get_hermes_home()).resolve(), uuid.uuid4().hex, f"{FRAME}\n\n{text}"
-    why = "no answer"
-    for attempt in range(3):  # (the same id and words each time: Hermes answers with the one delivery it holds)
-        if attempt:
+    why, owner, receipt = "no answer", None, None
+    until = time.monotonic() + SEND_SECONDS
+    # The same id and words each time, so Hermes answers with the one delivery it holds; then, when no answer came
+    # through, ``settle``: it either finds that delivery or writes the id off as never sent, so a second send of the
+    # prompt cannot arrive beside a first one.
+    for n, ask in enumerate((deliver_to_live_owner, deliver_to_live_owner, settle_held_delivery, settle_held_delivery)):
+        if n:
             time.sleep(2)
+        if n == 1 and time.monotonic() > until:
+            continue
         try:
-            owner = find_canonical_live_owner(home)
+            owner = owner or find_canonical_live_owner(home)
             if owner is None:
                 raise SendError("the profile has no sessions database, so no Bot Chat")
-            receipt = deliver_to_live_owner(home, owner, body, delivery_id=key)
+            receipt = ask(home, owner, body, delivery_id=key)
+            break
         except SendError:
             raise
         except PreDialError as e:
             why = f"the gateway could not be reached ({type(e).__name__})"
-            continue
-        except Exception as e:  # noqa: BLE001 - it may hold the message or not: asking again with its id says
+        except Exception as e:  # noqa: BLE001 - it may hold the message or not
             why = f"{type(e).__name__}: {e}"
-            continue
-        status = str((receipt or {}).get("status") or "")
-        if status in ("failed", "cancelled", "refused"):
-            raise SendError(f"Hermes did not take the message ({status}: "
-                            f"{receipt.get('error') or receipt.get('reason') or 'no reason'})")
-        return key
-    raise SendError(why)
+    if receipt is None:  # no gateway to ask: it notes a delivery on disk before it takes it
+        try:
+            receipt = read_delivery_result(home, key)
+        except Exception as e:  # noqa: BLE001
+            why = f"{type(e).__name__}: {e}"
+    if receipt is None:
+        raise SendError(why)
+    if receipt.get("refused"):
+        raise SendError(f"Hermes did not take the message ({receipt.get('error') or receipt.get('reason') or 'no reason'})")
+    return key  # (any other state is a message it holds: queued, answered, or a turn of hers that failed)

@@ -16,8 +16,10 @@ import json
 import subprocess
 
 from .. import compose
+from ..config import BOT_CHAT
 from ..ports import Caps, ChannelError, Keyboard
 
+BOT_CHAT_TIMEOUT = 240  # a Bot Chat delivery whose answer is lost is asked about before it is given up (botchat.send)
 TIMEOUT = 90  # seconds: Hermes' CLI starts, loads its plugins and sends (a long message goes in parts)
 
 
@@ -41,11 +43,12 @@ class HermesChannel:
         if not text:
             raise ChannelError("nothing to send")
         request = json.dumps({"platform": self.platform, "chat_id": str(chat_id), "text": text})
+        timeout = BOT_CHAT_TIMEOUT if self.platform == BOT_CHAT else TIMEOUT
         try:
-            done = subprocess.run(self.argv(), input=request, capture_output=True, text=True, timeout=TIMEOUT,
+            done = subprocess.run(self.argv(), input=request, capture_output=True, text=True, timeout=timeout,
                                   env=self.cfg.hermes_env())
         except subprocess.TimeoutExpired:
-            raise ChannelError(f"hermes journal deliver timed out after {TIMEOUT} s") from None
+            raise ChannelError(f"hermes journal deliver timed out after {timeout} s") from None
         except OSError as e:
             raise ChannelError(f"hermes journal deliver could not run ({type(e).__name__})") from None
         answer = _answer(done.stdout)

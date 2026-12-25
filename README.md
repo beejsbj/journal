@@ -472,10 +472,10 @@ Telegram does. `journal doctor` shows the channel and how it is sent to.
 conversation the Hermes apps open for a bot (a session titled `Bot Chat`; no `chat_id` or `user_ids`). Prompts, annotation
 notes and reflections are delivered there for the companion to post, which costs one short turn of hers each, and the
 app notifies you of it as of any reply. Your replies, `/j <text>` and the conversation are saved as elsewhere; messages from other bots
-and scheduled jobs in that chat never are. Three differences: `/x <text>` is not passed on (Hermes runs the command first),
+and scheduled jobs in that chat never are. Four differences: `/x <text>` is not passed on (Hermes runs the command first),
 so it says to send the words again and holds the conversation off the record until it has gone quiet; a recording is not kept (the app's own
-transcript is what is saved); and a tool that writes into the chat as you, without the `Message from 🤖 …` stamp, is
-taken for you. What you say to the companion on Telegram is then ordinary chat and is not journaled, except `/j`.
+transcript is what is saved); a scheduled prompt waits while the conversation is off the record, instead of ending that; and a tool that writes into the chat as you, without the `Message from 🤖 …` stamp, is
+taken for you. What you say to the companion on Telegram is then ordinary chat and is not journaled; `/j` there says so.
 
 **Bot token under Hermes.** The tick runs as a Hermes cron script, and cron scripts do not see the gateway's credentials (Hermes refuses to pass gateway tokens through `terminal.env_passthrough`). Use `telegram.token_command`, or put a copy of the token in the profile's `.env` under another name (e.g. `JOURNAL_TELEGRAM_TOKEN`), add that name to `terminal.env_passthrough`, and keep `telegram.token_env` pointing at it. `journal doctor` says whether a token is obtainable without printing it.
 

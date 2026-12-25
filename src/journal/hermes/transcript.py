@@ -57,7 +57,7 @@ from .. import audio, mirror
 from ..capture import OFF_RECORD
 from ..ports import ChatUnreadable, NotMirrored, Row
 from ..contextfence import CLOSE, HEADS, OPEN
-from ..config import BOT_CHAT
+from ..config import BOT_CHAT, BOT_CHAT_TITLE
 from . import botchat
 from .companion import is_failure_text
 
@@ -597,7 +597,7 @@ def _chat(alias: str, chat_id: str, platform: str, users) -> tuple[str, list]:
     (``sessions.source``, as Hermes stores ``Platform.value``), the chat, and with owner ids configured only their
     sessions (``sessions.user_id``), so nobody else's turns in a shared chat are read."""
     if platform == BOT_CHAT:
-        return botchat.where(alias), []
+        return botchat.scope(alias, {"s": "m", "cs": "c"}[alias], users)  # (``_scope``: the routes it had before)
     sql, args = f"{alias}.source = ? and {alias}.chat_id = ?", [str(platform), str(chat_id)]
     users = [str(u) for u in users or ()]
     if users:
@@ -775,6 +775,22 @@ def live_session(chat_id: str, db: Path, *, platform: str = "telegram", users=()
     return str(rows[0][0])
 
 
+def bot_chat_route(db: Path | str) -> tuple[str | None, int]:
+    """(the session key of the Bot Chat as it is now, the newest row in the store); (None, 0) when there is none or it
+    cannot be read."""
+    try:
+        con = _ro(Path(db))
+        try:
+            row = con.execute(f"select s.session_key from sessions s where s.title = ? and {botchat.where('s')} "
+                              "order by s.started_at desc, s.rowid desc", (BOT_CHAT_TITLE,)).fetchone()
+            top = con.execute("select max(rowid) from messages").fetchone()[0]
+        finally:
+            con.close()
+    except (sqlite3.Error, OSError):
+        return None, 0
+    return (str(row[0]) if row else None), int(top or 0)
+
+
 def in_bot_chat(db: Path | str | None, session_id) -> bool:
     """The session is the Bot Chat (``botchat``); False when that cannot be told: its turn is then not the journal's."""
     if not db or not session_id:
@@ -870,13 +886,19 @@ class HermesTranscript:
 
     def _rows(self, raw: list[dict]) -> list[Row]:
         rows = _read(raw)
-        return [botchat.place(r) for r in rows] if self.cfg.platform == BOT_CHAT else rows
+        if self.cfg.platform != BOT_CHAT or not rows:
+            return rows
+        before = _read(raw_rows(self.db, self.cfg.chat_id, upto_id=rows[0].id - 1, newest=40, **self._scope()))
+        return botchat.once([botchat.place(r) for r in before + rows])[len(before):]
 
     def tail(self, n: int) -> list[Row]:
         return self._rows(raw_rows(self.db, self.cfg.chat_id, newest=n, **self._scope()))
 
     def _scope(self) -> dict:
-        """The journal's chat: its platform and, when configured, its owners (``channel``)."""
+        """The journal's chat: its platform and, when configured, its owners (``channel``); for the Bot Chat, which has
+        no others in it, the routes it had before (``botchat.routes``)."""
+        if self.cfg.platform == BOT_CHAT:
+            return {"platform": BOT_CHAT, "users": botchat.routes(self.cfg, self.db)}
         return {"platform": self.cfg.platform, "users": self.cfg.owner_ids}
 
     def max_id(self) -> int:

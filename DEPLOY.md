@@ -22,7 +22,7 @@ The gateway restarts in **windows**, at least an hour from a ritual (the built-i
 `tests/test_decisions_index.py` (in CI's suite) fails when they are stale; `tools/gen_decisions_index.py` rewrites them. No code the install runs changes: no
 restart, no config, no state. Rollback: none needed.
 
-## BOT-CHAT — the journal can live in the companion's own Bot Chat (2026-12-25; hook side; **one gateway restart**; one config key, no state change)
+## BOT-CHAT — the journal can live in the companion's own Bot Chat (2026-12-25; hook side; **one gateway restart**; one config key, one new state file)
 
 **What changes.** Nothing until `channel.platform` is `bot_chat`. Then prompts, notes and reflections are delivered into
 the companion's Bot Chat for her to post, and his replies are captured there (DECISIONS.md, BOT-CHAT).
