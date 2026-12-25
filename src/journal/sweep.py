@@ -187,7 +187,7 @@ def by_quote(cfg: Config, data: dict, quote: str, at: datetime) -> dict | None:
         return None
     found = []
     for p in data["prompts"]:
-        if not channel.same_chat(cfg, p) or not p.get("message_id") or not p.get("sent_at"):
+        if not channel.quotable(cfg, p) or not p.get("message_id") or not p.get("sent_at"):
             continue
         if min(datetime.fromisoformat(t) for t in [*(p.get("earlier_sent_at") or []), p["sent_at"]]) > at:
             continue
@@ -263,7 +263,7 @@ def note_by_quote(cfg: Config, data: dict, quote: str | None, at: datetime, *,
         r = ledger.margin_sends(p).get(nid) or {}
         where = {"chat_id": r.get("chat_id") or p.get("chat_id"),
                  "platform": r.get("platform") if r.get("chat_id") else p.get("platform")}
-        if sent > at or not channel.same_chat(cfg, where):
+        if sent > at or not channel.quotable(cfg, where):
             continue
         if q == text or (head and q.startswith(head) and q in text) \
                 or (passage and len(q.split()) >= QUOTE_WORDS and q in text):

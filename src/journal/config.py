@@ -813,6 +813,9 @@ def _channel(value, telegram_chat: str, warnings: list) -> tuple[str, str, tuple
     if platform == "telegram" and not chat:
         chat = telegram_chat
     if platform == BOT_CHAT:
+        if value.get("user_ids"):
+            warnings.append("channel.user_ids means nothing in the Bot Chat, nor in the Telegram chat beside it: "
+                            "everything typed there is taken as the owner's")
         return platform, BOT_CHAT_ID, ()  # (one chat, and Hermes lets nobody else type in it)
     users = value.get("user_ids") or []
     if isinstance(users, (str, int)):
@@ -836,6 +839,9 @@ def _telegram_beside(value, platform: str, telegram_chat: str, warnings: list) -
         warnings.append("channel.telegram is only for channel.platform: bot_chat; it is off")
     elif not telegram_chat:
         warnings.append("channel.telegram is on and telegram.chat_id is not set: Telegram is not journaled")
+    elif telegram_chat.startswith("-"):  # (Telegram's ids of groups and channels)
+        warnings.append("channel.telegram is for the owner's own chat with the bot, and telegram.chat_id is a group: "
+                        "others write there, so it is not journaled")
     else:
         return telegram_chat
     return ""

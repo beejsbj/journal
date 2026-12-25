@@ -81,6 +81,13 @@ def same_chat(cfg: Config, record: dict) -> bool:
     return str(record.get("chat_id")) == str(cfg.chat_id) and platform_of(record) == cfg.platform
 
 
+def quotable(cfg: Config, record: dict) -> bool:
+    """A record he can still reply to: made in the journal's chat, or sent in his Telegram chat (``channel.telegram``)
+    before the journal moved into the Bot Chat."""
+    return same_chat(cfg, record) or (bool(cfg.telegram_beside) and platform_of(record) == DEFAULT
+                                      and str(record.get("chat_id")) == cfg.telegram_beside)
+
+
 def same_chats(a: dict, b: dict) -> bool:
     """Two records were made in the same chat."""
     return str(a.get("chat_id")) == str(b.get("chat_id")) and platform_of(a) == platform_of(b)

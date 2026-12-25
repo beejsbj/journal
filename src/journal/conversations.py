@@ -197,6 +197,8 @@ class Event:
     # captured: the margin note whose thread holds this message of his (MARGIN-CHAT), so her answer to it goes there
     # too. Not a field, for the same reason.
     note: ClassVar[str | None] = None
+    # the chat it was said in, when he has two (``Row.meta["chat"]``). Not a field, for the same reason.
+    chat: ClassVar[str] = ""
 
 
 def same_db(t, cursor: dict) -> bool:
@@ -830,8 +832,34 @@ class _Threads:
         self.unswept_before: datetime | None = None  # (arm) older than the sweep still looks: nobody else files it
 
     def _close(self) -> None:
-        self.flush()
+        self.flush_all()
         self.th = None
+
+    # Where her turn stands: one chat's, as she can be answering him in two at once (``channel.telegram``). The thread
+    # itself holds the chat an event last came from (``chat``), ``sides`` the other's; with one chat, neither is there.
+    TURN = ("pending", "owed", "reply", "note")
+
+    def _side(self, chat: str) -> None:
+        """Turn the open thread to ``chat``."""
+        th = self.th
+        if not th or chat == th.get("chat", ""):
+            return
+        sides = th.setdefault("sides", {})
+        sides[th.get("chat", "")] = {k: th.get(k) for k in self.TURN}
+        now = sides.pop(chat, {})
+        th.update({k: now.get(k) for k in self.TURN}, chat=chat)
+
+    def flush_all(self) -> None:
+        """``flush`` in each chat, the oldest held reply first."""
+        th = self.th
+        if not (th and th.get("sides")):
+            return self.flush()
+        here, held = th.get("chat", ""), {c: s.get("pending") for c, s in th["sides"].items()}
+        held[here] = th.get("pending")
+        for chat in sorted((c for c, p in held.items() if p), key=lambda c: held[c]["at"]):
+            self._side(chat)
+            self.flush()
+        self._side(here)
 
     def _open(self, at: datetime) -> dict:
         self.th = {"started": at.isoformat(), "last": at.isoformat(), "home": None, "reply": None,
@@ -871,21 +899,30 @@ class _Threads:
 
     def _in_flight(self) -> bool:
         th = self.th
-        return bool(th) and (bool(th.get("owed")) or bool(th.get("pending")))
+        return bool(th) and any(s.get("owed") or s.get("pending") for s in (th, *(th.get("sides") or {}).values()))
+
+    def _drains(self, chat: str) -> bool:
+        """Whether the draining thread is still waiting for her in ``chat``."""
+        th, sides = self.draining, self.draining.get("sides")
+        if not sides:
+            return chat == th.get("chat", "")
+        side = th if chat == th.get("chat", "") else sides.get(chat) or {}
+        return bool(side.get("owed") or side.get("pending"))
 
     def _with_draining(self, ev: Event) -> bool:
         """Her rows while a thread ended by a prompt send still owes its reply: they belong to that thread, and so does
         a message of his steered into that turn (kept or off the record), which stays with her reply. A journal reply
         the hook captured, steered in or not, ends it and moves on."""
         steered = ev.steer and ev.kind in ("his", "excluded")
-        if not self.draining or (ev.kind not in ("hers", "tool_step", "turn_end", "private") and not steered):
+        if not self.draining or (ev.kind not in ("hers", "tool_step", "turn_end", "private") and not steered) \
+                or not self._drains(ev.chat):
             return False
         if ev.kind == "his" and self._filed_apart(ev):
             return False  # (arm) filed elsewhere: it ends the draining thread and goes its own way, as unsteered
         live, self.th = self.th, self.draining
         try:
             self._feed(ev)
-            if self.th and ev.kind == "turn_end":
+            if self.th and ev.kind == "turn_end" and not self._in_flight():
                 self._close()  # her turn ended: the old thread is done
             self.draining = self.th
         finally:
@@ -904,7 +941,8 @@ class _Threads:
     def feed(self, ev: Event) -> None:
         if self._with_draining(ev):
             return
-        if ev.kind not in ("hers", "tool_step", "turn_end", "private"):
+        if self.draining and ev.kind not in ("hers", "tool_step", "turn_end", "private") \
+                and (ev.kind == "boundary" or self._drains(ev.chat)):
             self.end_draining()
         self._feed(ev)
 
@@ -1002,6 +1040,8 @@ class _Threads:
         return not journals_all_chat(self.cfg) and bool(home) and not kept and self.w.is_auto_note(home)
 
     def _feed(self, ev: Event) -> None:
+        if ev.kind != "boundary":
+            self._side(ev.chat)
         if ev.kind in ("turn_end", "tool_step", "private"):
             # a failed or interrupted turn, more tool calls, or text of hers the pass marked private: none of it
             # is the reply, and any text held before it was not the reply either
@@ -1044,7 +1084,7 @@ class _Threads:
             # (a message steered into her running turn ends nothing: what she held before it is still provisional,
             # and her turn's later rows decide it, a tool step discarding it and a later text replacing it. Text held
             # by older code does not say which entry it was held for: it is written now, as it was then.)
-            self.flush()
+            self.flush_all()
         if ev.kind == "boundary":
             self._close()
             if ev.order >= 0:
@@ -1058,6 +1098,7 @@ class _Threads:
                 th["reply"] = "out"  # whatever answers a system row is not part of the conversation
             return
         th = th or self._open(ev.at)
+        self._side(ev.chat)
         self._touch(ev.at)
         th["note"] = ev.note if ev.kind == "captured" else None  # (her answer to a reply in a note goes to its thread)
         if ev.kind == "excluded":
@@ -1150,6 +1191,8 @@ def _walk(cfg: Config, pv, found: list[Row], extra: list[Event], threads: _Threa
         ev = classify(cfg, row, data, pv, saved, off)
         if ev and row.role == "user" and row.meta.get("steer"):
             ev.steer = True
+        if ev and row.meta.get("chat"):
+            ev.chat = row.meta["chat"]
         last_id = max(last_id, row.id)
         if ev and ev.kind == "boundary" and last_at is not None and last_at - at > quiet(cfg):
             ev.kind = "system"  # an old cron row stored again later: it can't end the thread going on now
@@ -1304,7 +1347,7 @@ def run(cfg: Config, now: datetime, log: list[str], db: Path | None = None) -> i
         if len(settled) == len(found) and not t.busy():
             threads.end_draining()
             threads.tick_to(cutoff)
-            threads.flush()
+            threads.flush_all()
         ok = True
     finally:
         # What was written is always remembered; the cursor only moves when the whole batch went through, so a
@@ -1345,7 +1388,7 @@ def backfill(cfg: Config, since: date, write: bool, now: datetime | None = None,
     last_id, last_at = _walk(cfg, pv, found, _pseudo(cfg, start - timedelta(microseconds=1), end), threads)
     if live is not None or not write:
         threads.end_draining()
-        threads.flush()  # the live writer won't continue this thread: its last reply is final
+        threads.flush_all()  # the live writer won't continue this thread: its last reply is final
     if write:
         cursor = None
         if live is None and found:  # the live writer picks up exactly here, mid-thread if need be

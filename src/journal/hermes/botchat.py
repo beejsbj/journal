@@ -72,6 +72,16 @@ def scope(alias: str, rows: str, past) -> tuple[str, list]:
     return f"({' or '.join(sql)})", args
 
 
+def beside(alias: str) -> str:
+    """The SQL that names the chat a session is, for ``Row.meta["chat"]``: his Telegram chat, or "" for the Bot Chat."""
+    return f"case when {alias}.source = 'telegram' then 'telegram' else '' end"
+
+
+def _here(rows: list[Row]) -> list[Row]:
+    """The Bot Chat's own rows, without his Telegram chat's."""
+    return [r for r in rows if not r.meta.get("chat")]
+
+
 def routes(cfg, db) -> tuple:
     """The routes that were the Bot Chat before this one, as ``(session key, last row)``: kept in the state dir, and
     brought up to date whenever the chat is read (every tick). A chat renamed or archived ends at the next read, so a
@@ -99,12 +109,13 @@ def routes(cfg, db) -> tuple:
 def once(rows: list[Row]) -> list[Row]:
     """Rows with a retried message read once: the app retires his last message (a rewind) and stores the same words
     again with an id of their own, a copy as a compaction's is."""
-    last, out = None, []
+    lasts, out = {}, []
     for r in rows:
         if r.role == "user" and r.kind == "his":
+            last = lasts.get(r.meta.get("chat"))
             if r.copy is None and _retried(last, r.text):
                 r = replace(r, copy=last.copy or last.id)
-            last = r
+            lasts[r.meta.get("chat")] = r
         out.append(r)
     return out
 
@@ -237,7 +248,7 @@ def _waited(cfg, at) -> list:
     """The times of the rows a message that starts its turn at ``at`` may have been sent between: her last turn's, when
     that ended only just now (his message then waited in the queue behind it), and those of every turn before it that
     itself followed on at once (several may have waited); none when the chat was idle."""
-    rows = [r for r in cfg.transcript().tail(LOOK_BACK) if r.at <= at]
+    rows = [r for r in _here(cfg.transcript().tail(LOOK_BACK)) if r.at <= at]
     until, out = at, []
     for i in range(len(rows) - 1, -1, -1):
         r = rows[i]
@@ -251,7 +262,8 @@ def _waited(cfg, at) -> list:
 
 def retold(cfg, text: str, mid: str) -> bool:
     """The message is his last one, taken back and sent again: its words are in the chat already."""
-    his = [r for r in cfg.transcript().tail(60) if r.role == "user" and r.kind == "his" and r.platform_message_id != mid]
+    his = [r for r in _here(cfg.transcript().tail(60))
+           if r.role == "user" and r.kind == "his" and r.platform_message_id != mid]
     return bool(his) and _retried(his[-1], text)
 
 

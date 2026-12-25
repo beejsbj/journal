@@ -44,6 +44,7 @@ it). The readers' small differences from before the ports (which prefixes each o
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -512,6 +513,8 @@ def to_row(raw: Mapping) -> Row | None:
     dk = raw.get("display_kind") or ""
     active = raw.get("active")
     meta = {"uid": raw.get("uid"), "stored_id": str(pmid) if pmid else None, "active": active is None or active == 1}
+    if raw.get("chat"):
+        meta["chat"] = raw["chat"]  # his Telegram chat beside the Bot Chat (``channel.telegram``)
     absorbed = uids(raw.get("absorbed"))
     if absorbed:
         meta["absorbed"] = absorbed
@@ -589,7 +592,7 @@ def _ro(db: Path) -> sqlite3.Connection:
 
 
 _KEYS = ("id", "ts", "role", "content", "pmid", "display_kind", "tool_calls", "uid", "copy", "display_metadata",
-         "active", "absorbed", "compacted")
+         "active", "absorbed", "compacted", "chat")  # (``chat``: read for the Bot Chat only)
 
 
 def _chat(alias: str, chat_id: str, platform: str, users) -> tuple[str, list]:
@@ -625,6 +628,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
         active = "m.active" if "active" in cols else "null"
         absorbed = "m.absorbed_message_uids" if "absorbed_message_uids" in cols else "null"
         compacted = "m.compacted" if "compacted" in cols else "null"
+        beside = f", {botchat.beside('s')}" if platform == BOT_CHAT else ""
         chat, args = _chat("s", chat_id, platform, users)
         where = ["m.rowid > ?"]
         args.append(after_id)
@@ -643,7 +647,7 @@ def raw_rows(db: Path, chat_id: str, after_id: int = 0, since: float | None = No
                               and c.timestamp = m.timestamp and c.rowid < m.rowid and c.role = m.role
                               and coalesce(c.content, '') = coalesce(m.content, '')
                               and {pmid_same}),
-                       {meta}, {active}, {absorbed}, {compacted}
+                       {meta}, {active}, {absorbed}, {compacted}{beside}
                 from messages m join sessions s on s.id = m.session_id
                 where {chat} and m.role in ('user', 'assistant')
                   and {' and '.join(where)}
@@ -669,17 +673,18 @@ def _wider_copies(con: sqlite3.Connection, chat_id: str, cols: set, found: list[
     top = max(int(r[0]) for r in found)
     earlier: dict = {}
     chat, args = _chat("cs", chat_id, platform, users)
-    for rid, ts, role, content, mid, off, gone in con.execute(
-            f"""select c.rowid, c.timestamp, c.role, c.content, {pm}, {active} = 0, {ended} = 'compression'
+    beside = botchat.beside("cs") if platform == BOT_CHAT else "''"  # (her same words in his other chat: no copy)
+    for rid, ts, role, content, mid, off, gone, where in con.execute(
+            f"""select c.rowid, c.timestamp, c.role, c.content, {pm}, {active} = 0, {ended} = 'compression', {beside}
                 from messages c join sessions cs on cs.id = c.session_id
                 where {chat} and c.role in ('user', 'assistant')
                   and coalesce(c.content, '') != '' and c.rowid < ? order by c.rowid""", (*args, top)):
-        earlier.setdefault((role, content, mid or ""), []).append((rid, ts, bool(off or gone)))
+        earlier.setdefault((role, content, mid or "", where), []).append((rid, ts, bool(off or gone)))
     for r in found:
         if r[8] is not None or not r[3]:
             continue
         mid = r[4] or ""
-        for rid, ts, archived in earlier.get((r[2], r[3], mid), ()):
+        for rid, ts, archived in earlier.get((r[2], r[3], mid, r[13] if len(r) > 13 else ""), ()):
             if rid >= r[0]:
                 break
             if ts <= r[1] and (mid or archived):
@@ -911,12 +916,25 @@ class HermesTranscript:
     def first_id(self, since: datetime) -> int | None:
         return first_id(self.db, self.cfg.chat_id, since, **self._scope())
 
+    def chat_of(self, session_id) -> str | None:
+        """Which of his two chats a session is, as ``Row.meta["chat"]`` names it; None when that cannot be told."""
+        if in_bot_chat(self.db, session_id):
+            return ""
+        with contextlib.suppress(NotMirrored, sqlite3.Error, OSError):
+            if session_id and session_id == live_session(self.cfg.telegram_beside, self.db):
+                return "telegram"
+        return None
+
     def busy(self) -> bool:
         """Whether the companion is answering in the chat right now (False when that can't be told)."""
-        try:
-            return turn_running(self.db, live_session(self.cfg.chat_id, self.db, **self._scope()))
-        except (NotMirrored, sqlite3.Error, OSError):
-            return False
+        chats = [(self.cfg.chat_id, self._scope())]
+        if self.cfg.telegram_beside:
+            chats.append((self.cfg.telegram_beside, {}))
+        for chat, scope in chats:
+            with contextlib.suppress(NotMirrored, sqlite3.Error, OSError):
+                if turn_running(self.db, live_session(chat, self.db, **scope)):
+                    return True
+        return False
 
     def last_activity(self, before: datetime) -> datetime | None:
         return last_activity(self.db, self.cfg.chat_id, before, **self._scope())

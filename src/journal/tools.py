@@ -195,7 +195,9 @@ def _off_record_turn(cfg: Config, turn: ToolTurn | None) -> bool:
         return True
     now = datetime.now(timezone.utc)
     pv = privacy.view(cfg, now)
-    return pv.tainted() or pv.open_at(now)
+    # (his other chat's private turn, which may stand for days if he never writes there again, is not this one's)
+    chat = cfg.transcript().chat_of(session_id) if cfg.telegram_beside else None
+    return pv.tainted(chat) or pv.open_at(now)
 
 
 def refusal(cfg: Config, name: str, params: dict, turn: ToolTurn | None = None) -> str | None:
