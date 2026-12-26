@@ -37,7 +37,7 @@ log = logging.getLogger("journal.hermes")
 # Bot Chat (cron/scheduler_delivery.py ``bot_chat_message``); an agent's script writes the first one too.
 _FOREIGN = ("Message from 🤖", '[Cronjob "')
 QUEUED = timedelta(seconds=20)  # a turn that starts this soon after her last one may have waited behind it
-LOOK_BACK = 1000  # rows read for those turns: a long one of hers has many
+LOOK_BACK = 1000  # first read for those turns: a long one of hers has many
 SEND_SECONDS = 60  # after this long, the outcome is settled rather than asked for again
 _BOT_ID = "bot:"  # the message id of a delivery Hermes admitted for a bot or a job
 FRAME = (mirror.PREFIX + "this is the journal, not him. Post the message below to him in this chat exactly as it is "
@@ -106,11 +106,24 @@ def routes(cfg, db) -> tuple:
     return tuple((k, n) for k, n in kept if n is not None)
 
 
+def _idle(previous: Row, at) -> bool:
+    """A gap after her answer too long for a message to have waited behind it."""
+    return previous.role == "assistant" and at - previous.at > QUEUED
+
+
 def once(rows: list[Row]) -> list[Row]:
     """Rows with a retried message read once: the app retires his last message (a rewind) and stores the same words
-    again with an id of their own, a copy as a compaction's is."""
+    again with an id of their own, a copy as a compaction's is. Keep the earliest possible arrival of a queued
+    message too: the same chain of turns as ``_waited``, walked forward for the privacy pass even if the hook missed it."""
     lasts, out = {}, []
+    previous = since = None
     for r in rows:
+        if not r.meta.get("chat"):  # Telegram has its own arrival times and cannot break a Bot Chat turn
+            if previous is None or (r.role == "user" and _idle(previous, r.at)):
+                since = r.at
+            elif r.role == "user" and since < r.at:
+                r = replace(r, meta={**r.meta, "queued_since": since})
+            previous = r
         if r.role == "user" and r.kind == "his":
             last = lasts.get(r.meta.get("chat"))
             if r.copy is None and _retried(last, r.text):
@@ -236,10 +249,9 @@ def _private(cfg, text: str, at) -> bool | None:
             return True
         if capture.strip_command(text) is not None:
             return False
-        v = privacy.view(cfg, at)
-        if v.closed:
-            return None
-        return v.open_at(at) or any(v.at(t) for t in _waited(cfg, at))
+        since = min(_waited(cfg, at), default=at)
+        v = privacy.covering(cfg, since, at)
+        return None if v.closed else v.overlaps(since, at)
     except Exception:
         log.exception("journal: could not tell whether a Bot Chat message is off the record")
         return None
@@ -249,16 +261,21 @@ def _waited(cfg, at) -> list:
     """The times of the rows a message that starts its turn at ``at`` may have been sent between: her last turn's, when
     that ended only just now (his message then waited in the queue behind it), and those of every turn before it that
     itself followed on at once (several may have waited); none when the chat was idle."""
-    rows = [r for r in _here(cfg.transcript().tail(LOOK_BACK)) if r.at <= at]
-    until, out = at, []
-    for i in range(len(rows) - 1, -1, -1):
-        r = rows[i]
-        # a turn starts with a user row: what came before it counts only when her turn there ended just before
-        if r.role == "assistant" and until is not None and until - r.at > QUEUED:
-            break
-        until = r.at if r.role == "user" else None
-        out.append(r.at)
-    return out
+    chat, limit = cfg.transcript(), LOOK_BACK
+    while True:
+        rows = chat.tail(limit)
+        until, out = at, []
+        for r in reversed(_here(rows)):
+            if r.at > at:
+                continue
+            if until is not None and _idle(r, until):
+                return out
+            until = r.at if r.role == "user" else None
+            out.append(r.at)
+        if len(rows) < limit:
+            return out
+        # A long turn or the other chat filled this read. Its oldest row is no proof the queue began there.
+        limit *= 2
 
 
 def retold(cfg, text: str, mid: str) -> bool:

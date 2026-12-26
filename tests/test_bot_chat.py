@@ -344,6 +344,56 @@ class TelegramBesideTest(BotChat):
         conversations.run(self.cfg, m(200), [])
         self.assertNotIn("secret", self.written())
 
+    def short_window(self):
+        # No Bot Chat row falls inside the window. The prompt ends it before her turn finishes.
+        self.db.add("one question", m(1), "1" * 32, session="first")
+        self.telegram("/x", "11", at=m(2))
+        add_prompt(self.cfg, sent=m(3))
+        self.db.add("first answer", m(4), session="first", role="assistant")
+
+    def test_a_whole_private_window_between_rows_protects_a_queued_turn(self):
+        self.short_window()
+        at = m(4) + timedelta(seconds=20)
+        context = self.turn("secret question", at=at, row=False)
+        self.db.add("secret question", at, "a" * 32, session="first")
+        self.assertNotIn("secret", self.written())
+        self.assertRegex(context, r"^\[Off the record — ")
+        self.check_queued_turn()
+
+    def test_a_long_turn_still_reaches_the_start_of_the_window(self):
+        self.short_window()
+        with mock.patch.object(botchat, "LOOK_BACK", 2):  # Telegram and her answer fill the first read
+            context = self.turn("secret question", at=m(4.1), row=False)
+        self.assertRegex(context, r"^\[Off the record — ")
+        self.assertNotIn("secret", self.written())
+
+    def test_a_window_ending_at_the_start_of_the_previous_turn_does_not_overlap(self):
+        conversations.note_off(self.cfg, None, m(1), thread_start=True)
+        add_prompt(self.cfg, sent=m(2))
+        self.db.add("one question", m(2), "1" * 32, session="first")
+        self.db.add("first answer", m(4), session="first", role="assistant")
+        self.assertIn("[Journal reply", self.turn("public words", at=m(4.1)))
+        self.assertIn("public words", self.written())
+
+    def test_the_sweep_protects_the_same_turn_even_without_the_hook(self):
+        self.short_window()
+        self.db.add("secret question", m(4.1), "a" * 32, session="first")
+        self.check_queued_turn()
+
+    def check_queued_turn(self):
+        self.db.add("secret answer", m(5), session="first", role="assistant")
+        privacy.update(self.cfg, m(5.1))
+        sweep.run(self.cfg, m(5.1), [])
+        conversations.run(self.cfg, m(5.1), [])
+        self.assertNotIn("a" * 32, [c.get("platform_message_id") for c in self.captures()])
+        self.assertIn("[Journal reply", self.turn("public again", "b" * 32, at=m(5) + timedelta(seconds=21)))
+        sweep.run(self.cfg, m(200), [])
+        conversations.run(self.cfg, m(200), [])
+        text = self.written()
+        self.assertNotIn("secret", text)
+        self.assertIn("one question", text)
+        self.assertEqual(text.count("public again"), 1)
+
     def test_x_in_the_bot_chat_covers_telegram(self):
         add_prompt(self.cfg, sent=T0)
         jcommands.off_record_reply(self.cfg)

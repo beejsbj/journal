@@ -6783,6 +6783,11 @@ the decided case.
     here it waits until the window has closed (one still waiting at the end of its grace is missed, open in the web app
     like any other), and a prompt counts as sent from when its delivery began. *Accepted limit:* words that waited
     behind her turn while a prompt went out are filed as its answer, as on Telegram: saved, but in that entry.
+    **Correction (#131, part 1, 2026-12-26).** The hook sampled only the times of stored rows. Now both the hook
+    and the privacy pass test the whole possible arrival interval, including when the hook missed the message or
+    had no message id. An earlier window ending exactly at that interval's start still leaves the message public.
+    If the transcript has no end to the previous turn, a later message may be withheld too. Without a known
+    arrival or a gap after her answer, the journal assumes it could have waited.
   - **Privacy first, and apart from capture.** Whether the message is off the record is asked before anything else, and a
     message that is, or cannot be told not to be, is never handed to capture at all.
   - **Sending costs a turn.** Hermes' way into a Bot Chat is a delivery the bot answers, so the text goes in framed as the

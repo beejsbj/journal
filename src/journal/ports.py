@@ -35,7 +35,8 @@ platform's envelopes. ``copy`` is the id of the row this one repeats (a compacti
   ``stored_id`` (the platform message id as stored, before any envelope was read), ``active`` (False: retired by the
   platform, e.g. rewound, or archived by an in-place compaction), ``archived`` (not active because a compaction
   archived it, as against a rewind: still said), ``file_name`` (audio);
-* his rows: ``notice`` (a platform notice, not a message he sent), ``steer`` (a message he sent while her turn
+* his rows: ``queued_since`` (earliest possible arrival when stored at the start of a queued turn),
+  ``notice`` (a platform notice, not a message he sent), ``steer`` (a message he sent while her turn
   was running, which the platform folded into that turn: her turn goes on after it), ``internal`` (the platform's
   internal notification), ``caption`` (his words under an attachment placeholder, for a ``system`` row), ``loose`` (his
   message with only the origin note, the reply quote and the journal's note removed: what the context pack, the

@@ -22,6 +22,8 @@ For each row the pass decides whether it is private:
   window, and the row is private when it falls inside a window, the open one or one already closed. A bare ``/x``
   stored as a row opens its window at its own time (known before the walk, as the hook's are) and again where the
   walk reaches it, so a message he sent after it is inside the window whichever of the two was stored first.
+  In a Bot Chat, Hermes keeps only the time the queued turn started. The row is private if a window overlapped
+  any possible arrival time, from ``Row.meta["queued_since"]`` through that start, even with no row in the window.
 * **A row's own mark, whatever its kind**: a photo, document or video row that holds the hook's marker (a ``/x``
   with no words, or its caption after the marker: ``caption`` in the transcript reads past it) or an id the hook
   recorded is private, inside a window or not (#93).
@@ -233,6 +235,15 @@ class View:
                 return True
         return False
 
+    def overlaps(self, earliest: datetime, latest: datetime) -> bool:
+        """Could any moment in [earliest, latest] be private? A whole window may lie between two stored rows.
+        Closed windows exclude their end. For an open one, test the first possible instant of overlap, since
+        a prompt or a quiet gap may already have ended it by the time the message was stored."""
+        if self.closed or (self.window and self.window["since"] <= latest
+                           and self.open_at(max(earliest, self.window["since"]))):
+            return True
+        return any(start <= latest and end is not None and earliest < end for start, end in self.windows)
+
     def open_at(self, now: datetime) -> bool:
         """Whether the open window still holds at ``now`` (no silence of quiet_minutes since its last
         activity, no prompt sent since it began)."""
@@ -374,8 +385,11 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
         if row.meta.get("notice"):
             continue  # notifications, process completions: not his words, no activity of his
         said = _said(row)
+        # A Bot Chat row can carry only the turn's start, even if sent during an earlier turn (#131).
+        since = row.meta.get("queued_since")
+        in_window = inside(t) or (since is not None and v.overlaps(since, t))
         if row.kind in ("mirror", "empty", "system", "boundary") and said is None:
-            if row.kind in ("empty", "system") and (inside(t) or row_marked(cfg, row, off_ids) or again):
+            if row.kind in ("empty", "system") and (in_window or row_marked(cfg, row, off_ids) or again):
                 # a captionless photo (Hermes' image placeholder, or an empty row in native image mode) inside a
                 # window: no words to mark, but the picture, its stash and the vision note are his private
                 # message, and it keeps the window going as any message of his does: else her reply to it, or his next
@@ -399,9 +413,8 @@ def compute(cfg: Config, rows: list[Row], hook_starts: list[datetime], sends: li
             start(now_t)  # a bare /x that came in on the busy path (its own time is in ``pending``: _busy_starts)
             hidden = True
         else:
-            # in a window by its own time: a queued message he sent before the /x stays public, and one he sent
-            # inside a window that had already closed when it was stored is private
-            hidden = row_marked(cfg, row, off_ids) or (inside(t) and not explicit) or again
+            # A known arrival before the /x stays public. With only a range, err on the side of privacy.
+            hidden = row_marked(cfg, row, off_ids) or (in_window and not explicit) or again
         if v.window:
             v.window["last"] = max(v.window["last"], now_t)
         next_message(u)
