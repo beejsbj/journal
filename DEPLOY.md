@@ -16,6 +16,19 @@ How an install is put together, and what an update touches. Newest section first
 
 The gateway restarts in **windows**, at least an hour from a ritual (the built-ins' default times: 06:00, Wed 12:00, Sun 20:00, 23:00): A (WP0 to WP3), B (WP4 to WP8), C (WP13, the last). A deploy section says which it rides. Rollback is always `hermes -p <profile> plugins install beejsbj/journal --force --ref <previous sha>` (and the CLI at the previous sha), plus a gateway restart when the section says the hook side changed. Receipts: the vault checksum (`sha256sum $JOURNAL_ROOT/*.md | sha256sum`) before and after any check that sends or stores a message.
 
+## Queued Bot Chat messages during a short `/x` window (2026-12-26, #131 part 1)
+
+The hook and the tick now check the whole interval when a queued Bot Chat message could have arrived. A private
+window that opens and closes while the companion is answering keeps the queued message and her reply out of the
+journal, even when no row was stored during that window. Existing entries stay untouched.
+
+**Deploy.** Move the plugin pin and CLI together. Restart the gateway at least an hour from a scheduled prompt,
+and restart the serve unit. No settings or state migration.
+
+**First checks.** Run `tests/test_bot_chat.py` with its invented transcript. Check `journal doctor` for matching
+versions and the next tick for errors. **Rollback.** Restore the previous pin and CLI, then repeat both restarts.
+This brings back the gap for short windows.
+
 ## DECISIONS-INDEX — an index at the top of docs/DECISIONS.md (2026-11-24; docs and tooling only; **nothing to deploy**)
 
 `docs/DECISIONS.md` gains a generated index (every decision's key, one line, status, link) and an anchor on each entry;
